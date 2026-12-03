@@ -34,9 +34,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # v2.6.0 cannot be pulled: GHCR returns 404 for its image manifests
-      # (ossf/scorecard-action#1752). Stay on v2.5.0 until a fixed release
-      # image pulls, then lift this pin.
+      # v2.6.0 image manifests pulled on the 2026-12-02 main run.
       - name: Run Scorecard analysis
         uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
         with:

@@ -167,6 +167,28 @@ def test_register_returns_both_tools():
     assert names == {"estimate_skill_pack", "generate_skill_pack"}
 
 
+def test_estimate_and_generate_share_argument_descriptions():
+    tools = {tool.name: tool for tool in spt.register_skill_pack_tools(MagicMock(), MagicMock())}
+    shared = (
+        "company_name",
+        "company_url",
+        "roles_count",
+        "roles_override",
+        "roles_add",
+        "roles_skip",
+        "skills_per_role",
+        "max_refine_iterations",
+    )
+    estimate = tools["estimate_skill_pack"].input_schema["properties"]
+    generate = tools["generate_skill_pack"].input_schema["properties"]
+    for name in shared:
+        description = estimate[name]["description"]
+        assert description
+        assert description == generate[name]["description"]
+    assert "roles_override" in estimate["roles_count"]["description"]
+    assert "0.015" in estimate["max_refine_iterations"]["description"]
+
+
 @pytest.mark.asyncio
 async def test_dispatch_unknown_tool_returns_none():
     assert await spt.handle_skill_pack_tool("not_ours", {}, MagicMock()) is None

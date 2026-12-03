@@ -39,6 +39,10 @@ from primr.utils.terminal import can_prompt_for_input
 
 logger = logging.getLogger(__name__)
 
+# Doctor provider rows use this width. Brand labels must fit it.
+DOCTOR_PROVIDER_LABEL_WIDTH = 18
+LOCAL_PROVIDER_LABEL = "Ollama"
+
 
 def _is_offline_error(exc: BaseException) -> bool:
     """Return whether a search probe failed because the network or DNS is down."""
@@ -195,7 +199,7 @@ def _check_provider_availability(warnings_count: int) -> int:
         local = snapshot.provider == LOCAL_OPENAI_COMPATIBLE_PROVIDER
         provider_code = safe_code(snapshot.provider) or "provider"
         label = (
-            "Ollama/local"
+            LOCAL_PROVIDER_LABEL
             if local
             else safe_display_label(snapshot.display_name or snapshot.provider, provider_code)
         )
@@ -219,7 +223,9 @@ def _check_provider_availability(warnings_count: int) -> int:
             else:
                 scope = "/".join(entry.roles) or "any"
             detail = scope if state == "not configured" else f"{scope}; {detail}"
-        console.state_row(label, state, detail, label_width=18)
+            if entry.name == "bedrock":
+                detail = f"{detail}; Converse API"
+        console.state_row(label, state, detail, label_width=DOCTOR_PROVIDER_LABEL_WIDTH)
         if state in {"unreachable", "failed", "busy"}:
             warnings_count += 1
     return warnings_count
@@ -582,7 +588,7 @@ def run_doctor(*, fix: bool = False) -> int:
         all_passed, warnings_count = _check_gemini_resources(all_passed, warnings_count)
 
     console.step("Updates")
-    _check_for_update()
+    warnings_count += _check_for_update()
 
     console.blank()
     if all_passed:
@@ -649,22 +655,30 @@ def _show_install_source() -> None:
             )
 
 
-def _check_for_update() -> None:
+def _check_for_update() -> int:
     """Report whether a newer primr release is available on PyPI.
 
-    Fail-safe: any network/parse error degrades to a quiet "could not check"
-    note rather than affecting the doctor exit code.
+    An unreachable release source is a warning, not a pass. The doctor exit
+    code still follows hard failures only.
     """
     from primr import __version__
-    from primr.utils.version_check import check_for_update, update_check_disabled
+    from primr.utils.version_check import get_latest_version, is_newer, update_check_disabled
 
     if update_check_disabled():
         console.muted("Update check disabled (PRIMR_NO_UPDATE_CHECK)")
-        return
+        return 0
 
-    latest = check_for_update(__version__, force=True)
-    if latest:
+    try:
+        latest = get_latest_version(force=True)
+    except Exception:
+        logger.debug("doctor update check failed", exc_info=True)
+        latest = None
+    if not latest:
+        console.warn(f"Update check skipped (no network); installed v{__version__}")
+        return 1
+    if is_newer(latest, __version__):
         console.warn(f"Update available: v{__version__} -> v{latest}")
         console.info("  Run: primr update")
-    else:
-        console.ok(f"primr is up to date (v{__version__})")
+        return 1
+    console.ok(f"primr is up to date (v{__version__})")
+    return 0

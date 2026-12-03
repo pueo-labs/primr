@@ -251,8 +251,7 @@ def test_property_token_cost_relationship(mode: str):
         pro_inp_price = active_pro.cost_per_1m_input_tokens_high
         pro_out_price = active_pro.cost_per_1m_output_tokens_high
     else:
-        pro_inp_price = active_pro.cost_per_1m_input_tokens
-        pro_out_price = active_pro.cost_per_1m_output_tokens
+        pro_inp_price, pro_out_price = PrimrModels.get_price(active_pro.name)
 
     expected_input_cost = (m["flash_input_tokens"] / 1_000_000) * GEMINI_3_FLASH_INPUT_PRICE + (
         m["pro_input_tokens"] / 1_000_000

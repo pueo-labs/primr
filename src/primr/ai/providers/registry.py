@@ -31,6 +31,8 @@ class ProviderEntry:
     name: str
     api_key_env: str
     description: str
+    # Brand name for doctor rows. Transport details stay in description or detail.
+    display_name: str = ""
     factory: type[Provider] | None = None
     base_url: str | None = None
     roles: tuple[str, ...] = ()
@@ -48,36 +50,42 @@ KNOWN_PROVIDERS: tuple[ProviderEntry, ...] = (
     ProviderEntry(
         name="xai",
         api_key_env="XAI_API_KEY",
+        display_name="xAI Grok",
         description="xAI Grok (analysis, writing, utility)",
         roles=("utility", "reasoning", "writing"),
     ),
     ProviderEntry(
         name="gemini",
         api_key_env="GEMINI_API_KEY",
+        display_name="Google Gemini",
         description="Google Gemini (premium pipeline, utility fallback)",
         roles=("utility", "pro", "premium_research"),
     ),
     ProviderEntry(
         name="openai",
         api_key_env="OPENAI_API_KEY",
+        display_name="OpenAI GPT",
         description="OpenAI GPT (utility, reasoning, writing, premium research)",
         roles=("utility", "reasoning", "writing", "premium_research"),
     ),
     ProviderEntry(
         name="anthropic",
         api_key_env="ANTHROPIC_API_KEY",
+        display_name="Anthropic Claude",
         description="Anthropic Claude (reasoning, writing, pro)",
         roles=("reasoning", "writing", "pro"),
     ),
     ProviderEntry(
         name="openrouter",
         api_key_env="OPENROUTER_API_KEY",
+        display_name="OpenRouter",
         description="OpenRouter gateway (opt-in utility, reasoning, writing)",
         roles=("utility", "reasoning", "writing"),
     ),
     ProviderEntry(
         name="ollama",
         api_key_env="OLLAMA_API_KEY",
+        display_name="Ollama",
         description="Ollama local inference (utility, zero cost)",
         roles=("utility",),
         env_alternatives=("OLLAMA_BASE_URL",),
@@ -85,6 +93,7 @@ KNOWN_PROVIDERS: tuple[ProviderEntry, ...] = (
     ProviderEntry(
         name="foundry",
         api_key_env="AZURE_OPENAI_API_KEY",
+        display_name="Microsoft Foundry",
         description="Microsoft Foundry / Azure OpenAI (OpenAI-compatible: Phi, GPT, Llama, DeepSeek)",
         roles=("utility", "reasoning", "writing", "pro"),
     ),
@@ -92,6 +101,7 @@ KNOWN_PROVIDERS: tuple[ProviderEntry, ...] = (
         name="bedrock",
         api_key_env="AWS_BEARER_TOKEN_BEDROCK",
         env_alternatives=("AWS_ACCESS_KEY_ID", "AWS_PROFILE", "AWS_ROLE_ARN"),
+        display_name="Amazon Bedrock",
         description="Amazon Bedrock via converse (Claude, Nova, Llama, Gemma, DeepSeek)",
         roles=("utility", "reasoning", "writing", "pro", "premium_research"),
     ),

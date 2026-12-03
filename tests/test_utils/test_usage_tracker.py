@@ -45,8 +45,7 @@ class TestUsageRecord:
             inp_price = active_pro.cost_per_1m_input_tokens_high
             out_price = active_pro.cost_per_1m_output_tokens_high
         else:
-            inp_price = active_pro.cost_per_1m_input_tokens
-            out_price = active_pro.cost_per_1m_output_tokens
+            inp_price, out_price = PrimrModels.get_price(active_pro.name)
         expected_input = (100_000 / 1_000_000) * inp_price
         expected_output = (50_000 / 1_000_000) * out_price
         assert abs(record.input_cost - expected_input) < 0.001

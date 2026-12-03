@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.39.41] - 2026-12-03
+
+### Fixed
+
+- `primr doctor` no longer reports that the install is up to date when the
+  PyPI check cannot run. The Updates row says the check was skipped and names
+  the installed version.
+- Doctor provider labels are brand names that fit the column: Microsoft
+  Foundry, Amazon Bedrock, OpenRouter, and Ollama. The Bedrock row keeps
+  "Converse API" in the detail. The local row keeps the local-server note
+  in the detail.
+- `estimate_skill_pack` and `generate_skill_pack` describe the shared
+  arguments with the same text, including how `roles_override`, `roles_add`,
+  and `roles_skip` interact and what `max_refine_iterations` reserves.
+- Cost checks use the Gemini 4 Carbon and Argon rate in effect since
+  2026-12-01, $4 per million input tokens and $20 per million output tokens.
+  Quotes and usage records already applied that schedule.
+
+### Changed
+
+- CodeQL Action is 4.39.5. Scorecard action is 2.6.0. setup-uv is 10.4.0.
+- Release SBOMs use cyclonedx-bom 9.0.0.
+- Container image builds require hashes on the pip bootstrap wheels.
+
 ## [1.39.40] - 2026-11-17
 
 ### Changed

@@ -42,6 +42,9 @@ def _env_value(name: str, env: Mapping[str, str] | None) -> str | None:
 
 
 def _display_name(entry: ProviderEntry) -> str:
+    explicit = entry.display_name.strip()
+    if explicit:
+        return explicit
     return entry.description.split("(", 1)[0].strip() or entry.name
 
 
