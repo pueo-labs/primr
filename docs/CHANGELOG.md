@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.39.42] - 2026-12-04
+
+### Added
+
+- `gemini-4-hydrogen` and `gemini-4-neon` are registered at the standard
+  rates published on 2026-12-04: $1.50/$7.50 and $3/$15 per million tokens.
+  The Flash default stays `gemini-3.8-flash` and the Pro default stays
+  `gemini-4-carbon`.
+
+### Changed
+
+- `gemini-4-argon` shuts down on 2026-12-15. Requests on or after that date
+  must select `gemini-4-carbon`, and quotes from that date use Carbon's rates.
+
 ## [1.39.41] - 2026-12-03
 
 ### Fixed

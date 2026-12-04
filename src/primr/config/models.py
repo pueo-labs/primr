@@ -16,6 +16,8 @@ from datetime import date
 from math import isfinite
 
 from primr.config.gemini_models import (
+    GEMINI_4_ARGON_BILLING_REDIRECT,
+    GEMINI_4_ARGON_BILLING_REDIRECT_ON,
     GEMINI_25_BILLING_REDIRECT,
     GEMINI_25_BILLING_REDIRECT_ON,
     GEMINI_ALIASES_VERIFIED_ON,
@@ -247,6 +249,8 @@ class PrimrModels:
     ALL_MODELS = {
         # Google / Gemini
         ModelRegistry.GEMINI_4_CARBON.name: ModelRegistry.GEMINI_4_CARBON,
+        ModelRegistry.GEMINI_4_NEON.name: ModelRegistry.GEMINI_4_NEON,
+        ModelRegistry.GEMINI_4_HYDROGEN.name: ModelRegistry.GEMINI_4_HYDROGEN,
         ModelRegistry.GEMINI_4_ARGON.name: ModelRegistry.GEMINI_4_ARGON,
         ModelRegistry.GEMINI_NANO_BANANA_2_1.name: ModelRegistry.GEMINI_NANO_BANANA_2_1,
         ModelRegistry.GEMINI_3_PRO_IMAGE_STABLE.name: ModelRegistry.GEMINI_3_PRO_IMAGE_STABLE,
@@ -360,6 +364,7 @@ class PrimrModels:
         Flash aliases. Earlier dated accounting retains its historical catalog
         rates. From 2026-12-01, gemini-2.5-pro and gemini-2.5-flash quotes
         follow the successor Google bills for the automatic route. From
+        2026-12-15, gemini-4-argon quotes follow gemini-4-carbon. From
         2026-05-15, retired Grok 4.1 Fast ids quote as grok-4.7. The requested
         route identity remains unchanged.
         """
@@ -368,6 +373,8 @@ class PrimrModels:
             model_name = GEMINI_MODEL_ALIASES.get(model_name, model_name)
         if effective >= GEMINI_25_BILLING_REDIRECT_ON:
             model_name = GEMINI_25_BILLING_REDIRECT.get(model_name, model_name)
+        if effective >= GEMINI_4_ARGON_BILLING_REDIRECT_ON:
+            model_name = GEMINI_4_ARGON_BILLING_REDIRECT.get(model_name, model_name)
         if effective >= GROK_41_FAST_RETIRED_ON:
             model_name = GROK_41_FAST_CURRENT_PRICE.get(model_name, model_name)
         return cls._resolve_config(model_name)
@@ -399,6 +406,8 @@ class PrimrModels:
             ModelRegistry.ANTHROPIC_HAIKU_5_5.name,
             ModelRegistry.GROK_4_7.name,
             ModelRegistry.GEMINI_4_CARBON.name,
+            ModelRegistry.GEMINI_4_NEON.name,
+            ModelRegistry.GEMINI_4_HYDROGEN.name,
             ModelRegistry.GEMINI_4_ARGON.name,
             ModelRegistry.GEMINI_3_8_FLASH.name,
             ModelRegistry.GEMINI_3_5_FLASH_LITE.name,
