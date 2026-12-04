@@ -21,6 +21,7 @@ from math import isfinite
 from typing import Any
 
 from primr.ai.error_policy import extract_retry_after_seconds as _extract_retry_after_seconds
+from primr.ai.openai_compatible_client import default_ollama_reasoning_effort
 from primr.ai.openai_transport import create_openai_sdk_client as create_openai_sdk_client
 from primr.ai.provider_availability import LocalCapacityBusyError
 from primr.ai.providers.base import (
@@ -278,6 +279,9 @@ class OpenAICompatibleProvider(Provider):
         self, provider_kwargs: dict[str, Any], *, max_tokens: int
     ) -> dict[str, Any]:
         """Translate the normalized chat knobs into the selected API shape."""
+        visible_effort = default_ollama_reasoning_effort(provider_name=self.name)
+        if visible_effort is not None and "reasoning_effort" not in provider_kwargs:
+            provider_kwargs = {**provider_kwargs, "reasoning_effort": visible_effort}
         raw_extra_body = provider_kwargs.get("extra_body")
         extra_body = dict(raw_extra_body) if isinstance(raw_extra_body, dict) else {}
         if self._api_style == "responses":
