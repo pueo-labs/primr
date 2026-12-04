@@ -59,6 +59,8 @@ class TestModelCapabilities:
         ("model", "expected"),
         [
             ("gemini-4-argon", ("low", "medium", "high")),
+            ("gemini-4-hydrogen", ("low", "medium", "high", "xhigh")),
+            ("gemini-4-neon", ("low", "medium", "high", "xhigh")),
             ("gemini-nano-banana-2.1", ("minimal", "medium", "high")),
             ("gemini-3.7-flash", ("low", "medium", "high")),
             ("gemini-3.6-flash", ("minimal", "low", "medium", "high")),

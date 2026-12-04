@@ -32,6 +32,13 @@ GEMINI_25_BILLING_REDIRECT = {
     "gemini-2.5-pro": "gemini-3.8-flash",
     "gemini-2.5-flash": "gemini-3.5-flash-lite",
 }
+# Deprecations page checked 2026-12-04: gemini-4-argon shuts down on
+# 2026-12-15 and the provider routes that id to gemini-4-carbon at Carbon
+# rates. Quotes before the shutdown keep the Argon record.
+GEMINI_4_ARGON_BILLING_REDIRECT_ON = date(2026, 12, 15)
+GEMINI_4_ARGON_BILLING_REDIRECT = {
+    "gemini-4-argon": "gemini-4-carbon",
+}
 
 
 def build_gemini_models() -> dict[str, ModelConfig]:
@@ -326,7 +333,7 @@ def build_gemini_models() -> dict[str, ModelConfig]:
     )
 
     # Strongest Gemini 4 model. Same introductory rates as Argon through
-    # 2026-11-30, then $4/$20 (Google model card, checked 2026-11-14).
+    # 2026-11-30, then $4/$20. Standard rates rechecked 2026-12-04.
     models["GEMINI_4_CARBON"] = ModelConfig(
         name="gemini-4-carbon",
         display_name="Gemini 4 Carbon",
@@ -356,6 +363,41 @@ def build_gemini_models() -> dict[str, ModelConfig]:
         cost_per_1m_input_tokens_after=4.00,
         cost_per_1m_output_tokens_after=20.00,
         cost_per_1m_input_tokens_cached_after=0.20,
+        deprecated=True,
+        expiration_date=date(2026, 12, 15),
+        replacement_model="gemini-4-carbon",
+    )
+    # GA 2026-11-18. Model page and pricing page checked 2026-12-04.
+    # Standard $3/$15, implicit cache $0.15. No shutdown date announced.
+    # Registration does not change a production default.
+    models["GEMINI_4_NEON"] = ModelConfig(
+        name="gemini-4-neon",
+        display_name="Gemini 4 Neon",
+        provider="google",
+        cost_per_1m_input_tokens=3.00,
+        cost_per_1m_output_tokens=15.00,
+        max_input_tokens=1_048_576,
+        max_output_tokens=65_536,
+        supports_thinking=True,
+        supports_tools=True,
+        supports_multimodal=True,
+        cost_per_1m_input_tokens_cached=0.15,
+    )
+    # GA 2026-11-12. Model page and pricing page checked 2026-12-04.
+    # Standard $1.50/$7.50, implicit cache $0.075. The standard table has
+    # no later rate change. Flash stays gemini-3.8-flash.
+    models["GEMINI_4_HYDROGEN"] = ModelConfig(
+        name="gemini-4-hydrogen",
+        display_name="Gemini 4 Hydrogen",
+        provider="google",
+        cost_per_1m_input_tokens=1.50,
+        cost_per_1m_output_tokens=7.50,
+        max_input_tokens=1_048_576,
+        max_output_tokens=65_536,
+        supports_thinking=True,
+        supports_tools=True,
+        supports_multimodal=True,
+        cost_per_1m_input_tokens_cached=0.075,
     )
     models["GEMINI_3_PRO_IMAGE_STABLE"] = ModelConfig(
         name="gemini-3-pro-image",

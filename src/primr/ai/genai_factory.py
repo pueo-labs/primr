@@ -75,6 +75,8 @@ def supported_thinking_levels(model: str) -> tuple[str, ...]:
         return all_levels
     if normalized.startswith("gemini-3-pro"):
         return ("low", "high")
+    if normalized.startswith(("gemini-4-hydrogen", "gemini-4-neon")):
+        return ("low", "medium", "high", "xhigh")
     if normalized.startswith(("gemini-4-", "gemini-3.7-", "gemini-3.1-pro", "gemini-2.5-")):
         return ("low", "medium", "high")
     return ("low", "high")

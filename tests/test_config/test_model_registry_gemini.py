@@ -16,6 +16,8 @@ from primr.config.models import PrimrModels
 
 NEW_GEMINI_MODELS = [
     "gemini-4-carbon",
+    "gemini-4-neon",
+    "gemini-4-hydrogen",
     "gemini-4-argon",
     "gemini-3.8-flash",
     "gemini-3.7-flash",
@@ -58,6 +60,40 @@ def test_argon_has_synchronous_limits_and_scheduled_standard_cache_prices() -> N
         cached_input_tokens=500_000,
         pricing_date=date(2026, 12, 1),
     ) == pytest.approx(22.1)
+
+
+def test_hydrogen_and_neon_use_flat_published_standard_rates() -> None:
+    hydrogen = PrimrModels.get_model_config("gemini-4-hydrogen")
+    neon = PrimrModels.get_model_config("gemini-4-neon")
+    assert hydrogen is not None
+    assert neon is not None
+    assert hydrogen.max_input_tokens == 1_048_576
+    assert hydrogen.max_output_tokens == 65_536
+    assert neon.max_output_tokens == 65_536
+    assert hydrogen.price_change_date is None
+    assert neon.price_change_date is None
+    assert hydrogen.standard_rates(date(2026, 12, 4)) == (1.5, 7.5, 0.075)
+    assert neon.standard_rates(date(2026, 12, 4)) == (3.0, 15.0, 0.15)
+    assert PrimrModels.FLASH_MODEL == "gemini-3.8-flash"
+    assert PrimrModels.PRO_MODEL == "gemini-4-carbon"
+
+
+def test_argon_shutdown_quotes_carbon_and_rejects_new_requests() -> None:
+    argon = PrimrModels.get_model_config("gemini-4-argon")
+    assert argon is not None
+    assert argon.expiration_date == date(2026, 12, 15)
+    assert argon.replacement_model == "gemini-4-carbon"
+    argon.require_available(date(2026, 12, 14))
+    before = PrimrModels._resolve_pricing_config("gemini-4-argon", date(2026, 12, 14))
+    after = PrimrModels._resolve_pricing_config("gemini-4-argon", date(2026, 12, 15))
+    assert before is not None
+    assert before.name == "gemini-4-argon"
+    assert after is not None
+    assert after.name == "gemini-4-carbon"
+    assert PrimrModels.get_price("gemini-4-argon", date(2026, 12, 14)) == (4.0, 20.0)
+    assert PrimrModels.get_price("gemini-4-argon", date(2026, 12, 15)) == (4.0, 20.0)
+    with pytest.raises(ValueError, match=r"expired on 2026-12-15.*gemini-4-carbon"):
+        argon.require_available(date(2026, 12, 15))
 
 
 @pytest.mark.parametrize(
@@ -123,6 +159,8 @@ def test_retired_configured_utility_route_stops_during_selection(monkeypatch):
 
 def test_aliases_and_restricted_legacy_models_do_not_advertise_as_flagships():
     assert PrimrModels.is_latest_model("gemini-4-carbon")
+    assert PrimrModels.is_latest_model("gemini-4-neon")
+    assert PrimrModels.is_latest_model("gemini-4-hydrogen")
     assert PrimrModels.is_latest_model("gemini-4-argon")
     assert PrimrModels.is_latest_model("gemini-3.8-flash")
     for name in (

@@ -1,6 +1,6 @@
 # Next Steps
 
-Released baseline: **v1.39.41**
+Released baseline: **v1.39.42**
 
 Next implementation candidate: **v1.40.0**
 
@@ -40,9 +40,11 @@ product.
 
 ## Current executable card
 
-v1.39.41 keeps doctor and the skill-pack MCP schema honest, and the cost
-checks follow the Gemini 4 rate in effect since 2026-12-01. That patch does
-not finish the Overview read. v1.39.40 refreshes the source and deployment
+v1.39.42 registers Gemini 4 Hydrogen and Neon at the published standard
+rates and records the Gemini 4 Argon shutdown on 2026-12-15. Defaults stay
+`gemini-3.8-flash` and `gemini-4-carbon`. That patch does not finish the
+Overview read. v1.39.41 keeps doctor and the skill-pack MCP schema honest,
+and the cost checks follow the Gemini 4 rate in effect since 2026-12-01. v1.39.40 refreshes the source and deployment
 dependencies. Since v1.39.39, a completed research run with `--execs`
 writes a leadership brief beside the report and records that the run supplied
 no structured leadership sources. The brief does not search the web, call a
@@ -272,7 +274,7 @@ support. Use the [compatibility review](ROADMAP_REVIEW.md) as a dated evidence
 snapshot, then recheck primary sources when upgrading. Keep transport and
 installed-layout regressions in the normal free release gate.
 
-## Version gates after v1.39.41
+## Version gates after v1.39.42
 
 Later bands advance in dependency order. A version is cut when its exit criteria
 hold, not because a date or effort estimate was written down.
