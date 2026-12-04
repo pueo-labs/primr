@@ -220,7 +220,8 @@ class TestCheckProviderAvailability:
         assert "Anthropic Claude" in output
         assert "not configured" in output
         assert output.count("estimate/eval only") == 2
-        assert "Ollama/local" in output
+        assert "Ollama" in output
+        assert "Ollama/local" not in output
         assert "ready" in output
         assert "custom-model-name" not in output
         assert "operator-host" not in output
@@ -345,6 +346,76 @@ class TestCheckProviderAvailability:
         assert "not configured" in output
         assert "operator-host" not in output
         console.warn.assert_not_called()
+
+
+def test_known_provider_labels_fit_the_doctor_column():
+    from primr.ai.availability_sanitize import safe_display_label
+    from primr.ai.providers.registry import KNOWN_PROVIDERS
+    from primr.core.cli_doctor import DOCTOR_PROVIDER_LABEL_WIDTH
+
+    banned = ("via", "converse", "gateway", "/local")
+    assert KNOWN_PROVIDERS
+    for entry in KNOWN_PROVIDERS:
+        label = entry.display_name
+        assert label
+        assert safe_display_label(label, entry.name) == label
+        assert len(label) <= DOCTOR_PROVIDER_LABEL_WIDTH
+        lowered = label.lower()
+        assert all(word not in lowered for word in banned)
+
+
+def test_doctor_rows_use_brand_names_and_keep_transport_in_the_detail(monkeypatch):
+    from primr.ai.provider_availability_collectors import collect_provider_availability_snapshots
+
+    for name in ("OLLAMA_API_KEY", "OLLAMA_BASE_URL", "LOCAL_LLM_BASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+    snapshots = collect_provider_availability_snapshots(env={}, local_list_models_fn=lambda _: ())
+    console = MagicMock()
+    with (
+        patch(
+            "primr.core.cli_doctor.collect_provider_availability_snapshots",
+            return_value=snapshots,
+        ),
+        patch("primr.core.cli_doctor.console", console),
+    ):
+        _check_provider_availability(0)
+
+    rows = {call.args[0]: call.args[2] for call in console.state_row.call_args_list}
+    assert rows["Microsoft Foundry"]
+    assert "Converse API" in rows["Amazon Bedrock"]
+    assert rows["OpenRouter"]
+    assert "local server" in rows["Ollama"].lower()
+    assert "gateway" not in rows["OpenRouter"].lower()
+    assert all(len(label) <= 18 for label in rows)
+
+
+def test_update_check_skipped_when_the_release_source_is_unreachable(monkeypatch, capsys):
+    monkeypatch.setattr("primr.utils.version_check.get_latest_version", lambda **_kwargs: None)
+    monkeypatch.delenv("PRIMR_NO_UPDATE_CHECK", raising=False)
+
+    warnings = cli_doctor._check_for_update()
+
+    captured = capsys.readouterr()
+    text = captured.out + captured.err
+    assert warnings == 1
+    assert "Update check skipped (no network)" in text
+    assert "up to date" not in text
+
+
+def test_update_check_reports_current_when_the_release_matches(monkeypatch, capsys):
+    from primr import __version__
+
+    monkeypatch.setattr(
+        "primr.utils.version_check.get_latest_version", lambda **_kwargs: __version__
+    )
+    monkeypatch.delenv("PRIMR_NO_UPDATE_CHECK", raising=False)
+
+    warnings = cli_doctor._check_for_update()
+
+    captured = capsys.readouterr()
+    text = captured.out + captured.err
+    assert warnings == 0
+    assert f"primr is up to date (v{__version__})" in text
 
 
 # ---------------------------------------------------------------------------
@@ -811,7 +882,7 @@ class TestCheckOpenaiShutdowns:
         monkeypatch.setattr(
             cli_doctor, "_check_openai_shutdowns", lambda wc: calls.append(wc) or wc
         )
-        monkeypatch.setattr(cli_doctor, "_check_for_update", lambda: None)
+        monkeypatch.setattr(cli_doctor, "_check_for_update", lambda: 0)
         monkeypatch.delenv("OPENAI_API_KEY", raising=False)
         run_doctor(fix=False)
         assert calls == []

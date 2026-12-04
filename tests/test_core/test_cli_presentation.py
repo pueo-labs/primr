@@ -38,7 +38,7 @@ def test_keyless_doctor_is_compact_truthful_and_zero_token(tmp_path, monkeypatch
         monkeypatch.setattr(
             cli_doctor, "collect_provider_availability_snapshots", lambda: snapshots
         )
-        monkeypatch.setattr(cli_doctor, "_check_for_update", lambda: None)
+        monkeypatch.setattr(cli_doctor, "_check_for_update", lambda: 0)
         monkeypatch.setattr(cli_doctor, "_check_key_shadowing", lambda wc: wc)
         for name in ("OUTPUT_DIR", "WORKING_DIR", "LOGS_DIR"):
             monkeypatch.setattr(cli_doctor, name, str(tmp_path / name))
@@ -58,7 +58,7 @@ def test_keyless_doctor_is_compact_truthful_and_zero_token(tmp_path, monkeypatch
     lines = _plain(text).splitlines()
     assert len(lines) <= 42
     assert max(map(len, lines)) <= 60
-    assert text.count("Ollama/local") == 1
+    assert text.count("Ollama") == 1
     assert text.count("Next:") == 1
     assert "not configured" in text
     assert "Keyless ready" in text
