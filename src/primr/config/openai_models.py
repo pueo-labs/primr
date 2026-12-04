@@ -1,5 +1,6 @@
 """OpenAI standard API rates and context tiers, verified 2026-10-22.
 
+GPT-6.2 registration and the GPT-5.6 Sol schedule were rechecked on 2026-12-04.
 Shutdown dates and replacements verified 2026-10-27.
 
 https://developers.openai.com/api/docs/pricing
@@ -29,6 +30,17 @@ def build_openai_models() -> dict[str, ModelConfig]:
         cost_per_1m_output_tokens_high=30.0,
         cost_per_1m_input_tokens_cached_high=0.8,
         tier_threshold_tokens=272000,
+        # Promotional $4/$20/$0.40 was published as available at least through
+        # 2026-11-21. The API pricing and model pages on 2026-12-04 list the
+        # standard $5/$30/$0.50 rate and do not extend that promotion. Long
+        # context stays 2x input and 1.5x output.
+        price_change_date=date(2026, 11, 22),
+        cost_per_1m_input_tokens_after=5.0,
+        cost_per_1m_output_tokens_after=30.0,
+        cost_per_1m_input_tokens_cached_after=0.5,
+        cost_per_1m_input_tokens_high_after=10.0,
+        cost_per_1m_output_tokens_high_after=45.0,
+        cost_per_1m_input_tokens_cached_high_after=1.0,
     )
     models["OPENAI_GPT_5_6"] = replace(
         models["OPENAI_GPT_5_6_SOL"], name="gpt-5.6", display_name="GPT-5.6 (Sol alias)"
@@ -43,6 +55,13 @@ def build_openai_models() -> dict[str, ModelConfig]:
         cost_per_1m_input_tokens_high=4.0,
         cost_per_1m_output_tokens_high=18.0,
         cost_per_1m_input_tokens_cached_high=0.4,
+        price_change_date=None,
+        cost_per_1m_input_tokens_after=None,
+        cost_per_1m_output_tokens_after=None,
+        cost_per_1m_input_tokens_cached_after=None,
+        cost_per_1m_input_tokens_high_after=None,
+        cost_per_1m_output_tokens_high_after=None,
+        cost_per_1m_input_tokens_cached_high_after=None,
     )
     models["OPENAI_GPT_5_6_LUNA"] = replace(
         models["OPENAI_GPT_5_6_SOL"],
@@ -54,6 +73,13 @@ def build_openai_models() -> dict[str, ModelConfig]:
         cost_per_1m_input_tokens_high=0.4,
         cost_per_1m_output_tokens_high=1.8,
         cost_per_1m_input_tokens_cached_high=0.04,
+        price_change_date=None,
+        cost_per_1m_input_tokens_after=None,
+        cost_per_1m_output_tokens_after=None,
+        cost_per_1m_input_tokens_cached_after=None,
+        cost_per_1m_input_tokens_high_after=None,
+        cost_per_1m_output_tokens_high_after=None,
+        cost_per_1m_input_tokens_cached_high_after=None,
     )
     models["OPENAI_GPT_5_5"] = ModelConfig(
         name="gpt-5.5",
@@ -135,6 +161,8 @@ def build_openai_models() -> dict[str, ModelConfig]:
     )
     # Standard USD rates; >272K prompts reprice the full request.
     for key, name, display, input_rate, output_rate, cached_rate in (
+        ("OPENAI_GPT_6_2_ASTRA", "gpt-6.2-astra", "GPT-6.2 Astra", 8.0, 40.0, 0.4),
+        ("OPENAI_GPT_6_2_SOL", "gpt-6.2-sol", "GPT-6.2 Sol", 2.0, 10.0, 0.1),
         ("OPENAI_GPT_6_ASTRA", "gpt-6-astra", "GPT-6 Astra", 10.0, 50.0, 1.0),
         ("OPENAI_GPT_6_SOL", "gpt-6-sol", "GPT-6 Sol", 2.0, 10.0, 0.2),
         ("OPENAI_GPT_6_1_SOL", "gpt-6.1-sol", "GPT-6.1 Sol", 2.0, 10.0, 0.1),
@@ -162,6 +190,14 @@ def build_openai_models() -> dict[str, ModelConfig]:
                 model.cost_per_1m_input_tokens_write_ceiling_high = (
                     model.cost_per_1m_input_tokens_high * 2.5
                 )
+            if model.cost_per_1m_input_tokens_after is not None:
+                model.cost_per_1m_input_tokens_write_ceiling_after = (
+                    model.cost_per_1m_input_tokens_after * 2.5
+                )
+            if model.cost_per_1m_input_tokens_high_after is not None:
+                model.cost_per_1m_input_tokens_write_ceiling_high_after = (
+                    model.cost_per_1m_input_tokens_high_after * 2.5
+                )
     superseded = {
         "gpt-5.6-sol": "gpt-6.1-sol",
         "gpt-5.6": "gpt-6.1-sol",
@@ -187,6 +223,8 @@ OPENAI_PAID_CACHE_WRITE_MODELS = frozenset(
         "gpt-5.6-sol",
         "gpt-5.6-terra",
         "gpt-5.6-luna",
+        "gpt-6.2-astra",
+        "gpt-6.2-sol",
         "gpt-6-astra",
         "gpt-6-sol",
         "gpt-6.1-sol",

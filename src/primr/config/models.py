@@ -396,6 +396,8 @@ class PrimrModels:
     def is_latest_model(cls, model_name: str) -> bool:
         """Check whether a model is in the current flagship model set."""
         latest_models = {
+            ModelRegistry.OPENAI_GPT_6_2_ASTRA.name,
+            ModelRegistry.OPENAI_GPT_6_2_SOL.name,
             ModelRegistry.OPENAI_GPT_6_ASTRA.name,
             ModelRegistry.OPENAI_GPT_6_1_SOL.name,
             ModelRegistry.OPENAI_GPT_6_1_TERRA.name,
@@ -498,9 +500,10 @@ class PrimrModels:
             )
         )
         base_input_rate, base_output_rate, base_cache_rate = config.standard_rates(pricing_date)
+        long_input_rate, long_output_rate, long_cache_rate = config.long_context_rates(pricing_date)
         if tier_applied:
-            input_rate = config.cost_per_1m_input_tokens_high
-            output_rate = config.cost_per_1m_output_tokens_high
+            input_rate = long_input_rate
+            output_rate = long_output_rate
             if input_rate is None or output_rate is None:  # pragma: no cover
                 raise ValueError(
                     f"Model {model_name} has tiered pricing but missing high-tier rates"
@@ -510,21 +513,17 @@ class PrimrModels:
             output_rate = base_output_rate
 
         if force_input_price_ceiling:
-            write_ceiling = (
-                config.cost_per_1m_input_tokens_write_ceiling_high
-                if tier_applied
-                else config.cost_per_1m_input_tokens_write_ceiling
+            write_ceiling = config.write_ceiling(
+                tier_applied=tier_applied, pricing_date=pricing_date
             )
+            short_ceiling = config.write_ceiling(tier_applied=False, pricing_date=pricing_date)
             input_rate = max(input_rate, write_ceiling or input_rate)
-            base_input_rate = max(
-                base_input_rate, config.cost_per_1m_input_tokens_write_ceiling or base_input_rate
-            )
+            base_input_rate = max(base_input_rate, short_ceiling or base_input_rate)
 
         cache_rate = base_cache_rate
-        high_cache_rate = config.cost_per_1m_input_tokens_cached_high
         selected_cache_rate = (
-            high_cache_rate
-            if tier_applied and high_cache_rate is not None
+            long_cache_rate
+            if tier_applied and long_cache_rate is not None
             else cache_rate
             if cache_rate is not None
             else input_rate

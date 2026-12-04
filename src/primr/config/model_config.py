@@ -39,6 +39,11 @@ class ModelConfig:
     # Conservative quotes use this when write counts/policy cannot be proven.
     cost_per_1m_input_tokens_write_ceiling: float | None = None
     cost_per_1m_input_tokens_write_ceiling_high: float | None = None
+    cost_per_1m_input_tokens_high_after: float | None = None
+    cost_per_1m_output_tokens_high_after: float | None = None
+    cost_per_1m_input_tokens_cached_high_after: float | None = None
+    cost_per_1m_input_tokens_write_ceiling_after: float | None = None
+    cost_per_1m_input_tokens_write_ceiling_high_after: float | None = None
     available: bool = True
 
     def require_available(self, on_date: date | None = None) -> None:
@@ -99,3 +104,45 @@ class ModelConfig:
             self.cost_per_1m_output_tokens,
             self.cost_per_1m_input_tokens_cached,
         )
+
+    def price_change_in_effect(self, pricing_date: date | None = None) -> bool:
+        """Whether a published rate change applies on this date."""
+        effective_date = pricing_date or date.today()
+        return self.price_change_date is not None and effective_date >= self.price_change_date
+
+    def long_context_rates(
+        self, pricing_date: date | None = None
+    ) -> tuple[float | None, float | None, float | None]:
+        """Return long-context input, output, and cache rates for a date."""
+        if (
+            self.price_change_in_effect(pricing_date)
+            and self.cost_per_1m_input_tokens_high_after is not None
+            and self.cost_per_1m_output_tokens_high_after is not None
+        ):
+            return (
+                self.cost_per_1m_input_tokens_high_after,
+                self.cost_per_1m_output_tokens_high_after,
+                self.cost_per_1m_input_tokens_cached_high_after,
+            )
+        return (
+            self.cost_per_1m_input_tokens_high,
+            self.cost_per_1m_output_tokens_high,
+            self.cost_per_1m_input_tokens_cached_high,
+        )
+
+    def write_ceiling(
+        self, *, tier_applied: bool, pricing_date: date | None = None
+    ) -> float | None:
+        """Return the conservative cache-write ceiling for a date and tier."""
+        if (
+            self.price_change_in_effect(pricing_date)
+            and self.cost_per_1m_input_tokens_write_ceiling_after is not None
+        ):
+            short_ceiling = self.cost_per_1m_input_tokens_write_ceiling_after
+            long_ceiling = self.cost_per_1m_input_tokens_write_ceiling_high_after
+        else:
+            short_ceiling = self.cost_per_1m_input_tokens_write_ceiling
+            long_ceiling = self.cost_per_1m_input_tokens_write_ceiling_high
+        if tier_applied and long_ceiling is not None:
+            return long_ceiling
+        return short_ceiling
