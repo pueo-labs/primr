@@ -8,8 +8,63 @@ from unittest.mock import MagicMock, patch
 import httpx
 import pytest
 
-from primr.ai.openai_compatible_client import chat_completion
+from primr.ai.openai_compatible_client import (
+    chat_completion,
+    default_ollama_reasoning_effort,
+)
 from primr.ai.provider_availability import LocalCapacityBusyError
+
+
+def test_default_ollama_reasoning_effort_is_limited_to_ollama() -> None:
+    assert default_ollama_reasoning_effort(provider_name="ollama") == "none"
+    assert default_ollama_reasoning_effort(provider_name="xai") is None
+    assert default_ollama_reasoning_effort(base_url="http://127.0.0.1:11434/v1") == "none"
+    assert default_ollama_reasoning_effort(base_url="http://127.0.0.1:1234/v1") is None
+
+
+def test_chat_completion_on_the_ollama_port_requests_a_visible_answer() -> None:
+    client = MagicMock()
+    client.chat.completions.create.return_value = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content="pong"))],
+        usage=SimpleNamespace(prompt_tokens=4, completion_tokens=1),
+    )
+    fake_openai = SimpleNamespace(
+        DefaultHttpxClient=MagicMock(return_value=MagicMock()),
+        OpenAI=MagicMock(return_value=client),
+    )
+
+    with patch.dict("sys.modules", {"openai": fake_openai}):
+        result = chat_completion(
+            "Reply with the single word pong.",
+            model="qwen3.5:2b",
+            base_url="http://127.0.0.1:11434/v1",
+            retries=0,
+        )
+
+    assert result.text == "pong"
+    assert client.chat.completions.create.call_args.kwargs["reasoning_effort"] == "none"
+
+
+def test_chat_completion_on_another_local_port_omits_reasoning_effort() -> None:
+    client = MagicMock()
+    client.chat.completions.create.return_value = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content="pong"))],
+        usage=SimpleNamespace(prompt_tokens=4, completion_tokens=1),
+    )
+    fake_openai = SimpleNamespace(
+        DefaultHttpxClient=MagicMock(return_value=MagicMock()),
+        OpenAI=MagicMock(return_value=client),
+    )
+
+    with patch.dict("sys.modules", {"openai": fake_openai}):
+        chat_completion(
+            "Reply with the single word pong.",
+            model="local-model",
+            base_url="http://127.0.0.1:1234/v1",
+            retries=0,
+        )
+
+    assert "reasoning_effort" not in client.chat.completions.create.call_args.kwargs
 
 
 def test_chat_completion_raises_structured_busy_error_after_short_retries() -> None:

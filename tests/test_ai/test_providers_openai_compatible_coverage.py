@@ -246,6 +246,32 @@ def test_non_openai_uses_max_tokens():
     p.chat([{"role": "user", "content": "x"}], model="grok-4.3", max_tokens=999)
     kwargs = fake.chat.completions.create.call_args.kwargs
     assert kwargs["max_tokens"] == 999
+    assert "reasoning_effort" not in kwargs
+
+
+def test_ollama_chat_requests_a_visible_answer_by_default():
+    p = _make(name="ollama")
+    fake = MagicMock()
+    fake.chat.completions.create.return_value = _resp(text="pong")
+    p._client = fake
+    result = p.chat([{"role": "user", "content": "Reply with pong."}], model="qwen3.5:2b")
+    kwargs = fake.chat.completions.create.call_args.kwargs
+    assert kwargs["reasoning_effort"] == "none"
+    assert result.text == "pong"
+
+
+def test_ollama_chat_keeps_an_explicit_reasoning_effort():
+    p = _make(name="ollama")
+    fake = MagicMock()
+    fake.chat.completions.create.return_value = _resp()
+    p._client = fake
+    p.chat(
+        [{"role": "user", "content": "x"}],
+        model="qwen3.8:27b",
+        reasoning_effort="low",
+    )
+    kwargs = fake.chat.completions.create.call_args.kwargs
+    assert kwargs["reasoning_effort"] == "low"
 
 
 # ---------------------------------------------------------------------------

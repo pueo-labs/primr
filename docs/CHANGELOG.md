@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.39.44] - 2026-12-04
+
+### Fixed
+
+- Ollama chats ask for `reasoning_effort` of `none` unless the caller sets
+  another effort. The OpenAI-compatible endpoint otherwise spends the token
+  budget on a hidden reasoning channel and can return an empty answer.
+
 ## [1.39.43] - 2026-12-04
 
 ### Added

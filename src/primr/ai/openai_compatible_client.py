@@ -10,6 +10,7 @@ import os
 import random
 import re
 import time
+import urllib.parse
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -30,6 +31,29 @@ class ChatCompletionResult:
 
 
 _default_base_url = "http://localhost:11434/v1"
+
+
+def default_ollama_reasoning_effort(
+    *,
+    provider_name: str | None = None,
+    base_url: str | None = None,
+) -> Literal["none"] | None:
+    """Return ``none`` when an Ollama chat should keep its answer visible.
+
+    Ollama's OpenAI-compatible endpoint ignores a ``think: false`` body field
+    and can spend the whole completion budget on a hidden reasoning channel,
+    leaving ``message.content`` empty. ``reasoning_effort`` of ``none`` is the
+    field that endpoint honors. The native ``/api/chat`` ``think`` field is a
+    different API. Other providers, and local servers that are not the Ollama
+    provider or port 11434, stay unchanged.
+    """
+    if provider_name == "ollama":
+        return "none"
+    if provider_name is not None or not base_url:
+        return None
+    if urllib.parse.urlsplit(base_url).port == 11434:
+        return "none"
+    return None
 
 
 def normalize_openai_base_url(base_url: str | None) -> str:
@@ -103,6 +127,8 @@ def chat_completion(
         ) from exc
 
     resolved_base_url = normalize_openai_base_url(base_url)
+    if reasoning_effort is None:
+        reasoning_effort = default_ollama_reasoning_effort(base_url=resolved_base_url)
     resolved_api_key = api_key if api_key is not None else os.getenv(api_key_env, "ollama")
 
     client = create_openai_sdk_client(
