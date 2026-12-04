@@ -16,6 +16,8 @@ from primr.config.models import GrokTier, PrimrModels
 @pytest.mark.parametrize(
     ("name", "input_rate", "output_rate", "cache_rate"),
     [
+        ("gpt-6.2-astra", 8, 40, 0.4),
+        ("gpt-6.2-sol", 2, 10, 0.1),
         ("gpt-6-astra", 10, 50, 1),
         ("gpt-6-sol", 2, 10, 0.2),
         ("gpt-6.1-sol", 2, 10, 0.1),
@@ -37,7 +39,9 @@ def test_published_standard_rates(name, input_rate, output_rate, cache_rate):
     assert config.standard_rates(date(2026, 10, 22)) == pytest.approx(
         (input_rate, output_rate, cache_rate)
     )
-    cost = PrimrModels.calculate_cost(name, 1_000, 500, cached_input_tokens=400)
+    cost = PrimrModels.calculate_cost(
+        name, 1_000, 500, cached_input_tokens=400, pricing_date=date(2026, 10, 22)
+    )
     assert cost == pytest.approx(
         (600 * input_rate + 400 * cache_rate + 500 * output_rate) / 1_000_000
     )
@@ -222,7 +226,58 @@ def test_gateway_snapshot_rates_and_scheduled_ceilings(model, rates):
     assert policy["max_price"] == {"prompt": rates[0], "completion": rates[1]}
 
 
-@pytest.mark.parametrize("model", ["gpt-6-astra", "gpt-6.1-sol", "gpt-6-luna"])
+def test_gpt_56_sol_list_rate_follows_the_published_guarantee():
+    promo = date(2026, 11, 21)
+    listed = date(2026, 11, 22)
+    sol = PrimrModels.get_model_config("gpt-5.6-sol")
+    alias = PrimrModels.get_model_config("gpt-5.6")
+    terra = PrimrModels.get_model_config("gpt-5.6-terra")
+    assert sol is not None
+    assert alias is not None
+    assert terra is not None
+    assert sol.standard_rates(promo) == pytest.approx((4, 20, 0.4))
+    assert sol.standard_rates(listed) == pytest.approx((5, 30, 0.5))
+    assert alias.standard_rates(listed) == pytest.approx((5, 30, 0.5))
+    assert terra.standard_rates(listed) == pytest.approx((2, 12, 0.2))
+    assert terra.price_change_date is None
+    promo_long = PrimrModels.calculate_cost_breakdown(
+        "gpt-5.6-sol", 272_001, 1_000, prompt_tokens=272_001, pricing_date=promo
+    )
+    listed_long = PrimrModels.calculate_cost_breakdown(
+        "gpt-5.6-sol", 272_001, 1_000, prompt_tokens=272_001, pricing_date=listed
+    )
+    assert promo_long.input_rate_per_million == pytest.approx(8)
+    assert promo_long.output_rate_per_million == pytest.approx(30)
+    assert listed_long.input_rate_per_million == pytest.approx(10)
+    assert listed_long.output_rate_per_million == pytest.approx(45)
+    assert listed_long.cached_input_rate_per_million == pytest.approx(1)
+    promo_ceiling = PrimrModels.calculate_cost_breakdown(
+        "gpt-5.6-sol",
+        1_000,
+        0,
+        prompt_tokens=1_000,
+        pricing_date=promo,
+        force_input_price_ceiling=True,
+    )
+    listed_ceiling = PrimrModels.calculate_cost_breakdown(
+        "gpt-5.6-sol",
+        1_000,
+        0,
+        prompt_tokens=1_000,
+        pricing_date=listed,
+        force_input_price_ceiling=True,
+    )
+    assert promo_ceiling.input_rate_per_million == pytest.approx(10)
+    assert listed_ceiling.input_rate_per_million == pytest.approx(12.5)
+    assert PrimrModels.FLASH_MODEL == "gemini-3.8-flash"
+    assert PrimrModels.PRO_MODEL == "gemini-4-carbon"
+    assert PrimrModels.is_latest_model("gpt-6.2-astra")
+    assert PrimrModels.is_latest_model("gpt-6.2-sol")
+
+
+@pytest.mark.parametrize(
+    "model", ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol", "gpt-6-luna"]
+)
 def test_current_openai_candidates_use_existing_responses_transport(model):
     from types import SimpleNamespace
 

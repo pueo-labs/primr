@@ -1,6 +1,6 @@
 # Next Steps
 
-Released baseline: **v1.39.42**
+Released baseline: **v1.39.43**
 
 Next implementation candidate: **v1.40.0**
 
@@ -40,7 +40,10 @@ product.
 
 ## Current executable card
 
-v1.39.42 registers Gemini 4 Hydrogen and Neon at the published standard
+v1.39.43 registers GPT-6.2 Astra and Sol at the published standard rates
+and records the GPT-5.6 Sol list rate after the 2026-11-21 promotion
+guarantee. Defaults stay on their current models. That patch does not finish
+the Overview read. v1.39.42 registers Gemini 4 Hydrogen and Neon at the published standard
 rates and records the Gemini 4 Argon shutdown on 2026-12-15. Defaults stay
 `gemini-3.8-flash` and `gemini-4-carbon`. That patch does not finish the
 Overview read. v1.39.41 keeps doctor and the skill-pack MCP schema honest,
@@ -274,7 +277,7 @@ support. Use the [compatibility review](ROADMAP_REVIEW.md) as a dated evidence
 snapshot, then recheck primary sources when upgrading. Keep transport and
 installed-layout regressions in the normal free release gate.
 
-## Version gates after v1.39.42
+## Version gates after v1.39.43
 
 Later bands advance in dependency order. A version is cut when its exit criteria
 hold, not because a date or effort estimate was written down.

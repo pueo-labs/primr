@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.39.43] - 2026-12-04
+
+### Added
+
+- `gpt-6.2-astra` and `gpt-6.2-sol` are registered at the standard rates
+  published on 2026-12-04: $8/$40 and $2/$10 per million tokens. Production
+  defaults stay on their current models.
+
+### Changed
+
+- `gpt-5.6-sol` and the `gpt-5.6` alias keep the promotional $4/$20 rate
+  through 2026-11-21. Quotes after that date use the $5/$30 standard rate
+  listed on the API pricing page, including the long-context tier.
+
 ## [1.39.42] - 2026-12-04
 
 ### Added
