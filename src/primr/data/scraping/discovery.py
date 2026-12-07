@@ -553,6 +553,78 @@ LOW_VALUE_KEYWORDS = [
 ]
 
 
+_SCORING_TOKEN_RE = re.compile(r"[a-z0-9]+")
+_SCORING_STEMS: dict[str, str] = {
+    "accounts": "account",
+    "announcements": "announcement",
+    "archives": "archive",
+    "audits": "audit",
+    "boards": "board",
+    "budgets": "budget",
+    "careers": "career",
+    "categories": "category",
+    "customers": "customer",
+    "facilities": "facility",
+    "financials": "financial",
+    "institutions": "institution",
+    "investors": "investor",
+    "leader": "leadership",
+    "leaders": "leadership",
+    "locations": "location",
+    "patients": "patient",
+    "plans": "plan",
+    "platforms": "platform",
+    "products": "product",
+    "programs": "program",
+    "providers": "provider",
+    "reports": "report",
+    "rules": "rule",
+    "services": "service",
+    "solutions": "solution",
+    "specialties": "specialty",
+    "statutes": "statute",
+    "studies": "study",
+    "tags": "tag",
+    "teams": "team",
+}
+_HIGH_VALUE_FAMILIES: dict[str, str] = {
+    "about": "company",
+    "company": "company",
+    "leadership": "leadership",
+    "team": "leadership",
+    "management": "leadership",
+    "board": "leadership",
+    "investor": "investor",
+    "financial": "investor",
+    "annual-report": "investor",
+    "earnings": "investor",
+    "product": "offering",
+    "service": "offering",
+    "solution": "offering",
+    "platform": "offering",
+    "customer": "customer",
+    "case-study": "customer",
+    "success": "customer",
+    "news": "news",
+    "press": "news",
+    "announcement": "news",
+}
+
+
+def _tokenize_scoring_text(text: str) -> list[str]:
+    return [_SCORING_STEMS.get(tok, tok) for tok in _SCORING_TOKEN_RE.findall(text.lower())]
+
+
+def _matches_scoring_marker(tokens: list[str], token_set: set[str], marker: str) -> bool:
+    parts = _tokenize_scoring_text(marker)
+    if not parts:
+        return False
+    if len(parts) == 1:
+        return parts[0] in token_set
+    width = len(parts)
+    return any(tokens[i : i + width] == parts for i in range(len(tokens) - width + 1))
+
+
 def score_links_heuristically(
     links: list[DiscoveredLink],
     organization_type: str = "commercial",
@@ -573,32 +645,58 @@ def score_links_heuristically(
 
     for link in links:
         score = 0.0
-        url_lower = link.url.lower()
+        parsed = urlparse(link.url)
+        url_tokens = _tokenize_scoring_text(f"{parsed.path} {parsed.query}")
+        url_token_set = set(url_tokens)
 
-        # URL pattern scoring
+        # URL pattern scoring: whole-token matching, each keyword family counted once
+        # with bounded credit so stuffed article slugs do not outrank core pages.
+        matched_high_families: set[str] = set()
         for keyword in all_high_value_keywords:
-            if keyword in url_lower:
-                score += 10.0
+            family = _HIGH_VALUE_FAMILIES.get(keyword, keyword)
+            if family not in matched_high_families and _matches_scoring_marker(
+                url_tokens, url_token_set, keyword
+            ):
+                matched_high_families.add(family)
+        if matched_high_families:
+            score += 10.0
+            if len(matched_high_families) > 1:
+                score += 1.0
 
+        matched_low: set[str] = set()
         for keyword in LOW_VALUE_KEYWORDS:
-            if keyword in url_lower:
+            if keyword not in matched_low and _matches_scoring_marker(
+                url_tokens, url_token_set, keyword
+            ):
+                matched_low.add(keyword)
                 score -= 5.0
 
         if organization_type == "government" and any(
-            token in url_lower for token in ("pricing", "plans", "case-study", "customers")
+            _matches_scoring_marker(url_tokens, url_token_set, token)
+            for token in ("pricing", "plans", "case-study", "customers")
         ):
             score -= 8.0
         elif organization_type != "government" and any(
-            token in url_lower for token in ("budget", "statute", "rule", "procurement")
+            _matches_scoring_marker(url_tokens, url_token_set, token)
+            for token in ("budget", "statute", "rule", "procurement")
         ):
             score += 1.5
 
-        # Anchor text scoring
+        # Anchor text scoring (whole-token matching, once per keyword family, bounded).
         if link.anchor_text:
-            anchor_lower = link.anchor_text.lower()
+            anchor_tokens = _tokenize_scoring_text(link.anchor_text)
+            anchor_token_set = set(anchor_tokens)
+            matched_anchor_families: set[str] = set()
             for keyword in all_high_value_keywords:
-                if keyword in anchor_lower:
-                    score += 5.0
+                family = _HIGH_VALUE_FAMILIES.get(keyword, keyword)
+                if family not in matched_anchor_families and _matches_scoring_marker(
+                    anchor_tokens, anchor_token_set, keyword
+                ):
+                    matched_anchor_families.add(family)
+            if matched_anchor_families:
+                score += 5.0
+                if len(matched_anchor_families) > 1:
+                    score += 1.0
 
         # Sitemap priority scoring (0.0 to 1.0 -> 0 to 10 points)
         if link.sitemap_priority is not None:

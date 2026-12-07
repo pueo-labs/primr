@@ -20,9 +20,10 @@ class RateLimitConfig:
 
     per_host_concurrency: int = 3  # Max concurrent requests per host
     per_host_requests_per_minute: int = 20  # Max requests per minute per host
+    per_host_burst: int = 3  # Initial and maximum burst tokens per host
     per_run_max_pages: int = 500  # Max pages per scrape run
     base_delay_seconds: float = 1.5  # Base delay between requests
-    max_delay_seconds: float = 5.0  # Max delay (with jitter)
+    max_delay_seconds: float = 5.0  # Max backoff/wait delay cap (including jitter)
     backoff_multiplier: float = 2.0  # Exponential backoff for 429s
 
 

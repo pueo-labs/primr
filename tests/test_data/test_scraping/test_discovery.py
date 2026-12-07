@@ -308,6 +308,47 @@ class TestScoreLinksHeuristically:
 
         assert scored[0].url.endswith("/budget")
 
+    def test_whole_token_matching_prevents_substring_misscoring_and_slug_stuffing(self):
+        """Regression tests for issue #367 link-scoring cases."""
+        paths = [
+            "/news/product-news/2026/11/press-release-product-launch-announcement",
+            "/company/leadership/team",
+            "/about",
+            "/accounting-services",
+            "/careers",
+            "/research",
+            "/advantage",
+        ]
+
+        def scores_for(org_type: str) -> dict[str, float]:
+            links = [
+                DiscoveredLink(url=f"https://acme.example{p}", source="homepage") for p in paths
+            ]
+            scored = score_links_heuristically(links, organization_type=org_type)
+            return {lnk.url.removeprefix("https://acme.example"): lnk.score for lnk in scored}
+
+        commercial = scores_for("commercial")
+        healthcare = scores_for("healthcare")
+
+        # Substrings inside unrelated words must not trigger low-value penalties.
+        assert commercial["/research"] == 3.0
+        assert commercial["/advantage"] == 3.0
+        # "accounting" must not trigger "account" penalty, and "service" is counted once.
+        assert commercial["/accounting-services"] == 13.0
+        assert healthcare["/accounting-services"] == 13.0
+        # "careers" must not match healthcare's "care" keyword.
+        assert healthcare["/careers"] == 3.0
+        assert healthcare["/careers"] < healthcare["/about"]
+        # A stuffed deep press-release slug must not outrank /about or /company/leadership/team.
+        assert (
+            commercial["/news/product-news/2026/11/press-release-product-launch-announcement"]
+            < commercial["/about"]
+        )
+        assert (
+            commercial["/news/product-news/2026/11/press-release-product-launch-announcement"]
+            < commercial["/company/leadership/team"]
+        )
+
 
 class TestFetchSitemapLinks:
     """Tests for fetch_sitemap_links function."""

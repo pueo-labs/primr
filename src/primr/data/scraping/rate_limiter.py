@@ -31,11 +31,12 @@ class RateLimiter:
             config: Rate limit configuration (uses defaults if None)
         """
         self.config = config or RateLimitConfig()
-
-        # Token bucket state per host
-        self._tokens: dict[str, float] = defaultdict(
-            lambda: float(self.config.per_host_requests_per_minute)
+        self._burst_capacity = float(
+            max(1, min(self.config.per_host_burst, self.config.per_host_requests_per_minute))
         )
+
+        # Token bucket state per host (bounded by burst capacity, not full per-minute rate)
+        self._tokens: dict[str, float] = defaultdict(lambda: self._burst_capacity)
         self._last_refill: dict[str, float] = defaultdict(time.time)
 
         # Concurrency semaphores per host
@@ -79,23 +80,26 @@ class RateLimiter:
         sem = self._get_semaphore(host)
         sem.release()
 
-    def backoff(self, host: str) -> None:
+    def backoff(self, host: str, retry_after: float | None = None) -> None:
         """
-        Apply exponential backoff after 429 response.
+        Apply capped exponential backoff with full jitter after a 429 response.
 
         Args:
             host: Target host that returned 429
+            retry_after: Optional server Retry-After header value in seconds
         """
         with self._lock:
             self._backoff_count[host] += 1
             count = self._backoff_count[host]
 
-            # Exponential backoff with jitter
-            delay = min(
-                self.config.base_delay_seconds * (self.config.backoff_multiplier**count),
-                60.0,  # Cap at 60 seconds
+            cap = max(self.config.max_delay_seconds, self.config.base_delay_seconds)
+            exp_delay = min(
+                self.config.base_delay_seconds * (self.config.backoff_multiplier ** (count - 1)),
+                cap,
             )
-            delay += random.uniform(0, delay * 0.5)  # Add jitter
+            delay = random.uniform(0, exp_delay)
+            if retry_after is not None:
+                delay = max(float(retry_after), delay)
 
             self._backoff_until[host] = time.time() + delay
 
@@ -136,9 +140,7 @@ class RateLimiter:
                 elapsed = now - self._last_refill[host]
                 refill = elapsed * (self.config.per_host_requests_per_minute / 60.0)
 
-                self._tokens[host] = min(
-                    self._tokens[host] + refill, float(self.config.per_host_requests_per_minute)
-                )
+                self._tokens[host] = min(self._tokens[host] + refill, self._burst_capacity)
                 self._last_refill[host] = now
 
                 # Check if we have a token
@@ -167,7 +169,7 @@ class RateLimiter:
         with self._lock:
             return {
                 "host": host,
-                "tokens": self._tokens.get(host, self.config.per_host_requests_per_minute),
+                "tokens": self._tokens.get(host, self._burst_capacity),
                 "backoff_count": self._backoff_count.get(host, 0),
                 "backoff_until": self._backoff_until.get(host, 0),
             }

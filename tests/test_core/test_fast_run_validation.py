@@ -247,11 +247,19 @@ class TestEnrichment:
         assert result.sections_enriched == 0
         assert result.report_content == REPORT
 
-    def test_diminishing_returns_summary_persisted(self, seams):
-        self._flag(seams, "Market")
-        _call(seams)
+    def test_fast_validation_omits_diminishing_returns_and_runs_capped_weak_sections(self, seams):
+        self._flag(seams, "Overview", "Market", "Competitors")
+        counter = [0]
+
+        def unique_search(*_args, **_kwargs):
+            counter[0] += 1
+            return [{"url": f"https://evidence.example/page-{counter[0]}"}]
+
+        seams["search"].side_effect = unique_search
+        result = _call(seams)
+        assert result.sections_enriched == 3
         data = json.loads((seams["tmp"] / "cross_validation.json").read_text(encoding="utf-8"))
-        assert "diminishing_returns" in data
+        assert "diminishing_returns" not in data
 
 
 class TestContradictions:

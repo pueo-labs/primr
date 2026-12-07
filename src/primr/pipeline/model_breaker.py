@@ -377,6 +377,7 @@ class ModelCircuitBreaker:
                 self.record_success(model)
                 return result
             except QuotaExhaustedError as exc:
+                self._breaker.release_half_open_slot(model)
                 # Determine the provider for this model
                 config = PrimrModels.get_model_config(model)
                 provider_name = config.provider if config else "unknown"
