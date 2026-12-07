@@ -1000,13 +1000,16 @@ class TestGrokTier:
 
     def test_fast_tier_cost_range_xai_only(self, monkeypatch):
         """Fast xAI-only tier uses grok-4.7 for reasoning and writing.
-        The static token plan totals about $8.65."""
+
+        $4.51 on the static token plan. Section writes are separate requests
+        well under xAI's 200k long-context threshold, so the writing bucket is
+        billed at the base rate rather than tiered as one aggregate prompt."""
         monkeypatch.delenv("GEMINI_API_KEY", raising=False)
         monkeypatch.delenv("OPENAI_API_KEY", raising=False)
         monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
         monkeypatch.setenv("XAI_API_KEY", "fake-test-key")
         est = estimate_cost("complete", fast_mode=True, use_historical=False, grok_tier="fast")
-        assert est.total_cost == pytest.approx(8.652)
+        assert est.total_cost == pytest.approx(4.511)
 
     def test_hybrid_tier_cost_range_xai_only(self, monkeypatch):
         """Hybrid xAI-only uses the same model pair and static cost as fast."""
@@ -1015,7 +1018,7 @@ class TestGrokTier:
         monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
         monkeypatch.setenv("XAI_API_KEY", "fake-test-key")
         est = estimate_cost("complete", fast_mode=True, use_historical=False, grok_tier="hybrid")
-        assert est.total_cost == pytest.approx(8.652)
+        assert est.total_cost == pytest.approx(4.511)
 
     def test_hybrid_tier_cost_range_with_gemini(self, monkeypatch):
         """Hybrid tier with GEMINI_API_KEY set: writing uses the current Gemini
@@ -1078,7 +1081,8 @@ class TestGrokTier:
 
         notes = " ".join(est.notes)
         assert est.mode == "full (OpenRouter routed preview)"
-        assert est.total_cost == pytest.approx(0.678125)
+        # GPT-6 Luna section writes stay under its 272k request tier.
+        assert est.total_cost == pytest.approx(0.394125)
         assert "deepseek/deepseek-v4.1-flash-1017 reasoning" in notes
         assert "openai/gpt-6-luna writing" in notes
         assert "google/gemini-3.5-flash-lite utility" in notes
@@ -1225,3 +1229,23 @@ class TestStrategyTypePrecedenceWithExplicitAi:
         # type adds its own flat task, so both cost strictly more than either.
         assert both.total_cost > ai_only.total_cost > base.total_cost
         assert both.deep_research_cost > ai_only.deep_research_cost
+
+    def test_xai_only_fast_run_with_ai_strategy_fits_budget_10_without_writing_surcharge(
+        self, monkeypatch
+    ):
+        """Regression for #361: per-request section writes stay below 200k, so xAI-only fits --budget 10."""
+        monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+        monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+        monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+        monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+        monkeypatch.setenv("XAI_API_KEY", "fake-test-key")
+
+        est = estimate_cost(
+            "complete",
+            fast_mode=True,
+            use_historical=False,
+            include_ai_strategy=True,
+        )
+        assert est.total_cost == pytest.approx(5.211)
+        assert est.total_cost <= 10.0
+        assert est.long_context_surcharge_cost == 0.0

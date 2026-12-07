@@ -132,6 +132,52 @@ class TestActiveBudgetRegistry:
         expected = 0.25 + PrimrModels.calculate_recorded_cost(PrimrModels.FLASH_MODEL, usage)[0]
         assert observed_session_spend() == pytest.approx(expected)
 
+    def test_observed_spend_counts_a_dispatched_provider_call_once(self, monkeypatch):
+        """A routed call lands on the provider instance and the session mirror.
+
+        Regression: summing both ledgers priced every gateway call twice, so
+        a run billed $0.80 reported $1.59 and budget checkpoints tripped early.
+        """
+        from types import SimpleNamespace
+
+        from primr.ai import grok_client
+        from primr.ai.providers import registry
+        from primr.ai.providers.base import ChatResponse, CredentialCheck, Provider
+        from primr.utils.run_budget import observed_session_spend
+
+        model = "google/gemini-3.5-flash-lite"
+
+        class _BilledProvider(Provider):
+            def validate_credentials(self) -> CredentialCheck:  # pragma: no cover
+                raise NotImplementedError
+
+            def is_available(self) -> bool:
+                return True
+
+            def chat(self, messages, *, model, **kwargs) -> ChatResponse:
+                self._record_usage(model, 50_000, 2_000)
+                return ChatResponse(
+                    text="ok", input_tokens=50_000, output_tokens=2_000, actual_cost_usd=0.02
+                )
+
+        provider = _BilledProvider("openrouter")
+        grok_client.reset_grok_session()
+        monkeypatch.setattr(registry, "_PROVIDER_INSTANCES", {"openrouter": provider})
+        monkeypatch.setattr(registry, "get_registered_provider_for_model", lambda _model: provider)
+        monkeypatch.setattr(
+            "primr.ai.client.get_client",
+            lambda: SimpleNamespace(get_usage_summary=lambda: {"total_cost": 0.0}),
+        )
+        monkeypatch.setattr("primr.ai.gemini_usage.get_usage_by_model", dict)
+        monkeypatch.setattr(grok_client, "require_model_calls_allowed", lambda _stage: None)
+
+        try:
+            grok_client.grok_llm("prompt", model=model)
+            assert provider.get_usage_by_model()[model]["input_tokens"] == 50_000
+            assert observed_session_spend() == pytest.approx(0.02)
+        finally:
+            grok_client.reset_grok_session()
+
 
 class TestSyncSpendConcurrency:
     """sync_spend is an absolute set and must stay atomic: the per-vendor

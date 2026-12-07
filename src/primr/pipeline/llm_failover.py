@@ -143,6 +143,14 @@ def call_with_failover(
         grok_llm_fn = _grok_llm
 
     chain = _chain_for_role(role)
+    if not preferred_model and role is not LLMRole.PREMIUM:
+        # Start from the configured route, not the chain's standing head. The
+        # chains open on xAI models, so a caller without a preference sent
+        # its first attempt to xAI even when the run was routed through a
+        # single gateway key, adding a second billing service to the run.
+        from primr.ai.routing import Role, pick_model_for_role
+
+        preferred_model = pick_model_for_role(Role(role.value))
     if preferred_model:
         # Put the preferred model first, preserving the rest as fallback order.
         # This honors the preference even when the model is NOT a standing

@@ -46,6 +46,10 @@ def stable_vendor_context_snapshots(
             try:
                 trusted = validate_trusted_report(source_value, max_bytes=max_bytes)
                 snapshot = stack.enter_context(stable_report_snapshot(trusted, temp_dir))
+            except FileNotFoundError:
+                # Optional context that was never generated is absent, not unsafe.
+                logger.debug("Optional vendor strategy context absent")
+                continue
             except (OSError, ReportSnapshotError) as exc:
                 logger.warning(
                     "Optional vendor strategy context rejected: failure_type=%s",

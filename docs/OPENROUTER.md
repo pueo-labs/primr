@@ -3,8 +3,9 @@
 OpenRouter is the preferred single-key gateway for Primr research. When configured,
 it serves as the default provider route across utility, writing, and reasoning roles.
 On the current static token plan the default full report plus AI Strategy
-dry run is about $0.68. The same route was about $0.67 on 2026-10-28, and
-about $1.07 on 2026-10-12. The estimate does not assume prompt-cache savings,
+dry run is about $0.39. Earlier estimates (about $0.68) priced the writing
+bucket as one long-context prompt; section writes are separate requests below
+the long-context tier, so they are now priced per request. The estimate does not assume prompt-cache savings,
 and it does not include OpenRouter credit-purchase fees. The live
 `primr --dry-run` output is authoritative.
 
@@ -126,8 +127,9 @@ The default OpenRouter route uses a balanced role recipe:
 | Writing | `openai/gpt-6-luna` | `$0.10 / $0.50` (`$0.20 / $0.75` above 272K) |
 | Reasoning | `deepseek/deepseek-v4.1-flash-1017` | `$0.30 / $1.20` (highest scheduled rate) |
 
-The default full report plus AI Strategy dry run is about `$0.68` on the
-current static plan. It was about `$0.67` on 2026-10-28, down from about
+The default full report plus AI Strategy dry run is about `$0.39` on the
+current static plan. It was quoted at about `$0.68` before section writes were
+priced per request, and at about `$0.67` on 2026-10-28, down from about
 `$1.07` with the previous GPT-4.1 Mini and DeepSeek V3.2 recipe. Prompt-cache savings are not
 assumed, and OpenRouter credit-purchase fees are not included. The command's
 live dry-run is authoritative because selected features, token plans, pricing,

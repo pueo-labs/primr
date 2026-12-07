@@ -80,6 +80,9 @@ LEGACY_TYPE_TO_ROLE: dict[str, Role] = {
     "summarization": Role.UTILITY,
     "section_writing": Role.WRITING,
     "report": Role.WRITING,
+    # Stage routes pass the role name itself. Without this key the writing
+    # stages fell through to the UTILITY default and ran the utility model.
+    "writing": Role.WRITING,
     "analysis": Role.REASONING,
     "reasoning": Role.REASONING,
 }

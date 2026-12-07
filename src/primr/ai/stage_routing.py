@@ -26,7 +26,7 @@ from primr.ai.provider_availability_collectors import (
     LOCAL_OPENAI_COMPATIBLE_PROVIDER,
     collect_provider_availability_snapshots,
 )
-from primr.ai.routing import Role, pick_model_for_legacy_type
+from primr.ai.routing import Role, pick_model_for_legacy_type, pick_model_for_role
 from primr.config.inference import INFERENCE_PROFILE_ENV, host_agent_may_bill_acknowledged
 from primr.config.model_registry import ModelConfig
 from primr.config.models import PrimrModels
@@ -275,6 +275,19 @@ def resolve_stage_model(
         rejections=rejection_reasons,
         availability=_availability_metadata(legacy_backend_for_log),
     )
+
+
+def stage_model_for_pricing(stage_id: str, legacy_model_type: str) -> str:
+    """Return the model a stage route will call, for pre-run cost estimates.
+
+    Estimates must price what the pipeline runs. Resolving by role instead of
+    by stage route let a dry run name one writer while sections ran another.
+    Non-LLM routes fall back to the stage role's model so a bucket is priced.
+    """
+    route = resolve_stage_model(stage_id, legacy_model_type=legacy_model_type)
+    if route.model_name and route.execution_mode == "llm":
+        return route.model_name
+    return pick_model_for_role(get_production_stage(stage_id).role)
 
 
 def _supported_host_agent_backends(stage_id: str) -> tuple[BackendCapabilities, ...]:
