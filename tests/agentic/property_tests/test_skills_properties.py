@@ -76,6 +76,16 @@ def list_skills() -> list[Path]:
     return skills
 
 
+ALLOWED_FRONTMATTER_FIELDS = frozenset(
+    {"name", "description", "license", "compatibility", "metadata", "allowed-tools"}
+)
+
+
+def _split_metadata_tokens(value: str) -> list[str]:
+    """Split a space-separated Agent Skills metadata value into non-empty tokens."""
+    return [token for token in value.split() if token]
+
+
 # =============================================================================
 # PROPERTY 18: Skill Metadata Loading
 # =============================================================================
@@ -84,11 +94,11 @@ def list_skills() -> list[Path]:
 # Feature: agentic-architecture, Property 18: Skill Metadata Loading
 def test_skill_metadata_loading():
     """
-    All skills load with required metadata fields.
+    All skills load with Agent Skills spec frontmatter and required metadata keys.
 
     For any skill file in the skills directory, loading the skill
-    should return structured metadata containing at minimum:
-    name, version, description, tools list, and resources list.
+    should return top-level name, description, and a string-to-string
+    metadata mapping containing version, mcp-server, tools, and resources.
 
     Validates: Requirements 6.5
     """
@@ -97,25 +107,36 @@ def test_skill_metadata_loading():
     if not skills:
         pytest.skip("No skills found in skills/ directory")
 
-    required_fields = ["name", "version", "description", "tools", "resources"]
+    required_metadata_keys = ["version", "mcp-server", "tools", "resources"]
 
     for skill_path in skills:
-        metadata = load_skill_metadata(skill_path)
-
-        for field in required_fields:
-            assert field in metadata, f"Skill {skill_path} missing required field: {field}"
-
-        # Validate field types
-        assert isinstance(metadata["name"], str), f"Skill {skill_path}: 'name' must be a string"
-        assert isinstance(metadata["version"], str), (
-            f"Skill {skill_path}: 'version' must be a string"
+        frontmatter = load_skill_metadata(skill_path)
+        unexpected = set(frontmatter) - ALLOWED_FRONTMATTER_FIELDS
+        assert not unexpected, (
+            f"Skill {skill_path} has non-spec top-level keys: {sorted(unexpected)}"
         )
-        assert isinstance(metadata["description"], str), (
+
+        assert isinstance(frontmatter.get("name"), str), (
+            f"Skill {skill_path}: 'name' must be a string"
+        )
+        assert isinstance(frontmatter.get("description"), str), (
             f"Skill {skill_path}: 'description' must be a string"
         )
-        assert isinstance(metadata["tools"], list), f"Skill {skill_path}: 'tools' must be a list"
-        assert isinstance(metadata["resources"], list), (
-            f"Skill {skill_path}: 'resources' must be a list"
+
+        custom = frontmatter.get("metadata")
+        assert isinstance(custom, dict), f"Skill {skill_path}: 'metadata' must be a mapping"
+        for key, value in custom.items():
+            assert isinstance(key, str), (
+                f"Skill {skill_path}: metadata key {key!r} must be a string"
+            )
+            assert isinstance(value, str), f"Skill {skill_path}: metadata.{key} must be a string"
+        for field in required_metadata_keys:
+            assert field in custom, f"Skill {skill_path} missing metadata field: {field}"
+        assert _split_metadata_tokens(custom["tools"]), (
+            f"Skill {skill_path}: metadata.tools cannot be empty"
+        )
+        assert _split_metadata_tokens(custom["resources"]), (
+            f"Skill {skill_path}: metadata.resources cannot be empty"
         )
 
 
@@ -162,7 +183,7 @@ def test_skill_format_compliance():
 
 def test_skill_version_format():
     """
-    All skills have valid semantic version numbers.
+    All skills have valid semantic version numbers under metadata.version.
     """
     skills = list_skills()
 
@@ -172,8 +193,9 @@ def test_skill_version_format():
     semver_pattern = re.compile(r"^\d+\.\d+\.\d+$")
 
     for skill_path in skills:
-        metadata = load_skill_metadata(skill_path)
-        version = metadata.get("version", "")
+        frontmatter = load_skill_metadata(skill_path)
+        custom = frontmatter.get("metadata", {})
+        version = custom.get("version", "")
 
         assert semver_pattern.match(version), (
             f"Skill {skill_path} has invalid version format: {version}. "
@@ -183,7 +205,7 @@ def test_skill_version_format():
 
 def test_skill_mcp_server_reference():
     """
-    All skills reference a valid MCP server.
+    All skills reference a valid MCP server under metadata.mcp-server.
     """
     skills = list_skills()
 
@@ -191,21 +213,21 @@ def test_skill_mcp_server_reference():
         pytest.skip("No skills found in skills/ directory")
 
     for skill_path in skills:
-        metadata = load_skill_metadata(skill_path)
+        frontmatter = load_skill_metadata(skill_path)
+        custom = frontmatter.get("metadata", {})
 
-        # mcp_server is optional but if present must be a string
-        if "mcp_server" in metadata:
-            assert isinstance(metadata["mcp_server"], str), (
-                f"Skill {skill_path}: 'mcp_server' must be a string"
+        if "mcp-server" in custom:
+            assert isinstance(custom["mcp-server"], str), (
+                f"Skill {skill_path}: 'metadata.mcp-server' must be a string"
             )
-            assert len(metadata["mcp_server"]) > 0, (
-                f"Skill {skill_path}: 'mcp_server' cannot be empty"
+            assert len(custom["mcp-server"]) > 0, (
+                f"Skill {skill_path}: 'metadata.mcp-server' cannot be empty"
             )
 
 
 def test_skill_tools_are_strings():
     """
-    All tool references in skills are valid strings.
+    All tool references in skills are valid snake_case identifiers.
     """
     skills = list_skills()
 
@@ -213,8 +235,8 @@ def test_skill_tools_are_strings():
         pytest.skip("No skills found in skills/ directory")
 
     for skill_path in skills:
-        metadata = load_skill_metadata(skill_path)
-        tools = metadata.get("tools", [])
+        frontmatter = load_skill_metadata(skill_path)
+        tools = _split_metadata_tokens(frontmatter.get("metadata", {}).get("tools", ""))
 
         for tool in tools:
             assert isinstance(tool, str), f"Skill {skill_path}: tool '{tool}' must be a string"
@@ -238,8 +260,8 @@ def test_skill_resources_are_valid_uris():
     uri_pattern = re.compile(r"^[a-z]+://[a-zA-Z0-9_/{}]+$")
 
     for skill_path in skills:
-        metadata = load_skill_metadata(skill_path)
-        resources = metadata.get("resources", [])
+        frontmatter = load_skill_metadata(skill_path)
+        resources = _split_metadata_tokens(frontmatter.get("metadata", {}).get("resources", ""))
 
         for resource in resources:
             assert isinstance(resource, str), (
@@ -335,8 +357,8 @@ def test_no_duplicate_tool_references():
         pytest.skip("No skills found in skills/ directory")
 
     for skill_path in skills:
-        metadata = load_skill_metadata(skill_path)
-        tools = metadata.get("tools", [])
+        frontmatter = load_skill_metadata(skill_path)
+        tools = _split_metadata_tokens(frontmatter.get("metadata", {}).get("tools", ""))
 
         unique_tools = set(tools)
         assert len(tools) == len(unique_tools), f"Skill {skill_path} has duplicate tool references"
@@ -352,8 +374,8 @@ def test_no_duplicate_resource_references():
         pytest.skip("No skills found in skills/ directory")
 
     for skill_path in skills:
-        metadata = load_skill_metadata(skill_path)
-        resources = metadata.get("resources", [])
+        frontmatter = load_skill_metadata(skill_path)
+        resources = _split_metadata_tokens(frontmatter.get("metadata", {}).get("resources", ""))
 
         unique_resources = set(resources)
         assert len(resources) == len(unique_resources), (
