@@ -537,7 +537,7 @@ def compare_judges(
         return judge_cache[key]
 
     outcomes: list[ReportCalibrationOutcome] = []
-    compared = agreed = 0
+    compared = agreed = cloud_traceable = local_traceable = 0
     for outcome, cloud_report in _iter_calibrations(
         report_paths,
         max_per_label=max_per_label,
@@ -579,15 +579,26 @@ def compare_judges(
             "compared": agreement.compared,
             "agreed": agreement.agreed,
             "agreement": agreement.agreement,
+            "cloud_traceable": agreement.cloud_traceable,
+            "local_traceable": agreement.local_traceable,
+            "cloud_traceable_rate": agreement.cloud_traceable_rate,
+            "local_traceable_rate": agreement.local_traceable_rate,
+            "cohens_kappa": agreement.cohens_kappa,
             "disagreements": [item.to_dict() for item in agreement.disagreements],
         }
         atomic_write_text(outcome.sidecar_path, json.dumps(payload, indent=2, ensure_ascii=False))
         compared += agreement.compared
         agreed += agreement.agreed
+        cloud_traceable += agreement.cloud_traceable or 0
+        local_traceable += agreement.local_traceable or 0
         outcomes.append(outcome)
 
     return outcomes, JudgeAgreement(
-        compared=compared, agreed=agreed, local_model=local_selection.model
+        compared=compared,
+        agreed=agreed,
+        local_model=local_selection.model,
+        cloud_traceable=cloud_traceable,
+        local_traceable=local_traceable,
     )
 
 
@@ -656,6 +667,11 @@ def write_calibration_pack_manifest(
                 "compared": judge_agreement.compared,
                 "agreed": judge_agreement.agreed,
                 "agreement": judge_agreement.agreement,
+                "cloud_traceable": judge_agreement.cloud_traceable,
+                "local_traceable": judge_agreement.local_traceable,
+                "cloud_traceable_rate": judge_agreement.cloud_traceable_rate,
+                "local_traceable_rate": judge_agreement.local_traceable_rate,
+                "cohens_kappa": judge_agreement.cohens_kappa,
             }
             if judge_agreement is not None
             else None

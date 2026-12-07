@@ -224,12 +224,30 @@ def test_seeded_sample_is_stable_and_not_only_the_document_prefix() -> None:
 
 
 def test_clustered_wilson_lower_bound_is_below_a_perfect_point_rate() -> None:
+    from primr.qa.calibration_measurement import report_clustered_wilson_details
+
     assert round(wilson_lower_bound(3, 10), 3) == 0.108
     assert round(wilson_lower_bound(5, 5), 3) == 0.566
     assert round(wilson_lower_bound(4, 4), 3) == 0.51
-    assert round(report_clustered_wilson_lower([(1, 1)] * 5), 3) == 0.566
-    assert round(report_clustered_wilson_lower([(1, 1)] * 4), 3) == 0.51
+    # Student-t df = k - 1 widens the bound for small report counts (#364).
+    assert round(report_clustered_wilson_lower([(1, 1)] * 5), 3) == 0.393
+    assert round(report_clustered_wilson_lower([(1, 1)] * 4), 3) == 0.283
     pooled = wilson_lower_bound(4, 5)
     clustered = report_clustered_wilson_lower([(1, 1), (1, 1), (1, 1), (1, 1), (0, 1)])
     assert clustered is not None
     assert clustered < pooled
+
+    # Details expose report count k, design_effect, and degrees_of_freedom.
+    details_small = report_clustered_wilson_details([(9, 10), (7, 10), (8, 10)])
+    assert details_small is not None
+    assert details_small.report_count == 3
+    assert details_small.degrees_of_freedom == 2
+    assert details_small.design_effect >= 1.0
+    assert details_small.bound < wilson_lower_bound(24, 30)
+
+    # Above k = 30 reports, Student-t transitions smoothly to the normal quantile.
+    details_large = report_clustered_wilson_details([(8, 10)] * 31)
+    assert details_large is not None
+    assert details_large.report_count == 31
+    assert details_large.design_effect == 1.0
+    assert details_large.bound == pytest.approx(wilson_lower_bound(248, 310))

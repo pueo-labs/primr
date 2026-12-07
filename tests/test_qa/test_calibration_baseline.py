@@ -275,9 +275,11 @@ def test_build_baseline_ready_when_pack_has_required_evidence() -> None:
         "status": "candidate",
         "reason": "ready_baseline_measured_floor",
         "environment_variable": "PRIMR_EVAL_MIN_CONFIRMED_TRACEABILITY",
-        "recommended_threshold": 0.566,
-        "measured_floor": 0.566,
-        "bound": 0.566,
+        "recommended_threshold": 0.393,
+        "measured_floor": 0.393,
+        "bound": 0.393,
+        "report_count": 5,
+        "design_effect": 1.0,
         "bound_method": "report_clustered_wilson_lower",
         "confidence": 0.95,
         "aggregate_confirmed_traceability": 1.0,
@@ -291,7 +293,7 @@ def test_build_baseline_ready_when_pack_has_required_evidence() -> None:
         "required_tags": ["clean", "blocked_origin", "strategy_module"],
         "present_tags": ["clean", "blocked_origin", "strategy_module"],
         "operator_review_required": True,
-        "env_assignment": "PRIMR_EVAL_MIN_CONFIRMED_TRACEABILITY=0.566",
+        "env_assignment": "PRIMR_EVAL_MIN_CONFIRMED_TRACEABILITY=0.393",
         "gate_policy": (
             "Do not arm automatically; review the representative pack, measured "
             "floor, disagreement cases, and false-positive risk before setting "
@@ -317,7 +319,7 @@ def test_build_baseline_ready_when_pack_has_required_evidence() -> None:
     )
     assert floor_item["evidence"] == {
         "gate_reason": "ready_baseline_measured_floor",
-        "measured_floor": 0.566,
+        "measured_floor": 0.393,
         "reports_total": 5,
         "reports_considered": 5,
         "reports_without_decidable_confirmed": 0,
@@ -326,7 +328,7 @@ def test_build_baseline_ready_when_pack_has_required_evidence() -> None:
     threshold_item = next(item for item in review["items"] if item["id"] == "threshold_decision")
     assert threshold_item["evidence"] == {
         "environment_variable": "PRIMR_EVAL_MIN_CONFIRMED_TRACEABILITY",
-        "env_assignment": "PRIMR_EVAL_MIN_CONFIRMED_TRACEABILITY=0.566",
+        "env_assignment": "PRIMR_EVAL_MIN_CONFIRMED_TRACEABILITY=0.393",
         "gate_status": "candidate",
         "gate_reason": "ready_baseline_measured_floor",
         "reports_without_decidable_confirmed": 0,
@@ -337,7 +339,7 @@ def test_build_baseline_ready_when_pack_has_required_evidence() -> None:
     assert decision_template["recommended_workflow"] == "operator_review_before_arm_gate"
     assert decision_template["allowed_decisions"] == ["arm_gate", "keep_report_only"]
     assert decision_template["automatic_gate_arming_allowed"] is False
-    assert decision_template["env_assignment"] == "PRIMR_EVAL_MIN_CONFIRMED_TRACEABILITY=0.566"
+    assert decision_template["env_assignment"] == "PRIMR_EVAL_MIN_CONFIRMED_TRACEABILITY=0.393"
     assert decision_template["required_review_items"] == [
         "representative_coverage",
         "evidence_review_dimensions",
@@ -456,7 +458,7 @@ def test_ready_baseline_with_partial_confirmed_floor_stays_report_only() -> None
     assert baseline["gate_recommendation"]["reports_without_decidable_confirmed"] == 1
     assert baseline["gate_recommendation"]["confirmed_traceability_floor_complete"] is False
     assert baseline["gate_recommendation"]["recommended_threshold"] is None
-    assert baseline["gate_recommendation"]["measured_floor"] == 0.51
+    assert baseline["gate_recommendation"]["measured_floor"] == 0.283
     assert baseline["gate_recommendation"]["env_assignment"] is None
     review = baseline["operator_review"]
     assert review["decision_status"] == "report_only_recommended"
@@ -557,7 +559,7 @@ def test_ready_baseline_with_partial_confirmed_floor_stays_report_only() -> None
     )
     assert floor_item["evidence"] == {
         "gate_reason": "incomplete_confirmed_traceability_floor",
-        "measured_floor": 0.51,
+        "measured_floor": 0.283,
         "reports_total": 5,
         "reports_considered": 4,
         "reports_without_decidable_confirmed": 1,
@@ -588,8 +590,8 @@ def test_honestly_empty_report_does_not_block_the_confirmed_floor() -> None:
     assert gate["reports_without_decidable_confirmed"] == 0
     assert gate["honestly_empty_reports"] == 1
     assert gate["confirmed_traceability_floor_complete"] is True
-    assert gate["recommended_threshold"] == 0.51
-    assert gate["bound"] == 0.51
+    assert gate["recommended_threshold"] == 0.283
+    assert gate["bound"] == 0.283
     assert gate["bound_method"] == "report_clustered_wilson_lower"
     assert baseline["operator_decision_template"]["allowed_decisions"] == [
         "arm_gate",
@@ -860,9 +862,12 @@ def test_write_baseline_json_and_markdown(tmp_path: Path) -> None:
     assert "## Operator Decision Template" in markdown
     assert "## Next Actions" in markdown
     assert "## Suggested Commands" in markdown
-    assert "| candidate | ready_baseline_measured_floor | 57% |" in markdown
-    assert "`PRIMR_EVAL_MIN_CONFIRMED_TRACEABILITY=0.566`" in markdown
-    assert "Bound: report_clustered_wilson_lower at 95% confidence, value 57%." in markdown
+    assert "| candidate | ready_baseline_measured_floor | 39% |" in markdown
+    assert "`PRIMR_EVAL_MIN_CONFIRMED_TRACEABILITY=0.393`" in markdown
+    assert (
+        "Bound: report_clustered_wilson_lower at 95% confidence, value 39% "
+        "(k=5 reports, design_effect=1.00)." in markdown
+    )
     assert "Decision status: pending_operator_review" in markdown
     assert "Automatic gate arming allowed: no" in markdown
     assert "Operator may arm after review: yes" in markdown
@@ -872,7 +877,7 @@ def test_write_baseline_json_and_markdown(tmp_path: Path) -> None:
     assert "Selected reports: 5 total, 5 with decidable Confirmed floor, 0 without" in markdown
     assert "Operator-supplied fields: decision, reviewed_at_utc, reviewer" in markdown
     assert "| threshold_decision | yes |" in markdown
-    assert "Judge agreement: 10 / 10 (100%)" in markdown
+    assert "Judge agreement: 10 / 10 (100%, kappa n/a)" in markdown
     assert "Evidence-reviewed reports: 5 / 5" in markdown
     assert "Judge-agreement reports: 5 / 5" in markdown
     assert "Representative selection: ready" in markdown
@@ -940,7 +945,7 @@ def test_write_operator_decision_record_for_candidate_does_not_apply_gate(
     assert record["manual_action_required"] == (
         "Set PRIMR_EVAL_MIN_CONFIRMED_TRACEABILITY outside Primr only after reviewing this record."
     )
-    assert record["env_assignment"] == "PRIMR_EVAL_MIN_CONFIRMED_TRACEABILITY=0.566"
+    assert record["env_assignment"] == "PRIMR_EVAL_MIN_CONFIRMED_TRACEABILITY=0.393"
     assert record["baseline"]["content_hash"].startswith("sha256:")
     assert record["evidence"]["reports_total"] == 5
     assert record["decision_template"]["allowed_decisions"] == ["arm_gate", "keep_report_only"]
@@ -985,7 +990,7 @@ def test_inspect_operator_decision_record_trusts_matching_baseline(
         "keep_report_only",
     ]
     assert inspection["decision_template"]["env_assignment"] == (
-        "PRIMR_EVAL_MIN_CONFIRMED_TRACEABILITY=0.566"
+        "PRIMR_EVAL_MIN_CONFIRMED_TRACEABILITY=0.393"
     )
     assert inspection["record"]["rationale_present"] is True
     assert inspection["record"]["manual_action_present"] is True

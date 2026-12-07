@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+from primr.qa.calibration_judge_agreement import compute_cohens_kappa, format_kappa
 from primr.utils.logging_config import get_logger
 
 logger = get_logger(__name__)
@@ -92,9 +93,46 @@ def calibration_counts_from_payload(payload: dict[str, Any]) -> dict[str, int]:
     agreement = payload.get("judge_agreement", {})
     if not isinstance(agreement, dict):
         agreement = {}
-    counts["judge_agreement_compared"] = _safe_int(agreement.get("compared", 0))
+    compared = _safe_int(agreement.get("compared", 0))
+    counts["judge_agreement_compared"] = compared
     counts["judge_agreement_agreed"] = _safe_int(agreement.get("agreed", 0))
+    raw_cloud = agreement.get("cloud_traceable")
+    raw_local = agreement.get("local_traceable")
+    if compared > 0 and isinstance(raw_cloud, int) and isinstance(raw_local, int):
+        counts["judge_agreement_kappa_compared"] = compared
+        counts["judge_agreement_cloud_traceable"] = raw_cloud
+        counts["judge_agreement_local_traceable"] = raw_local
+    else:
+        counts["judge_agreement_kappa_compared"] = 0
+        counts["judge_agreement_cloud_traceable"] = 0
+        counts["judge_agreement_local_traceable"] = 0
     return counts
+
+
+def calibration_metric_fields(calibration: dict[str, int] | None) -> dict[str, int | bool]:
+    """Return ReportMetrics keyword fields populated from a calibration sidecar."""
+    src = calibration or {}
+    return {
+        "calibrated": calibration is not None,
+        "confirmed_traceable": src.get("confirmed_traceable", 0),
+        "confirmed_decidable": src.get("confirmed_decidable", 0),
+        "reported_traceable": src.get("reported_traceable", 0),
+        "reported_decidable": src.get("reported_decidable", 0),
+        "evidence_source_reviews": src.get("evidence_source_reviews", 0),
+        "evidence_supported_reviews": src.get("evidence_supported_reviews", 0),
+        "evidence_contradicted_reviews": src.get("evidence_contradicted_reviews", 0),
+        "evidence_independent_reviews": src.get("evidence_independent_reviews", 0),
+        "evidence_high_authority_reviews": src.get("evidence_high_authority_reviews", 0),
+        "evidence_strong_reasoning_reviews": src.get("evidence_strong_reasoning_reviews", 0),
+        "evidence_honest_uncertainty_reviews": src.get("evidence_honest_uncertainty_reviews", 0),
+        "evidence_high_relevance_reviews": src.get("evidence_high_relevance_reviews", 0),
+        "judge_agreement_compared": src.get("judge_agreement_compared", 0),
+        "judge_agreement_agreed": src.get("judge_agreement_agreed", 0),
+        "judge_agreement_kappa_compared": src.get("judge_agreement_kappa_compared", 0),
+        "judge_agreement_cloud_traceable": src.get("judge_agreement_cloud_traceable", 0),
+        "judge_agreement_local_traceable": src.get("judge_agreement_local_traceable", 0),
+        "inference_source_copied": src.get("inference_source_copied", 0),
+    }
 
 
 def calibration_gate_threshold() -> float | None:
@@ -122,7 +160,7 @@ def calibration_gate_description() -> str:
             "not armed (PRIMR_EVAL_MIN_CONFIRMED_TRACEABILITY unset; "
             "report-only until a baseline exists)"
         )
-    return f"Confirmed >= {gate:.0%} (PRIMR_EVAL_MIN_CONFIRMED_TRACEABILITY)"
+    return f"baseline reference {gate:.0%} (PRIMR_EVAL_MIN_CONFIRMED_TRACEABILITY; advisory)"
 
 
 def calibration_status(
@@ -134,9 +172,48 @@ def calibration_status(
         return "no data"
     if confirmed_traceability is None:
         return "no decidable Confirmed claims"
-    if gate is not None and confirmed_traceability < gate:
-        return "BELOW GATE"
+    if gate is not None:
+        if confirmed_traceability < gate:
+            if calibrated_report_count < 10:
+                return "looks lower than baseline, small sample"
+            return "looks lower than baseline"
+        return "in line with baseline"
     return "ok"
+
+
+def calibration_comparison_signal(
+    summary: Any,
+    baseline_summary: Any,
+    reference_threshold: float | None,
+) -> str | None:
+    """Return an informational soft calibration signal without failing the profile."""
+    if reference_threshold is None or summary.confirmed_traceability is None:
+        return None
+    label = calibration_status(
+        summary.calibrated_report_count,
+        summary.confirmed_traceability,
+        reference_threshold,
+    )
+    return (
+        f"calibration={label} "
+        f"(candidate={summary.confirmed_traceability:.2f}, "
+        f"baseline={reference_threshold:.2f}, "
+        f"candidate_reports={summary.calibrated_report_count}, "
+        f"baseline_reports={baseline_summary.calibrated_report_count})"
+    )
+
+
+def pooled_judge_kappa(calibrated_metrics: list[Any]) -> float | None:
+    """Compute pooled Cohen's kappa across calibrated report metrics when counts exist."""
+    compared = sum(m.judge_agreement_compared for m in calibrated_metrics)
+    kappa_compared = sum(m.judge_agreement_kappa_compared for m in calibrated_metrics)
+    if compared <= 0 or kappa_compared != compared:
+        return None
+    agreed = sum(m.judge_agreement_agreed for m in calibrated_metrics)
+    cloud = sum(m.judge_agreement_cloud_traceable for m in calibrated_metrics)
+    local = sum(m.judge_agreement_local_traceable for m in calibrated_metrics)
+    raw = compute_cohens_kappa(compared, agreed, cloud, local)
+    return round(raw, 3) if raw is not None else None
 
 
 def percent_or_dash(value: float | None) -> str:
@@ -162,6 +239,7 @@ def calibration_csv_columns() -> list[str]:
         "evidence_high_relevance_rate",
         "judge_agreement_compared",
         "judge_agreement_rate",
+        "judge_agreement_kappa",
         "inference_source_copied",
     ]
 
@@ -171,6 +249,17 @@ def calibration_csv_values(metric: Any) -> list[object]:
     judge_agreement_rate = (
         metric.judge_agreement_agreed / metric.judge_agreement_compared
         if metric.judge_agreement_compared
+        else None
+    )
+    judge_agreement_kappa = (
+        compute_cohens_kappa(
+            metric.judge_agreement_compared,
+            metric.judge_agreement_agreed,
+            metric.judge_agreement_cloud_traceable,
+            metric.judge_agreement_local_traceable,
+        )
+        if metric.judge_agreement_compared
+        and metric.judge_agreement_kappa_compared == metric.judge_agreement_compared
         else None
     )
     return [
@@ -186,12 +275,29 @@ def calibration_csv_values(metric: Any) -> list[object]:
         round_or_blank(metric.evidence_rate(metric.evidence_high_relevance_reviews)),
         metric.judge_agreement_compared,
         round_or_blank(judge_agreement_rate),
+        round_or_blank(judge_agreement_kappa),
         metric.inference_source_copied,
     ]
 
 
 def append_calibration_sections(lines: list[str], summaries: list[Any]) -> None:
-    """Append calibration and evidence-review Markdown sections."""
+    """Append citation warnings and calibration/evidence-review Markdown sections."""
+    dangling_profiles = [s for s in summaries if getattr(s, "total_dangling_citations", 0) > 0]
+    if dangling_profiles:
+        lines.append("")
+        lines.append("## Citation Warnings")
+        lines.append("")
+        lines.append(
+            "In-text citations not defined in the bibliography (informational warning; "
+            "does not hard-fail the trust gate)."
+        )
+        lines.append("")
+        for summary in dangling_profiles:
+            lines.append(
+                f"- WARNING `{summary.profile}`: {summary.total_dangling_citations} "
+                "dangling citation(s) across evaluated reports."
+            )
+
     lines.append("")
     lines.append("## Label Calibration")
     lines.append("")
@@ -267,10 +373,11 @@ def append_calibration_sections(lines: list[str], summaries: list[Any]) -> None:
         "signal, not a gate."
     )
     lines.append("")
-    lines.append("| Profile | Compared Claims | Agreement |")
-    lines.append("|---|---:|---:|")
+    lines.append("| Profile | Compared Claims | Agreement | Cohen's Kappa |")
+    lines.append("|---|---:|---:|---:|")
     for summary in summaries:
         lines.append(
             f"| {summary.profile} | {summary.judge_agreement_compared} | "
-            f"{percent_or_dash(summary.judge_agreement_rate)} |"
+            f"{percent_or_dash(summary.judge_agreement_rate)} | "
+            f"{format_kappa(getattr(summary, 'judge_agreement_kappa', None))} |"
         )

@@ -9,9 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Split body citations from bibliography definitions in
+  `ReportAnalyzer.analyze_citations` so unused sources never inflate
+  `citation_coverage`, track `dangling_citations` and `unused_sources`, and
+  surface dangling citations as an informational scorecard warning (#362).
 - Enforce `CircuitBreakerConfig.half_open_max_calls` atomically on admission for
   both `check()` and `can_execute()`, and release half-open slots when
   `ModelCircuitBreaker.execute_with_fallback` hits `QuotaExhaustedError` (#363).
+- Use Student-t quantiles with `k - 1` degrees of freedom (for `k <= 30`) in
+  `report_clustered_wilson_lower` and expose `report_count` and
+  `design_effect` alongside the bound in baseline gate recommendations (#364).
+- Report model-eval calibration comparisons against
+  `PRIMR_EVAL_MIN_CONFIRMED_TRACEABILITY` as an informational soft signal
+  (showing candidate rate, baseline figure, and report counts) instead of a
+  hard `FAIL_CALIBRATION` status (#365).
 - Remove dead `DiminishingReturnsDetector` tracking from fast-mode
   cross-validation (`src/primr/core/fast_run_validation.py`), which is already
   capped at three weak sections, while keeping `primr refine` unchanged (#366).
@@ -26,6 +37,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bound the scraping rate limiter's initial and refilled token bucket to
   `per_host_burst` (default `3`) and cap exponential backoff jitter at
   `max_delay_seconds` unless an explicit `Retry-After` is larger (#369).
+- Compute and display per-judge traceable rates and Cohen's kappa (returning
+  `None` / `n/a` when expected chance agreement `p_e == 1`) alongside raw
+  cloud-vs-local judge agreement across `compare_calibration_reports`,
+  sidecars, manifests, baseline summaries, CLI output, and eval scorecards
+  (#370).
 
 ## [1.39.47] - 2026-12-07
 
