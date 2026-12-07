@@ -885,3 +885,55 @@ class TestProfileRecipe:
         recipe = ProfileRecipe(reasoning="grok-4.3")
         with pytest.raises(AttributeError):
             recipe.reasoning = "claude-opus-4-8"  # type: ignore[misc]
+
+
+def test_decision_utility_uses_whole_tokens_and_avoids_saturation(tmp_path: Path) -> None:
+    """Regression test for issue #367 decision-utility scoring."""
+    from primr.core.model_eval import _find_profile_reports
+
+    strong_dir = tmp_path / "strong"
+    weak_dir = tmp_path / "weak"
+    strong_dir.mkdir()
+    weak_dir.mkdir()
+
+    sections = [
+        "Executive Summary",
+        "Products and Services",
+        "Target Customers",
+        "Competitive Landscape",
+        "Financial Profile",
+        "Strategic Positioning",
+    ]
+    strong_text = "# ExampleCo Strategic Overview\n\n" + "\n\n".join(
+        f"## {title}\n"
+        f"Recommendation: prioritize workflow automation with a dedicated VP owner. "
+        f"Key risk: integration delays could compress margins. "
+        f"What to validate: confirm retention across mid-market cohorts.\n"
+        for title in sections
+    )
+    weak_text = "# ExampleCo Strategic Overview\n\n" + "\n\n".join(
+        f"## {title}\n"
+        + (
+            "The platform handles high-volume transactions and customer interactions "
+            "under family ownership marked with an asterisk in annual filings. "
+        )
+        * 25
+        + "\n"
+        for title in sections
+    )
+
+    (strong_dir / "ExampleCo_Strategic_Overview.md").write_text(strong_text, encoding="utf-8")
+    (weak_dir / "ExampleCo_Strategic_Overview.md").write_text(weak_text, encoding="utf-8")
+
+    strong_metrics = _find_profile_reports(strong_dir, "strong")
+    weak_metrics = _find_profile_reports(weak_dir, "weak")
+
+    assert len(strong_metrics) == 1
+    assert len(weak_metrics) == 1
+    strong_score = strong_metrics[0].decision_utility_score
+    weak_score = weak_metrics[0].decision_utility_score
+    assert 0.0 <= weak_score <= 1.0
+    assert 0.0 <= strong_score <= 1.0
+    assert strong_score == pytest.approx(1.0)
+    assert weak_score == pytest.approx(0.0)
+    assert strong_score > weak_score

@@ -16,6 +16,7 @@ from roadmap #8; per-section routing is a separate, eval-gated step.
 
 from __future__ import annotations
 
+import math
 import re
 from collections import Counter
 
@@ -23,6 +24,8 @@ from collections import Counter
 # same shape fast_run_gaps / the analysis prompt rely on).
 _PAGE_SPLIT = re.compile(r"\n\n(?=\[Page:)")
 _WORD = re.compile(r"[a-z0-9]{3,}")  # 3+ char tokens, lowercased
+_BM25_K1 = 1.5
+_BM25_B = 0.75
 
 # Cheap stoplist (no nltk dependency): high-frequency words that carry no
 # relevance signal, plus a few corpus-generic terms.
@@ -87,9 +90,10 @@ def _tokens(text: str) -> list[str]:
 def rank_corpus_by_relevance(raw_corpus: str, reference_text: str, budget_chars: int) -> str:
     """Return the most relevant slice of ``raw_corpus`` within ``budget_chars``.
 
-    Splits the corpus into ``[Page: ...]`` blocks, scores each by term overlap
-    with ``reference_text``, and concatenates the highest-scoring blocks (most
-    relevant first) until the budget is reached.
+    Splits the corpus into ``[Page: ...]`` blocks, scores each with BM25
+    against ``reference_text`` (IDF over the run's pages plus term-frequency
+    saturation), packs greedily by score per character, compares against the
+    highest-scoring single fitting page, and returns the stronger selection.
 
     Conservative fallbacks (never raise, never return empty for non-empty input):
     - corpus already within budget -> returned unchanged (no reordering), so small
@@ -104,29 +108,85 @@ def rank_corpus_by_relevance(raw_corpus: str, reference_text: str, budget_chars:
     if len(blocks) <= 1:
         return raw_corpus[:budget_chars]
 
-    ref = Counter(_tokens(reference_text))
-    if not ref:
+    query_terms = set(_tokens(reference_text))
+    if not query_terms:
         return raw_corpus[:budget_chars]
 
-    def score(block: str) -> float:
-        toks = _tokens(block)
+    tokenized = [_tokens(block) for block in blocks]
+    n_docs = len(blocks)
+    avgdl = sum(len(toks) for toks in tokenized) / max(1, n_docs)
+    if avgdl <= 0.0:
+        return raw_corpus[:budget_chars]
+
+    doc_freq: Counter[str] = Counter()
+    for toks in tokenized:
+        for term in set(toks):
+            if term in query_terms:
+                doc_freq[term] += 1
+
+    # Standard BM25 IDF (non-negative when a term is absent from at least one doc;
+    # terms appearing in every page receive ~0 weight so repeated company names
+    # cannot dominate rare financial/product terms).
+    idf: dict[str, float] = {}
+    for term in query_terms:
+        df = doc_freq.get(term, 0)
+        if df == 0 or df >= n_docs:
+            idf[term] = 0.0
+        else:
+            idf[term] = math.log((n_docs - df + 0.5) / (df + 0.5) + 1.0)
+
+    # If every query term appeared on every page (or on none), fall back to
+    # smoothed positive IDF so matching pages still outrank empty ones.
+    if not any(v > 0.0 for v in idf.values()):
+        for term in query_terms:
+            df = doc_freq.get(term, 0)
+            if df > 0:
+                idf[term] = math.log(1.0 + 1.0 / (df + 0.5))
+
+    scored: list[tuple[int, str, float]] = []
+    for idx, (block, toks) in enumerate(zip(blocks, tokenized, strict=True)):
         if not toks:
-            return 0.0
-        # Sum reference frequencies for the block's distinct terms, normalized by
-        # sqrt(length) so a long page can't dominate on raw count alone.
-        hit = sum(ref[t] for t in set(toks) if t in ref)
-        return hit / (len(toks) ** 0.5)
+            scored.append((idx, block, 0.0))
+            continue
+        tf = Counter(toks)
+        dl = len(toks)
+        norm = _BM25_K1 * (1.0 - _BM25_B + _BM25_B * (dl / avgdl))
+        bm25 = 0.0
+        for term, term_idf in idf.items():
+            freq = tf.get(term, 0)
+            if freq > 0 and term_idf > 0.0:
+                bm25 += term_idf * (freq * (_BM25_K1 + 1.0)) / (freq + norm)
+        scored.append((idx, block, bm25))
 
-    ranked = sorted(blocks, key=score, reverse=True)
-
-    out: list[str] = []
+    # Greedy packing by score density (BM25 per character), keeping blocks
+    # ordered by BM25 score in the final slice.
+    by_density = sorted(
+        scored,
+        key=lambda item: (item[2] / max(1, len(item[1])), item[2]),
+        reverse=True,
+    )
+    packed: list[tuple[int, str, float]] = []
     used = 0
-    for block in ranked:
-        cost = len(block) + 2  # the "\n\n" join
+    for item in by_density:
+        block = item[1]
+        cost = len(block) + (2 if packed else 0)
         if used + cost > budget_chars:
-            continue  # skip; a smaller later block may still fit
-        out.append(block)
+            continue
+        packed.append(item)
         used += cost
-    if not out:  # every block individually exceeds the budget -> truncate the top
-        return ranked[0][:budget_chars]
-    return "\n\n".join(out)
+
+    # Compare density-packed subset against the highest-scoring single fitting page
+    # (classic 1/2-approximation for 0-1 knapsack).
+    fitting_singles = [item for item in scored if len(item[1]) <= budget_chars]
+    best_single = max(fitting_singles, key=lambda item: item[2]) if fitting_singles else None
+    packed_score = sum(item[2] for item in packed)
+
+    if best_single is not None and (not packed or best_single[2] > packed_score):
+        return best_single[1]
+
+    if not packed:
+        top = max(scored, key=lambda item: item[2])
+        return top[1][:budget_chars]
+
+    packed.sort(key=lambda item: item[2], reverse=True)
+    return "\n\n".join(item[1] for item in packed)

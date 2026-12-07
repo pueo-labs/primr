@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Enforce `CircuitBreakerConfig.half_open_max_calls` atomically on admission for
+  both `check()` and `can_execute()`, and release half-open slots when
+  `ModelCircuitBreaker.execute_with_fallback` hits `QuotaExhaustedError` (#363).
+- Remove dead `DiminishingReturnsDetector` tracking from fast-mode
+  cross-validation (`src/primr/core/fast_run_validation.py`), which is already
+  capped at three weak sections, while keeping `primr refine` unchanged (#366).
+- Replace substring matching in link scoring (`score_links_heuristically`) and
+  model-eval decision utility (`compute_decision_utility`) with whole-token and
+  token-sequence matching, bounded keyword-family credit, and uncapped `[0, 1]`
+  per-section decision-utility shares (#367).
+- Replace naive raw-overlap scoring in `rank_corpus_by_relevance` with BM25
+  scoring and density-aware greedy knapsack packing (compared against the best
+  single fitting page) so long boilerplate pages cannot crowd out denser
+  evidence (#368).
+- Bound the scraping rate limiter's initial and refilled token bucket to
+  `per_host_burst` (default `3`) and cap exponential backoff jitter at
+  `max_delay_seconds` unless an explicit `Retry-After` is larger (#369).
+
 ## [1.39.47] - 2026-12-07
 
 ### Added

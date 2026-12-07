@@ -57,3 +57,44 @@ class TestRankCorpusByRelevance:
         out = rank_corpus_by_relevance(corpus, "relevant term", budget)
         assert out  # non-empty
         assert len(out) <= budget
+
+    def test_bm25_and_knapsack_avoid_boilerplate_bias_and_keep_dense_evidence(self):
+        """Matches the 4-page ExampleCo scenario from issue #368 across budgets."""
+        page_a = _page(
+            "https://acme.example/about",
+            ("ExampleCo serves customers across markets with enterprise solutions. " * 40).strip(),
+        )
+        page_b = _page(
+            "https://acme.example/financials",
+            (
+                "ExampleCo reported FY2025 revenue of $480M, 19% EBITDA margin, "
+                "backlog of $610M, and regional plant utilization. " * 25
+            ).strip(),
+        )
+        page_c = _page(
+            "https://acme.example/press-1",
+            "ExampleCo FY2025 revenue reached $480M with 19% EBITDA margin.",
+        )
+        page_d = _page(
+            "https://acme.example/press-2",
+            "ExampleCo backlog grew to $610M alongside $480M revenue.",
+        )
+        corpus = "\n\n".join([page_a, page_b, page_c, page_d])
+        reference = "ExampleCo FY2025 revenue $480M EBITDA margin backlog"
+
+        # Budget 1500: B does not fit; C and D beat boilerplate A.
+        out_1500 = rank_corpus_by_relevance(corpus, reference, 1500)
+        assert "https://acme.example/press-1" in out_1500
+        assert "https://acme.example/press-2" in out_1500
+        assert "https://acme.example/about" not in out_1500
+        assert len(out_1500) <= 1500
+
+        # Budget 4000 and exact fit for B: B is retained over boilerplate A.
+        out_4000 = rank_corpus_by_relevance(corpus, reference, 4000)
+        assert "https://acme.example/financials" in out_4000
+        assert len(out_4000) <= 4000
+
+        tight_b_budget = len(page_b)
+        out_tight = rank_corpus_by_relevance(corpus, reference, tight_b_budget)
+        assert "https://acme.example/financials" in out_tight
+        assert len(out_tight) <= tight_b_budget

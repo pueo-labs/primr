@@ -266,7 +266,7 @@ class _CircuitStateData:
         self.success_count += 1
 
         if self.state == CircuitState.HALF_OPEN:
-            self.half_open_calls += 1
+            self.half_open_calls = max(0, self.half_open_calls - 1)
             if self.success_count >= config.success_threshold:
                 self.transition_to(CircuitState.CLOSED)
                 return CircuitState.CLOSED
@@ -538,36 +538,55 @@ class CircuitBreaker:
 
         **Validates: Requirements 3.7**
         """
-        notify: tuple[str, CircuitState, CircuitState, str] | None = None
-        error: CircuitOpenError | None = None
-        with self._lock:
-            circuit = self._get_or_create(key)
-            if circuit.state == CircuitState.OPEN:
-                # Check if timeout has passed
-                if circuit.should_attempt_reset(self.config):
-                    old_state = circuit.state
-                    circuit.transition_to(CircuitState.HALF_OPEN)
-                    notify = (key, old_state, CircuitState.HALF_OPEN, "timeout")
-                else:
-                    # Still in open state, reject request
-                    circuit.total_rejections += 1
-                    retry_after = self.config.timeout_seconds - circuit.time_in_current_state()
-                    error = CircuitOpenError(host=key, retry_after=max(0.0, retry_after))
-            elif circuit.state == CircuitState.HALF_OPEN:
-                # Check if we've exceeded max calls in half-open state
-                if circuit.half_open_calls >= self.config.half_open_max_calls:
-                    circuit.total_rejections += 1
-                    error = CircuitOpenError(
-                        message=f"Circuit breaker half-open limit reached for {key}",
-                        host=key,
-                        retry_after=1.0,  # Short retry for half-open limit
-                    )
-
+        notify, error = self._try_admit(key)
         # Notify / raise outside the lock (listeners may re-enter the breaker).
         if notify is not None:
             self._notify_state_change(*notify)
         if error is not None:
             raise error
+
+    def _try_admit(
+        self, key: str
+    ) -> tuple[tuple[str, CircuitState, CircuitState, str] | None, CircuitOpenError | None]:
+        """Atomically check and reserve admission for a request under the lock.
+
+        In HALF_OPEN state (including the caller that triggers the OPEN -> HALF_OPEN
+        transition), increments ``half_open_calls`` on admission so at most
+        ``half_open_max_calls`` concurrent probes are admitted before a result is
+        recorded.
+        """
+        notify: tuple[str, CircuitState, CircuitState, str] | None = None
+        error: CircuitOpenError | None = None
+        with self._lock:
+            circuit = self._get_or_create(key)
+            if circuit.state == CircuitState.OPEN:
+                if circuit.should_attempt_reset(self.config):
+                    old_state = circuit.state
+                    circuit.transition_to(CircuitState.HALF_OPEN)
+                    circuit.half_open_calls = 1
+                    notify = (key, old_state, CircuitState.HALF_OPEN, "timeout")
+                else:
+                    circuit.total_rejections += 1
+                    retry_after = self.config.timeout_seconds - circuit.time_in_current_state()
+                    error = CircuitOpenError(host=key, retry_after=max(0.0, retry_after))
+            elif circuit.state == CircuitState.HALF_OPEN:
+                if circuit.half_open_calls >= self.config.half_open_max_calls:
+                    circuit.total_rejections += 1
+                    error = CircuitOpenError(
+                        message=f"Circuit breaker half-open limit reached for {key}",
+                        host=key,
+                        retry_after=1.0,
+                    )
+                else:
+                    circuit.half_open_calls += 1
+        return notify, error
+
+    def release_half_open_slot(self, key: str) -> None:
+        """Release a reserved half-open probe slot if the caller did not execute."""
+        with self._lock:
+            circuit = self._circuits.get(key)
+            if circuit is not None and circuit.state == CircuitState.HALF_OPEN:
+                circuit.half_open_calls = max(0, circuit.half_open_calls - 1)
 
     def add_state_change_listener(self, listener: StateChangeListener) -> None:
         """
@@ -667,30 +686,19 @@ class CircuitBreaker:
 
     def can_execute(self, key: str | None = None) -> bool:
         """
-        Legacy API: Check if circuit allows execution.
+        Check if circuit allows execution, enforcing ``half_open_max_calls``.
 
         Args:
             key: Optional circuit key (uses name if in legacy mode)
 
         Returns:
-            True if requests can be made, False if circuit is open
+            True if a request is admitted, False if open or half-open limit reached
         """
         circuit_key = key or self._name or "default"
-        notify: tuple[str, CircuitState, CircuitState, str] | None = None
-        allow = True
-        with self._lock:
-            circuit = self._get_or_create(circuit_key)
-            if circuit.state == CircuitState.OPEN:
-                # Check if timeout has passed
-                if circuit.should_attempt_reset(self.config):
-                    old_state = circuit.state
-                    circuit.transition_to(CircuitState.HALF_OPEN)
-                    notify = (circuit_key, old_state, CircuitState.HALF_OPEN, "timeout")
-                else:
-                    allow = False  # Block request
+        notify, error = self._try_admit(circuit_key)
         if notify is not None:
             self._notify_state_change(*notify)
-        return allow
+        return error is None
 
     # Legacy properties for test compatibility
     @property

@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 
 from primr.config import eval_profile_registry, eval_profile_types
 from primr.config.models import PrimrModels
+from primr.core.decision_utility import compute_decision_utility as _compute_decision_utility
 from primr.core.eval_calibration import (
     append_calibration_sections,
     calibration_csv_columns,
@@ -299,39 +300,7 @@ def _find_profile_reports(profile_dir: Path, profile: str) -> list[ReportMetrics
         )
         trust_gate_passed = citation_coverage >= 0.6 and section_ratio >= 0.75 and confidence_ok
 
-        lower = content.lower()
-        actionability_markers = [
-            "next steps",
-            "recommendation",
-            "action",
-            "roadmap",
-            "timeline",
-            "owner",
-            "priority",
-            "milestone",
-        ]
-        risk_markers = ["risk", "tradeoff", "constraint", "mitigation", "assumption"]
-        probe_markers = [
-            "key question",
-            "discovery question",
-            "worth validating",
-            "hypothesis",
-            "unknown",
-            "to validate",
-        ]
-        action_hits = sum(lower.count(m) for m in actionability_markers)
-        risk_hits = sum(lower.count(m) for m in risk_markers)
-        probe_hits = sum(lower.count(m) for m in probe_markers)
-        decision_utility = round(
-            min(
-                100.0,
-                (action_hits * 5.0)
-                + (risk_hits * 3.0)
-                + (probe_hits * 2.0)
-                + (section_ratio * 20.0),
-            ),
-            2,
-        )
+        decision_utility = _compute_decision_utility(content)
 
         heading_count = len(re.findall(r"^##\s+.+$", content, flags=re.MULTILINE))
         bullet_count = len(re.findall(r"^\s*[-*]\s+", content, flags=re.MULTILINE))
@@ -439,7 +408,7 @@ def _summarize_profile(profile: str, metrics: list[ReportMetrics]) -> ProfileSum
 
     avg_quality = round(sum(m.quality_score for m in metrics) / count, 2)
     avg_trust = round(sum(m.trust_score for m in metrics) / count, 2)
-    avg_decision_utility = round(sum(m.decision_utility_score for m in metrics) / count, 2)
+    avg_decision_utility = round(sum(m.decision_utility_score for m in metrics) / count, 4)
     avg_reuse_quality = round(sum(m.reuse_quality_score for m in metrics) / count, 2)
     avg_utility_per_dollar = round(avg_decision_utility / max(0.01, est_cost), 2)
     trust_pass_rate = round(sum(1 for m in metrics if m.trust_gate_passed) / count, 2)
@@ -1581,7 +1550,7 @@ def write_fast_feedback_guidance(
         rules.append(
             "Increase analytical depth: include more concrete evidence, tradeoffs, and decision implications per section."
         )
-    if fast_summary.avg_decision_utility < 90:
+    if fast_summary.avg_decision_utility < 0.9:
         rules.append(
             "Strengthen decision utility: prioritize recommendations, risks, constraints, and next-step diagnostics."
         )

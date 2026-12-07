@@ -751,7 +751,7 @@ def test_fast_feedback_guidance_emits_quality_gap_rules(tmp_path: Path):
         "fast",
         avg_quality=60.0,
         avg_trust=80.0,
-        avg_decision_utility=70.0,
+        avg_decision_utility=0.70,
     )
     fast_metric = _metric(
         profile="fast",

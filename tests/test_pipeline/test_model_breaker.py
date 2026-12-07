@@ -314,3 +314,45 @@ class TestQuotaAwareFallback:
 
         with pytest.raises(RuntimeError, match="All models in fallback chain"):
             breaker.execute_with_fallback(chain, call_fn)
+
+    def test_half_open_probe_limit_enforced_and_released_on_quota_error(self, monkeypatch) -> None:
+        """ModelCircuitBreaker admits one half-open probe and releases slot on quota errors."""
+        from datetime import datetime, timedelta
+
+        from primr.ai.providers.base import QuotaExhaustedError
+        from primr.pipeline.model_breaker import FallbackChain
+
+        now = [datetime(2026, 12, 7, 14, 0, 0)]
+
+        class _FakeDateTime:
+            @classmethod
+            def now(cls) -> datetime:
+                return now[0]
+
+        monkeypatch.setattr("primr.utils.circuit_breaker.datetime", _FakeDateTime)
+        monkeypatch.setenv("XAI_API_KEY", "test-key")
+        monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+
+        breaker = ModelCircuitBreaker(failure_threshold=1, recovery_timeout=60.0)
+        model = PrimrModels.GROK_MODEL_43
+        breaker.record_failure(model)
+        assert breaker.is_healthy(model) is False
+
+        # Advance past recovery timeout: only one half-open admission should succeed.
+        now[0] += timedelta(seconds=61)
+        assert breaker.is_healthy(model) is True
+        assert breaker.is_healthy(model) is False
+
+        # Release the half-open slot, then verify QuotaExhaustedError in execute_with_fallback
+        # does not strand the half-open slot.
+        breaker._breaker.release_half_open_slot(model)
+        chain = FallbackChain(name="test", models=(model, PrimrModels.FLASH_MODEL))
+
+        def call_fn(selected: str) -> str:
+            if selected == model:
+                raise QuotaExhaustedError("xai daily quota hit")
+            return f"ok:{selected}"
+
+        result = breaker.execute_with_fallback(chain, call_fn)
+        assert result == f"ok:{PrimrModels.FLASH_MODEL}"
+        assert breaker._breaker._get_or_create(model).half_open_calls == 0

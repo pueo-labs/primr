@@ -247,13 +247,7 @@ def cross_validate_and_enrich(
         from concurrent.futures import ThreadPoolExecutor, as_completed
         from concurrent.futures import TimeoutError as _FutTimeout
 
-        from primr.pipeline.diminishing_returns import (
-            DiminishingReturnsDetector,
-            assess_improvement,
-        )
-
         _enrich_section_deadline_s = 300.0  # 5 min hard cap per section
-        _returns_detector = DiminishingReturnsDetector()
         for ws in weak_sections:
             # --budget checkpoint: enriching a weak section issues external
             # searches and a regeneration LLM call (real spend). Enrichment is
@@ -397,23 +391,6 @@ def cross_validate_and_enrich(
                 )
                 sections_enriched += 1
                 console.ok(f"Enriched: {section_title} ({cv_new_sources} new source(s))")
-
-            # Diminishing-returns check: stop the regeneration loop early
-            # when consecutive rewrites stop producing real improvement,
-            # rather than spending the full token budget on the tail.
-            _returns_detector.record(
-                assess_improvement(section_title, original_section, regenerated or "")
-            )
-            if _returns_detector.should_stop():
-                console.warn(_returns_detector.stop_reason())
-                log_structured(
-                    "info",
-                    "Cross-validation regeneration stopped early",
-                    **{k: v for k, v in _returns_detector.summary().items() if k != "per_section"},
-                )
-                break
-
-        cv_result["diminishing_returns"] = _returns_detector.summary()
     else:
         console.ok("Review complete: no sections flagged for enrichment")
 

@@ -336,3 +336,80 @@ class TestCircuitBreakerNewAPI:
         assert events[0].from_state == CircuitState.CLOSED
         assert events[0].to_state == CircuitState.OPEN
         assert events[0].key == "test"
+
+    def test_half_open_enforces_max_calls_for_check_and_can_execute(self, monkeypatch):
+        """After timeout, only half_open_max_calls probes are admitted concurrently."""
+        from datetime import datetime, timedelta
+
+        now = [datetime(2026, 12, 7, 12, 0, 0)]
+
+        class _FakeDateTime:
+            @classmethod
+            def now(cls) -> datetime:
+                return now[0]
+
+        monkeypatch.setattr("primr.utils.circuit_breaker.datetime", _FakeDateTime)
+
+        config = CircuitBreakerConfig(
+            failure_threshold=1,
+            timeout_seconds=60.0,
+            half_open_max_calls=1,
+            success_threshold=1,
+        )
+        breaker = CircuitBreaker(config)
+        breaker.record_failure("host-a")
+        assert breaker.get_state("host-a") == CircuitState.OPEN
+
+        # Advance past timeout: first check() admits the single half-open probe.
+        now[0] += timedelta(seconds=61)
+        breaker.check("host-a")
+        assert breaker.get_state("host-a") == CircuitState.HALF_OPEN
+
+        # Subsequent callers before a result is recorded must be rejected.
+        with pytest.raises(CircuitOpenError):
+            breaker.check("host-a")
+        assert breaker.can_execute("host-a") is False
+
+        # Releasing the half-open slot allows another probe.
+        breaker.release_half_open_slot("host-a")
+        assert breaker.can_execute("host-a") is True
+        assert breaker.can_execute("host-a") is False
+
+        # Success closes the circuit and restores normal admission.
+        breaker.record_success("host-a")
+        assert breaker.get_state("host-a") == CircuitState.CLOSED
+        assert breaker.can_execute("host-a") is True
+
+    def test_half_open_allows_configured_multiple_probes_and_closes_after_successes(
+        self, monkeypatch
+    ):
+        """With half_open_max_calls=2 and success_threshold=2, exactly 2 probes run."""
+        from datetime import datetime, timedelta
+
+        now = [datetime(2026, 12, 7, 13, 0, 0)]
+
+        class _FakeDateTime:
+            @classmethod
+            def now(cls) -> datetime:
+                return now[0]
+
+        monkeypatch.setattr("primr.utils.circuit_breaker.datetime", _FakeDateTime)
+
+        config = CircuitBreakerConfig(
+            failure_threshold=1,
+            timeout_seconds=30.0,
+            half_open_max_calls=2,
+            success_threshold=2,
+        )
+        breaker = CircuitBreaker(config)
+        breaker.record_failure("host-b")
+
+        now[0] += timedelta(seconds=31)
+        assert breaker.can_execute("host-b") is True
+        assert breaker.can_execute("host-b") is True
+        assert breaker.can_execute("host-b") is False
+
+        breaker.record_success("host-b")
+        assert breaker.get_state("host-b") == CircuitState.HALF_OPEN
+        breaker.record_success("host-b")
+        assert breaker.get_state("host-b") == CircuitState.CLOSED

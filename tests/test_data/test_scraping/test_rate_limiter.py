@@ -165,6 +165,60 @@ class TestRateLimiter:
         thread.join(timeout=2)
         assert acquired is True
 
+    def test_token_bucket_bounds_first_minute_burst_and_steady_rate(self, monkeypatch):
+        """Default config (20/min, burst 3) enforces <=23 calls in 60s and <=43 in 120s."""
+        now = [10_000.0]
+
+        def fake_time() -> float:
+            return now[0]
+
+        def fake_sleep(seconds: float) -> None:
+            now[0] += seconds
+
+        monkeypatch.setattr("primr.data.scraping.rate_limiter.time.time", fake_time)
+        monkeypatch.setattr("primr.data.scraping.rate_limiter.time.sleep", fake_sleep)
+
+        config = RateLimitConfig()
+        limiter = RateLimiter(config)
+        timestamps: list[float] = []
+
+        start = now[0]
+        while now[0] - start < 120.0:
+            limiter.acquire("example.com")
+            timestamps.append(now[0] - start)
+            limiter.release("example.com")
+            if len(timestamps) > 100:
+                break
+
+        first_minute = sum(1 for t in timestamps if t < 60.0)
+        two_minutes = sum(1 for t in timestamps if t < 120.0)
+        assert first_minute <= config.per_host_burst + config.per_host_requests_per_minute
+        assert two_minutes <= config.per_host_burst + 2 * config.per_host_requests_per_minute
+        assert 18 <= first_minute <= 23
+        assert 38 <= two_minutes <= 43
+
+    def test_backoff_delay_is_capped_at_max_delay_seconds(self, monkeypatch):
+        """Repeated backoff calls never exceed max_delay_seconds unless retry_after is larger."""
+        now = [20_000.0]
+        monkeypatch.setattr("primr.data.scraping.rate_limiter.time.time", lambda: now[0])
+        monkeypatch.setattr("primr.data.scraping.rate_limiter.random.uniform", lambda a, b: b)
+
+        config = RateLimitConfig(
+            base_delay_seconds=1.0,
+            max_delay_seconds=30.0,
+            backoff_multiplier=2.0,
+        )
+        limiter = RateLimiter(config)
+
+        for _ in range(10):
+            limiter.backoff("example.com")
+            stats = limiter.get_stats("example.com")
+            assert stats["backoff_until"] - now[0] <= 30.0
+
+        # Explicit Retry-After larger than max_delay_seconds is honored.
+        limiter.backoff("example.com", retry_after=45.0)
+        assert limiter.get_stats("example.com")["backoff_until"] - now[0] == pytest.approx(45.0)
+
 
 class TestNoOpRateLimiter:
     """Tests for NoOpRateLimiter."""
