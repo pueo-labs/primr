@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.39.48] - 2026-12-07
+
 ### Fixed
 
 - Split body citations from bibliography definitions in
