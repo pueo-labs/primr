@@ -29,7 +29,7 @@ def _stale_generated() -> list[str]:
         relative
         for relative, render in GENERATED.items()
         if not (SOURCE / relative).is_file()
-        or (SOURCE / relative).read_bytes() != render().encode("utf-8")
+        or (SOURCE / relative).read_text(encoding="utf-8") != render()
     ]
 
 

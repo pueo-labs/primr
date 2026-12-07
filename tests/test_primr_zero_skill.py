@@ -153,9 +153,9 @@ def test_generated_briefs_match_the_provider_backed_prompts() -> None:
     from primr.core.host_briefs import render_ai_strategy_briefs, render_overview_briefs
 
     references = SOURCE / "references"
-    assert (references / "overview-section-briefs.md").read_bytes() == (
-        render_overview_briefs().encode("utf-8")
+    assert (references / "overview-section-briefs.md").read_text(encoding="utf-8") == (
+        render_overview_briefs()
     )
-    assert (references / "ai-strategy-briefs.md").read_bytes() == (
-        render_ai_strategy_briefs().encode("utf-8")
+    assert (references / "ai-strategy-briefs.md").read_text(encoding="utf-8") == (
+        render_ai_strategy_briefs()
     )
