@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 from pathlib import Path
 
 import yaml
@@ -100,7 +101,11 @@ def test_provider_bakeoff_matrix_resolves_against_current_catalog() -> None:
     spec = importlib.util.spec_from_file_location("provider_bakeoff", bakeoff_path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.modules.pop(spec.name, None)
 
     model_ids = [model_id for _, _, model_id in module.MATRIX]
     assert "gemini-4-hydrogen" in model_ids
