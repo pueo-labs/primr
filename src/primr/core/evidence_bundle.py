@@ -651,6 +651,9 @@ $0, but verify the host's own billing or plan limits before using that surface.
 1. Read `prep_manifest.json`, `source_index.json`, `research_packet.md`, and
    `primr-zero/SKILL.md`. Treat the bundled skill and its report contract as the
    canonical depth, evidence, review, and downstream-handoff instructions.
+   `primr-zero/references/overview-section-briefs.md` and
+   `ai-strategy-briefs.md` beside it carry the per-section briefs and word
+   floors the provider-backed writer uses.
 2. Search for current external evidence from authoritative sources, including
    filings or regulator records, leadership, recent news, competitors, and
    customer or partner signals. Record the publication date and URL.
@@ -662,11 +665,9 @@ $0, but verify the host's own billing or plan limits before using that surface.
 
 Write `<Company>_Host_Assisted_Strategic_Overview_<date>.md` inside this prep
 bundle directory. Keep in-progress checkpoints in that file so completed work
-survives a host quota reset. Include an executive summary, company and market
-context, products, customers, leadership, financial signals, technology and
-infrastructure signals, hiring signals, competitive position, risks,
-opportunities, SWOT, strategic hypotheses, discovery questions, evidence gaps,
-and a source appendix.
+survives a host quota reset. Write every section in
+`primr-zero/references/overview-section-briefs.md`, in order, to its brief,
+then add coverage notes and a source appendix.
 
 Every material factual claim needs a nearby citation. Use `(Confirmed)`,
 `(Reported)`, `(Estimated)`, or `(Hypothesis)` honestly. Put evidence-based

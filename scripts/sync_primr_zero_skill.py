@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import argparse
 import shutil
+from collections.abc import Callable
 from pathlib import Path
+
+from primr.core.host_briefs import render_ai_strategy_briefs, render_overview_briefs
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SOURCE = REPO_ROOT / ".agents" / "skills" / "primr-zero"
@@ -13,6 +16,28 @@ TARGETS = (
     REPO_ROOT / "claude-code" / "skills" / "primr-zero",
     REPO_ROOT / "src" / "primr" / "resources" / "skills" / "primr-zero",
 )
+# Briefs rendered from the provider-backed prompt YAML, so a host-written
+# report follows the same section specs and the two paths cannot drift.
+GENERATED: dict[str, Callable[[], str]] = {
+    "references/overview-section-briefs.md": render_overview_briefs,
+    "references/ai-strategy-briefs.md": render_ai_strategy_briefs,
+}
+
+
+def _stale_generated() -> list[str]:
+    return [
+        relative
+        for relative, render in GENERATED.items()
+        if not (SOURCE / relative).is_file()
+        or (SOURCE / relative).read_text(encoding="utf-8") != render()
+    ]
+
+
+def write_generated() -> None:
+    """Regenerate the canonical skill's briefs from the prompt YAML."""
+
+    for relative, render in GENERATED.items():
+        (SOURCE / relative).write_bytes(render().encode("utf-8"))
 
 
 def _file_map(root: Path) -> dict[str, bytes]:
@@ -29,7 +54,10 @@ def mirrors_match() -> tuple[bool, list[str]]:
     """Return whether every packaged mirror is byte-identical to the source."""
 
     expected = _file_map(SOURCE)
-    failures: list[str] = []
+    failures: list[str] = [
+        f"Generated brief is stale; run the sync script: {relative}"
+        for relative in _stale_generated()
+    ]
     if not expected:
         failures.append(f"Canonical skill is missing or empty: {SOURCE}")
         return False, failures
@@ -74,6 +102,7 @@ def main() -> int:
     args = parser.parse_args()
 
     if not args.check:
+        write_generated()
         sync_mirrors()
     matches, failures = mirrors_match()
     if matches:

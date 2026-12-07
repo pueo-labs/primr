@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.39.47] - 2026-12-07
+
+### Added
+
+- Generate Primr Zero host drafting briefs (`overview-section-briefs.md` and
+  `ai-strategy-briefs.md`) directly from the YAML prompt library via
+  `primr.core.host_briefs` and `scripts/sync_primr_zero_skill.py`, together with
+  a resumable long-form drafting workflow synced across all skill mirrors and
+  the portable `agent-plugin/` bundle.
+
 ### Fixed
 
 - Actual run cost is no longer double-counted. Provider chat calls already

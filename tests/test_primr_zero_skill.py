@@ -65,8 +65,11 @@ def test_primr_zero_requires_final_source_markup_hygiene() -> None:
 
 def test_primr_zero_references_are_present() -> None:
     expected = {
+        "ai-strategy-briefs.md",
         "host-capabilities.md",
         "local-capacity.md",
+        "long-form-workflow.md",
+        "overview-section-briefs.md",
         "report-contract.md",
         "subscription-boundaries.md",
     }
@@ -123,8 +126,36 @@ def test_installed_package_exposes_primr_zero_skill() -> None:
     root = files("primr").joinpath("resources", "skills", "primr-zero")
     assert root.joinpath("SKILL.md").is_file()
     assert {path.name for path in root.joinpath("references").iterdir() if path.is_file()} == {
+        "ai-strategy-briefs.md",
         "host-capabilities.md",
         "local-capacity.md",
+        "long-form-workflow.md",
+        "overview-section-briefs.md",
         "report-contract.md",
         "subscription-boundaries.md",
     }
+
+
+def test_primr_zero_sets_a_measurable_quality_bar() -> None:
+    content = (SOURCE / "SKILL.md").read_text(encoding="utf-8")
+    normalized = " ".join(content.split())
+
+    assert "## Quality bar" in content
+    assert "references/overview-section-briefs.md" in content
+    assert "references/ai-strategy-briefs.md" in content
+    assert "references/long-form-workflow.md" in content
+    assert "at least 25 distinct sources" in normalized
+    assert "never pad" in normalized
+    assert "Executive Summary last" in normalized
+
+
+def test_generated_briefs_match_the_provider_backed_prompts() -> None:
+    from primr.core.host_briefs import render_ai_strategy_briefs, render_overview_briefs
+
+    references = SOURCE / "references"
+    assert (references / "overview-section-briefs.md").read_text(encoding="utf-8") == (
+        render_overview_briefs()
+    )
+    assert (references / "ai-strategy-briefs.md").read_text(encoding="utf-8") == (
+        render_ai_strategy_briefs()
+    )

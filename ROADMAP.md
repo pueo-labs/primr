@@ -1,6 +1,6 @@
 # Primr Roadmap
 
-Current State: v1.39.46
+Current State: v1.39.47
 
 Primr takes a company name and website, researches the company, and produces
 evidence-grounded, long-form strategic reports as polished Word and Markdown
@@ -53,7 +53,7 @@ releases inside a band; only cut the major when its pillars hold together.
 
 | Band | Theme | Why this order |
 |------|--------|----------------|
-| **v1.39.x** (current) | Operator polish, security floors, routing honesty, maintainable stage ownership | Ship safe defaults and truthful CLI/MCP surfaces while quality instrumentation matures. The published tip is v1.39.46. The v1.40 gate is still the unread Overview comparison. |
+| **v1.39.x** (current) | Operator polish, security floors, routing honesty, maintainable stage ownership | Ship safe defaults and truthful CLI/MCP surfaces while quality instrumentation matures. The published tip is v1.39.47. The v1.40 gate is still the unread Overview comparison. |
 | **v1.40** | Strategic Overview depth and quality | The Overview is the primary product: a 50+ page consultant-prep document with clear sections where every section adds depth. Confirm each change by reading outputs side by side. |
 | **v1.41** | Strategy library quality | AI Strategy is the default of a YAML library. Every listed strategy is complete, role-agnostic, and 30+ pages; placeholders are finished or clearly marked. |
 | **v1.42** | Skill packs tied to roles and strategy | From the same research, especially hiring, identify the roles that matter and draft skills that accelerate their work and parts of the strategy. |
@@ -131,6 +131,10 @@ Python and container dependencies. v1.39.46 echoes the parsed company and URL
 in keyless dry-run hints, adds titles and annotations to all 17 MCP tools,
 moves custom repo-skill keys under metadata, adopts the shared AGENTS baseline
 v1, and refreshes the provider bake-off matrix to current catalog IDs.
+v1.39.47 fixes session spend double-counting, writing-stage routing,
+per-request dry-run pricing (#361), failover route anchoring, keyless link
+diversification, and renders Primr Zero host briefs directly from the YAML
+prompt library across all skill mirrors.
 The Overview side-by-side read remains the
 v1.40 gate.
 
@@ -147,7 +151,7 @@ v1.39.35. v1.40 is not cut until step 5 compares before and after reports for
 the same companies. Frozen evidence can skip a new collection. The rewrite
 still needs an approved, capped paid run. The AI Strategy card, the
 skill-pack link record, the v1.39.39 leadership brief, and the v1.39.41
-through v1.39.46 operator patches shipped as patches and do not finish that read.
+through v1.39.47 operator patches shipped as patches and do not finish that read.
 Open issues 302, 301, and 287 stay open and do not move ahead of it. A patch
 may still carry client-facing report polish, a model-catalog recheck before a
 release, or a reviewed dependency update. The ordered work and exit criteria
@@ -2290,6 +2294,7 @@ live in [the changelog](docs/CHANGELOG.md) and
 | Version | Date | Highlights |
 |---------|------|------------|
 | 1.39.46 | Dec 2026 | **CLI, MCP, and skills polish.** Keyless dry-run hints echo the parsed company and URL (#354); all 17 MCP tools declare titles and behavioral annotations (#355); repo `skills/` frontmatter moves custom keys under `metadata` (#356); `AGENTS.md` adopts the shared baseline v1 (#357); `provider_bakeoff.py` refreshes to active catalog IDs including `gemini-4-hydrogen` (#332). v1.40 still waits on the Overview side-by-side read. |
+| 1.39.47 | Dec 2026 | **Cost/routing accuracy and Primr Zero YAML host briefs.** Removes session spend double-counting, wires `"writing"` to `Role.WRITING`, prices writing per section request (#361), anchors failover to the configured route, caps keyless link-selection siblings at 2 per directory, and generates Primr Zero Overview and AI Strategy host briefs directly from the YAML prompt library across all skill mirrors. v1.40 still waits on the Overview side-by-side read. |
 | 1.39.45 | Dec 2026 | **Security and dependency refresh.** Raises the `filelock` security floor to 4.3.0 (locked at 4.3.3), refreshes 17 compatible Python dependencies, and regenerates both container lock exports. v1.40 still waits on the Overview side-by-side read. |
 | 1.39.44 | Dec 2026 | **Local answers.** Ollama chats request a visible answer unless the caller sets another reasoning effort. v1.40 still waits on the Overview side-by-side read. |
 | 1.39.43 | Dec 2026 | **OpenAI catalog.** GPT-6.2 Astra and Sol are priced at the published standard rates. GPT-5.6 Sol quotes use the $5/$30 list rate after the 2026-11-21 promotion guarantee. Defaults are unchanged. v1.40 still waits on the Overview side-by-side read. |

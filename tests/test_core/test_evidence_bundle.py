@@ -157,6 +157,13 @@ def test_collect_evidence_bundle_emits_bounded_host_handoff(tmp_path, monkeypatc
     assert "evidence-based inference" in normalized_workflow
     assert "`primr-zero/SKILL.md`" in workflow
     assert "verify the host's own billing or plan limits" in normalized_workflow
+    briefs_path = "primr-zero/references/overview-section-briefs.md"
+    assert f"`{briefs_path}`" in workflow
+    briefs = (result.bundle_dir / briefs_path).read_text(encoding="utf-8")
+    assert "### 1. Executive Summary" in briefs
+    assert "- Word floor: 1,500" in briefs
+    artifact_paths = {artifact["path"] for artifact in manifest["artifacts"]}
+    assert {briefs_path, "primr-zero/references/ai-strategy-briefs.md"} <= artifact_paths
 
     report = result.bundle_dir / "Acme_Host_Assisted_Strategic_Overview_07-18-2026.md"
     report.write_text("# Strategic Overview\n", encoding="utf-8")
