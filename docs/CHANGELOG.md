@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.39.46] - 2026-12-07
+
+### Fixed
+
+- Keyless dry-run hints and missing-key configuration suggestions echo the
+  parsed company name and website URL, shell-quoted, instead of the generic
+  `"ExampleCo" https://example.co` placeholder (#354).
+- All 17 `primr-mcp` tools now expose human-readable `title` fields and
+  behavioral `annotations` (`readOnlyHint`, `destructiveHint`,
+  `idempotentHint`, `openWorldHint`) so MCP hosts can distinguish read-only,
+  destructive, and billable open-world tools (#355).
+- The four host-neutral `skills/*/SKILL.md` packages move custom keys
+  (`version`, `mcp-server`, `tools`, `resources`) under `metadata` to conform
+  to the Agent Skills specification without modifying `openclaw/skills/` (#356).
+
+### Changed
+
+- `AGENTS.md` adopts the shared `agent-baseline v1` working agreements and
+  stays concise under 200 lines while keeping `CLAUDE.md` as `@AGENTS.md` (#357).
+- `scripts/eval/provider_bakeoff.py` refreshes its model and default judge
+  matrices to active catalog IDs, including `gemini-4-hydrogen` and
+  `gemini-4-neon`, without changing production defaults (#332).
+
 ## [1.39.45] - 2026-12-07
 
 ### Security
