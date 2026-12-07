@@ -70,6 +70,59 @@ class TestAPIKeysConfig:
             assert "primr keys set anthropic" not in errors[0].suggestion
             assert "estimate and eval only" in errors[0].suggestion
 
+    def test_missing_key_suggestion_uses_parsed_company_and_url(self):
+        """Keyless suggestion should echo the user's company and URL, shell-quoted."""
+        with patch.dict(os.environ, {}, clear=True):
+            config = APIKeysConfig(
+                gemini_api_key=None, search_api_key="test", search_engine_id="test"
+            )
+            errors = config.validate(
+                company_name="Acme Widgets",
+                website="https://acme-widgets.example",
+            )
+
+            assert len(errors) == 1
+            assert 'primr prep "Acme Widgets" https://acme-widgets.example' in errors[0].suggestion
+            assert "ExampleCo" not in errors[0].suggestion
+            assert "https://example.co" not in errors[0].suggestion
+
+    def test_missing_key_suggestion_quotes_shell_metacharacters(self):
+        """Shell-sensitive company names and URLs must be quoted safely."""
+        with patch.dict(os.environ, {}, clear=True):
+            config = APIKeysConfig(
+                gemini_api_key=None, search_api_key="test", search_engine_id="test"
+            )
+            errors = config.validate(
+                company_name='Acme "$HOME" Co',
+                website="https://acme.example/?a=1&b=2",
+            )
+
+            assert len(errors) == 1
+            suggestion = errors[0].suggestion
+            assert suggestion is not None
+            assert "'Acme \"$HOME\" Co'" in suggestion
+            assert "'https://acme.example/?a=1&b=2'" in suggestion
+
+    def test_keyless_dry_run_cli_suggests_parsed_company_and_url(self, capsys, tmp_path):
+        """End-to-end keyless dry-run must suggest the user's company and URL in both hints."""
+        from primr.core.cli import main as cli_main
+
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            patch("primr.core.cli.load_primr_env", create=True),
+        ):
+            load_config(project_root=tmp_path)
+            rc = cli_main(["Acme Widgets", "https://acme-widgets.example", "--dry-run"])
+
+        captured = capsys.readouterr()
+        combined = captured.out + captured.err
+        assert rc == 1
+        assert (
+            '$0 now: primr prep "Acme Widgets" https://acme-widgets.example --dry-run' in combined
+        )
+        assert 'Without a key: primr prep "Acme Widgets" https://acme-widgets.example' in combined
+        assert 'primr prep "ExampleCo" https://example.co' not in combined
+
     def test_validates_short_api_key(self):
         """Should report error for suspiciously short API key."""
         config = APIKeysConfig(

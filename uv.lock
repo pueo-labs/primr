@@ -3192,7 +3192,7 @@ wheels = [
 
 [[package]]
 name = "primr"
-version = "1.39.45"
+version = "1.39.46"
 source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },

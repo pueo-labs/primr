@@ -9,7 +9,7 @@ This package provides tools for automated company research including:
 - REST API for research requests (optional, requires fastapi)
 """
 
-__version__ = "1.39.45"
+__version__ = "1.39.46"
 __author__ = "Nick Seal"
 
 # Subpackages are available via direct import:

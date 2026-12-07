@@ -434,10 +434,17 @@ def test_concrete_mcp_server_import_detector(relative_path: str, statement: str)
 
 
 def test_agent_guidance_has_one_source():
-    """AGENTS.md is the dev contract; CLAUDE.md only imports it (#264)."""
+    """AGENTS.md is the dev contract; CLAUDE.md only imports it (#264, #357)."""
     root = SRC_ROOT.parent.parent
     assert (root / "CLAUDE.md").read_text(encoding="utf-8") == "@AGENTS.md\n"
     contract = (root / "AGENTS.md").read_text(encoding="utf-8")
-    for heading in ("## Quick Start", "## Negative Constraints", "## Verification Commands"):
-        assert heading in contract
+    for marker in (
+        "## Layout and seams",
+        "<!-- agent-baseline v1. Shared across repositories. Edit the canonical copy, not this block. -->",
+        "## Working agreements",
+        "<!-- end agent-baseline v1 -->",
+        "## Verify",
+        "## Repository gates",
+    ):
+        assert marker in contract
     assert (root / "clients" / "primr-operator.md").is_file()

@@ -1,238 +1,65 @@
-# AGENTS.md - the contract for building primr
+# Primr
 
-You are working **on the primr codebase**. This file is the development
-contract and context map: read it before writing code. It is the single
-canonical guide for any contributor (human or agent). Tools that read the
-[agents.md](https://agents.md) format load it natively; Claude Code loads it
-through the one-line `CLAUDE.md` import (`@AGENTS.md`). Keep agent guidance
-here, not in a second file, and keep tool settings (permissions, hooks) in
-each tool's own configuration rather than in prose.
+Primr turns a company name and website into evidence-grounded, long-form strategic reports (Strategic Overview, YAML-defined strategy documents, and optional skill packs) as Word and Markdown artifacts. It is a CLI-first, local-first Python package (`src/` layout), LLM API client, adaptive scraper, and MCP/A2A agent that trains and serves no models. Read [README.md](README.md), the [Company Analyst Product Contract](docs/design/company-analyst-product-contract.md), [ROADMAP.md](ROADMAP.md), and [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md) before changing source. Operating primr is documented separately in [clients/primr-operator.md](clients/primr-operator.md).
 
-> **Operating primr is a different guide.** To *use* the primr CLI or MCP for
-> research, read [`clients/primr-operator.md`](clients/primr-operator.md), the
-> operator guide that users copy into their own workspace as `AGENTS.md`.
-> This file is about *changing primr's source*.
+Reports mix cited facts with reasoned strategy because companies rarely publish strategy. Never frame report quality as fact verification or gate prose quality with regexes or a lone LLM judge. Hard floors (resolving citations, valid rendered artifacts, spend gates, and SSRF/fencing boundaries) remain automated and blocking.
 
-The bar: code any human or AI could admire - tidy, consistent, secure,
-well-tested. We are not making slopware. The rules below exist because
-AI-assisted code reliably regresses on exactly these axes (duplication,
-inconsistent patterns, stale APIs, silent insecurity) unless held to a
-contract.
+## Layout and seams
 
-## Quick Start
+`src/primr/` uses one package per concern: `core/` (pipeline orchestration, CLI, strategy), `ai/` (providers, routing, deep research), `data/` (scraping, hiring, fallbacks), `pipeline/` (recovery, retries, circuit breakers), `prompts/` (YAML composition), `output/` (MD/TXT/DOCX rendering), `qa/` (analysis, calibration), `agentic/` (hypotheses, hooks, subagents), `skill_pack/` (planning, authoring, validation), `config/` (near-leaf settings/env/models), `utils/` (shared seams), and `mcp_server/`, `a2a/`, `api/` (agent and HTTP surfaces).
 
-primr turns a company name and website into sourced, long-form strategic
-reports. It is a CLI-first, local-first Python package (`src/` layout), an LLM
-API **client** + adaptive scraper + MCP/A2A agent - it trains and serves no
-models. To work on it:
+Use the existing seam rather than inventing a second way:
+- Async from sync: `utils.async_utils.run_sync` (not bare `asyncio.run` or `get_event_loop`)
+- Console and logging: `utils.console.get_console()` and `utils.logging_config.get_logger(__name__)` (not `print(` or `logging.getLogger`)
+- Config, JSON, atomic writes, models: `config/` (`settings`, `env`, `models`), stdlib `json`, `utils.atomic_io`, and `config/models.py` (no ad-hoc `os.environ` reads or hardcoded model strings)
+- Outbound HTTP: existing scraping-tier clients or `data.http_client` (the multi-client scrape set is closed)
+- MCP HTTP trust and local jobs: SDK transport security + `config.mcp` allowlists; `LocalJobSupervisor` + `SingleJobStore`
 
-The enduring product boundary is the
-[`Company Analyst Product Contract`](docs/design/company-analyst-product-contract.md):
-the bare company-and-website invocation must produce exceptional researched,
-long-form Strategic Overview and YAML-defined strategy artifacts as reliable
-Word and Markdown files. Architecture, routing, ledgers, memory, and agent
-surfaces are supporting capabilities, not replacement products.
+Sources of truth: [README.md](README.md), [ROADMAP.md](ROADMAP.md), [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md), [docs/design/](docs/design/README.md). Source, tests, and lockfiles outrank stale prose.
 
-**Primr researches and ideates.** It writes a deep Strategic Overview from
-site, hiring, news, recon, and industry research, then an AI Strategy and an
-optional skill pack that ideate from what it learned. Facts are cited where
-sources exist; strategy is informed reasoning because companies rarely publish
-it. Never frame report quality as fact verification. The hard floors
-(citations resolve, artifacts render, spend is gated) stay.
+Agent scratch directory: `.agent/` (gitignored; never store secrets there).
 
-1. Set up the dev env (`uv sync --locked --all-extras`, then
-   `uv run playwright install chromium` and `uv run patchright install chromium`) - see
-   [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md).
-2. Put code in the package that owns it (see Architecture Pointers). Use the
-   existing **seam** rather than inventing a second way to do the same thing.
-3. Before opening a PR, run the Verification Commands and re-read the Negative
-   Constraints. New code ships with tests; the coverage ratchet only rises.
+<!-- agent-baseline v1. Shared across repositories. Edit the canonical copy, not this block. -->
+## Working agreements
 
-Three rules in one breath: **one way to do each thing; no new giant files;
-verify current APIs (never trust training memory).** Everything below expands
-these.
+### Start tidy, stop tidy
+Work here may come from several agent tools, and sessions can end partway through a task.
+- **Check first.** Before new work, run `git fetch --prune`, then check `git worktree list`, local and remote branches, and open PRs. Finish, merge or park leftover work instead of starting a parallel attempt. Squash merges hide merged work from ancestry, so check PR state, not only `git branch --merged`.
+- **Checkpoint and hand off.** Commit and push at meaningful checkpoints. Before stopping, leave a short handoff note in the PR or commit message saying what is done and what is next.
+- **Keep the tree clean.** Fixtures, scratch scripts, logs and generated output go only in the designated test or temp locations or this repository's gitignored agent scratch directory. Remove scratch artifacts before finishing.
+- **Leave no orphans.** Merge promptly, delete merged branches, and close finished PRs and issues. Remove a worktree or branch only once its work is merged or pushed, never with `--force`. Run `git worktree prune` for entries whose directories are gone.
+- **Goal state.** One `main` with CI passing. Never leave `main` red or work stranded on a side branch.
+- **Ask when unclear.** If it is unclear whether leftover work should be finished, kept or removed, stop and ask instead of guessing.
 
-## Working loop and evidence
+### Evidence over assertion
+- Done means the repository's own checks pass on the exact revision and the evidence matches the claim: a test, a smoke run, a measurement. Say which commands ran and what they showed.
+- The author of a change never certifies its own work. Tests you wrote or changed are judged by CI or an independent reviewer, not by your summary.
+- Never weaken, skip or delete a check, test or lint rule to get green. Fix the root cause, or stop and report.
 
-Start with the README, product contract, `docs/NEXT_STEPS.md`, and the relevant
-roadmap/design sections. Check the working tree, recent changes, owning source,
-callers, tests, `pyproject.toml`, `uv.lock`, and affected CI jobs before editing.
-Source, configuration, tests, and release history outrank stale prose. Keep one
-bounded objective and explicit acceptance criteria; do not reopen the stack or
-expand into an unrelated cleanup. Ask about consequential product ambiguity,
-not routine reversible implementation choices.
+### Stay current
+- Use the latest stable release of dependencies, toolchains, actions and base images. Pins and lockfiles exist for reproducibility and are bumped by automation; they are never a reason to stay on an old version.
+- Never downgrade or pin back to make CI pass. A hold needs a reason, a linked upstream issue and an expiry date, and is tracked as debt.
+- Fix security advisories by updating.
 
-Use the package map and recompute the AST import graph in
-`tests/test_architecture.py` when changing ownership or dependencies. Inspect
-the actual symbols and callers; cached indexes and old audit counts can be
-stale. Verify version-sensitive decisions against current primary sources,
-distinguishing the locked baseline, stable upstream releases, and previews.
-Record durable conclusions in the owning design doc, not this file.
+### Privacy, spend and CI
+- Privacy first: no telemetry, analytics or phone-home code. Network calls only for the product's stated purpose.
+- No paid service calls, cloud resources or new spend without the owner's explicit approval. Add a dependency only with a stated need.
+- Private repositories run CI only on the self-hosted runners, with no hosted fallback. Public repositories never use self-hosted runners.
+- Never cancel CI runs, and never set `cancel-in-progress: true`.
 
-Implement through the existing seam, run focused checks, inspect failures, fix
-their cause, then run the broader gate and review the diff. When the same class
-of issue occurs repeatedly, fix the system rather than only the local instance:
-improve the shared abstraction, types, schemas, or tests so the error class
-cannot recur. Do not pass by weakening types, schemas, assertions, coverage,
-or security controls. The mypy baseline enforces `check_untyped_defs = True`
-globally; `mypy.ini` owns its growing strict allowlist; new boundaries need
-precise signatures and should join the allowlist where practical.
+### Writing and attribution
+- No AI or tool attribution anywhere: no `Co-authored-by` trailer naming a tool, model or bot, no "Generated with" lines, and no tool names as credit in commits, PRs, issues, release notes, comments or docs.
+- No em dashes, en dashes or emoji in anything written to the repository or forge.
+- Instruction files name no individuals. Say "the owner" or "the maintainer".
+<!-- end agent-baseline v1 -->
 
-Use autonomy according to consequence and reversibility: research, inspection,
-AST analysis, local reversible edits, unit tests, and isolated worktree branches
-proceed with high autonomy. Mutating production systems, spending budget,
-publishing releases, or deleting data require explicit user approval.
+## Verify
 
-Match evidence to the claim: MCP changes need real transport tests; portable
-plugins need installed-layout and persistent-state checks; generated artifacts
-need generator and package checks; report changes need rendered artifacts and
-source-grounded evaluation. Structural tests cannot establish semantic quality,
-and judge agreement needs independent correctness checks. Seek independent
-review for security or lifecycle changes after self-review.
-
-Keep planned, implemented, tested, shipped, deployed, and measured behavior
-distinct. Record exact verification and remaining limits; baseline CI does not
-prove an unpushed patch. Treat every completed task as an update to project
-state, not merely a patch of code: update tests, documentation, architecture
-records, and `docs/CHANGELOG.md` under `[Unreleased]` before calling work
-complete. Use the existing gitignored `.agent/<task>/` for scratch research,
-logs, indexes, and a resumable handoff with scope, decisions, changed paths,
-checks, and blockers. Never store secrets there. Durable knowledge belongs in
-source, tests, or owning docs.
-
-## Language and runtime choices
-
-Primr is Python-first, not Python-only. Python owns research orchestration,
-provider integration, scraping policy, report generation, and the public
-package because ecosystem leverage and iteration speed dominate there. A
-different language or runtime is introduced only at a narrow, versioned seam
-after an optimized Python baseline and production-shaped profile show a
-material end-to-end benefit.
-
-Use the smallest boundary that satisfies the requirement:
-
-| Requirement | Preferred boundary |
-|-------------|--------------------|
-| Cancellation, crash containment, resource limits | Supervised Python child process or one-job container |
-| Deterministic CPU or memory hotspot | Optional Rust accelerator after differential and packaging gates |
-| Independently scaled multi-user admission | Service boundary; Go only after measured control-plane load |
-| Local model execution | External OpenAI-compatible server; no embedded runtime without a measured kernel |
-
-Do not add a language for architectural symmetry, popularity, or a
-microbenchmark alone. A proposal must include the bounded capability, current
-baseline, target, production-shaped corpus, correctness oracle, supported
-platform artifacts, observability and failure semantics, fallback, rollback,
-security review, and maintenance cost. Base Primr must remain installable and
-functional without a native compiler. The binding decision record and current
-adoption gates live in
-[`docs/design/runtime-language-boundaries.md`](docs/design/runtime-language-boundaries.md).
-
-## Architecture Pointers
-
-`src/` layout, one package per concern. `config/` is close to a leaf (avoid
-new `core/ai/data` imports). Design docs live in
-[`docs/design/`](docs/design/README.md); the full standards are in
-[ROADMAP → Engineering Standards](ROADMAP.md#engineering-standards--toolchain).
-
-<details>
-<summary>Package map - where things live</summary>
-
-- `core/` - pipeline orchestration, CLI, research agent, strategy
-- `ai/` - LLM clients, providers, routing, deep research
-- `data/` - scraping engine (`data/scraping/`), hiring signals, fallback sources
-- `pipeline/` - recovery policy, retries, failover, and model circuit breakers
-- `prompts/` - YAML prompt composition, shared rules, and strategy registry
-- `output/` - report/strategy rendering (MD/TXT/DOCX), validation
-- `qa/` - report analysis, calibration, scoring
-- `agentic/` - hypothesis tracking, hooks, subagents, orchestrator
-- `skill_pack/` - skill-pack planning/authoring/validation
-- `config/` - settings, env, model registry, validation (keep near-leaf)
-- `utils/` - shared seams (below); not a dumping ground
-- `mcp_server/`, `a2a/`, `api/` - agent / HTTP surfaces
-
-</details>
-
-## Use the one seam - don't invent a sixth way
-
-The fastest way to rot a codebase is N ways to do one thing. Before reaching
-for a library or pattern, use the existing seam.
-
-<details>
-<summary>Seam table - use these, not the alternatives</summary>
-
-| Need | Use | Not |
-|------|-----|-----|
-| Run async from sync | `utils.async_utils.run_sync` | bare `asyncio.run` / `get_event_loop` |
-| Console output | `utils.console.get_console()` | `print(` in library code |
-| Logging | `utils.logging_config.get_logger(__name__)` | `logging.getLogger` / `print` |
-| Config / settings | `config/` (`settings`, `env`, `models`) | ad-hoc `os.environ` reads |
-| JSON | stdlib `json` | orjson / ujson / simplejson |
-| Atomic file write | `utils.atomic_io` | raw `open(...,'w')` for state files |
-| Model IDs / pricing | `config/models.py` registry | hardcoded model strings |
-| Outbound HTTP | the scraping-tier clients / `data.http_client` | a *new* HTTP client |
-| MCP HTTP trust | SDK transport security + `config.mcp` allowlists | ad-hoc Origin checks or trusted forwarded headers |
-| Local MCP/A2A jobs | `LocalJobSupervisor` + `SingleJobStore` | a second worker, scheduler, or lifecycle journal |
-
-HTTP is deliberately multi-client (browser → curl_cffi → httpx → requests →
-urllib) for scrape-tier evasion - that set is **closed**. A sixth client is a
-reviewed exception, not a default. If you genuinely need a new pattern, add the
-seam *and* migrate callers - don't leave two ways behind.
-
-</details>
-
-## Negative Constraints
-
-What NOT to do. These are gated or will fail review:
-
-- **NEVER add a second way** to do something that already has a seam (above).
-- **NEVER let a monster file grow.** A new file over ~800 lines needs a split
-  plan; the large files (`research_agent.py`, `cli.py`, `deep_research.py`, …)
-  are pinned by `tests/test_architecture.py` and may not grow - split instead
-  of raising the ceiling.
-- **NEVER trust training memory for "now."** Verify the current library
-  version, API signature, and model ID (against `uv.lock` / `config/models.py`
-  / current docs) before using them. Stale/deprecated APIs and hallucinated
-  packages are a top AI-code failure mode - assume your recall is six months
-  stale and confirm.
-- **NEVER bypass the SSRF guard.** Every outbound URL goes through
-  `utils.security.is_safe_url` (validated post-redirect); untrusted scraped
-  text entering a prompt is fenced via `utils.content_sanitizer.fence_untrusted`.
-  No secrets in code, logs, or fixtures.
-- **NEVER launch a billable run without an estimate + explicit approval** -
-  primr runs cost real money and time; the cost gate is non-negotiable (this is
-  the operate-side contract in `clients/primr-operator.md`, restated here as a
-  design boundary).
-- **NEVER turn primr into a daemon / always-on watcher** - it is **single-job**
-  by design (URL in, artifact out). Loops and scheduling live on the consumer
-  side; do not add a background watcher to the core.
-- **NEVER put real company data** anywhere that ships (docs, fixtures, commit
-  messages) - use `Acme Corp` / `ExampleCo` / `acme.example`. See CONTRIBUTING.
-- **NEVER add non-human authorship or provenance lines** to commits, PR bodies, or
-  comments. Avoid coauthor trailers, AI-generation credits, or tool-credit
-  language for any AI, bot, or automation tool. Every commit reads as a human
-  engineer's work.
-- **Keep dependencies justified:** never add an unimported or dead dependency
-  to `pyproject.toml`. Heavy libraries used for narrow peripheral workflows
-  belong in optional extras; core dependencies must be lean, safe, and imported.
-- **Keep writing professional:** no emojis, em dashes, or en dashes in new
-  documentation, comments, generated text, commits, PRs, or delegated output.
-
-## Verification Commands
-
-Use the existing environment with `--no-sync` during verification to avoid
-implicit environment changes. Setup changes install dependencies; do not hide
-them in a test command. `primr doctor` is optional environment diagnosis, not
-proof of report quality or a substitute for tests.
+Setup: `uv sync --locked --all-extras`, then `uv run playwright install chromium` and `uv run patchright install chromium`. Use `--no-sync` during verification. Toolchain: pinned in `.python-version`, `pyproject.toml`, and CI workflows. Do not restate toolchain versions here.
 
 ```bash
 uv run --no-sync primr --version
 uv run --no-sync pytest tests/test_architecture.py -q
-```
-
-<details>
-<summary>Local release gate (same test scope and coverage floor as primary CI)</summary>
-
-```bash
 uv run --no-sync ruff check src/primr/
 uv run --no-sync ruff format --check src/ tests/
 uv run --no-sync mypy src/primr/ --ignore-missing-imports --disable-error-code=import-untyped --exclude 'src/primr/api/'
@@ -244,83 +71,21 @@ GEMINI_API_KEY=fake-key-for-ci-tests uv run --no-sync pytest -q tests/test_core/
 GEMINI_API_KEY=fake-key-for-ci-tests uv run --no-sync pytest tests/ --ignore=tests/manual -x --tb=short -q -k "not test_wait_times_out_when_no_change" -m "not integration" --cov=src/primr --cov-branch --cov-fail-under=81
 ```
 
-The assignments above are POSIX syntax. In PowerShell use, for example,
-`$env:GEMINI_API_KEY = 'fake-key-for-ci-tests'` before the command. Keep real
-provider calls out of local tests; integration/manual runs require their normal
-approval. The full command combines the five coverage shards in
-`.github/workflows/ci.yml`; CI runs them sequentially with `--cov-append` and
-enforces 81 percent only on the combined result. Use those exact shards when
-isolating failures, not new exclusions. The separate recovery floor is 13
-percent, not a replacement for global coverage. Non-primary interpreters omit
-coverage; Windows/macOS CI also excludes the existing `timing` marker. Container
-builds, Trivy, and other platform lanes remain separate CI evidence.
+In PowerShell, set `$env:GEMINI_API_KEY = 'fake-key-for-ci-tests'` and `$env:PRIMR_VALIDATE_SDIST = '1'` before running. For portable plugin changes, also run `uv run --no-sync python scripts/sync_agent_plugin.py --check` and `uv run --no-sync pytest tests/test_agent_plugin.py -q`.
 
-For portable plugin changes also run
-`uv run --no-sync python scripts/sync_agent_plugin.py --check` and
-`uv run --no-sync pytest tests/test_agent_plugin.py -q`. Fix the generator before
-regenerating output. Dependency changes must regenerate both container lock
-exports using the CI-pinned uv version; see `docs/CONTRIBUTING.md`.
+## Repository gates
 
-Then ask the slop question: **did this add a second way to do something that
-already has a seam?** If yes, fix it before review. Don't lower the coverage
-ratchet; don't add a new `ignore_errors` mypy module (the strict allowlist only
-grows). Pin load-bearing invariants with Hypothesis property tests.
+- **Spend and approval:** never launch a billable run without a fresh dry-run estimate, explicit approval, and a hard budget cap. Keep real provider calls out of local tests.
+- **Security and privacy:** route every outbound URL through `utils.security.is_safe_url` (validated post-redirect); fence untrusted scraped text with `utils.content_sanitizer.fence_untrusted`; never commit real company data (use `Acme Corp`, `ExampleCo`, `acme.example`) or secrets.
+- **Product boundary:** Primr is single-job by design (URL in, artifact out); do not add daemons or always-on watchers. New user-facing CLI features use noun/verb subcommands (`primr <command> [args]`), not new legacy flag-commands.
+- **Architecture and typing:** verify library APIs and model IDs against `uv.lock`, `config/models.py`, and current docs rather than memory. Do not grow files pinned in `tests/test_architecture.py` or add files over ~800 lines without a split plan. Keep `config/` near-leaf, preserve `check_untyped_defs = True`, and never add `ignore_errors` mypy modules or lower the coverage ratchet.
+- **Generated files and dependencies:** regenerate `agent-plugin/` via `scripts/sync_agent_plugin.py`, Primr Zero mirrors via `scripts/sync_primr_zero_skill.py`, and both `deploy/*-requirements.lock` exports via the CI-pinned `uv` release (see [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)). Never add unused dependencies; heavy peripheral libraries belong in optional extras.
+- **Git, CI, and releases:** branch off `main` and merge via PR. Never add workflow concurrency groups that cancel runs; serialized release/Pages workflows must use `cancel-in-progress: false` and `queue: max` (checked by `tests/test_supply_chain_pins.py`). Update `docs/CHANGELOG.md` under `[Unreleased]` for user-facing changes, and synchronize all version surfaces (`pyproject.toml`, `src/primr/__init__.py`, `uv.lock`, `CITATION.cff`, `claude-code/.claude-plugin/plugin.json`, `agent-plugin/plugin.json`, `openclaw/Dockerfile.primr`, `ROADMAP.md`, `docs/NEXT_STEPS.md`, `docs/README.md`) in release changes.
 
-</details>
+## Deeper docs
 
-## CLI verb convention
-
-New user-facing capabilities are **noun/verb subcommands**
-(`primr <command> [args] [--modifiers]`), matching `recon`/`keys`/`mcp`/
-`skills`/`update`. Flags are modifiers, not commands. Legacy flag-commands
-(`--qa`, `--eval`, …) keep back-compat aliases; don't add new ones.
-
-## Git / PR
-
-Branch off `main`; keep PRs focused; update `docs/CHANGELOG.md` under
-`[Unreleased]` for user-facing changes; keep the single version source of truth
-consistent (`pyproject` ↔ `__init__.__version__` ↔ ROADMAP "Current State" ↔
-`CITATION.cff`, pinned by `tests/test_release_integrity.py`). Also update
-`claude-code/.claude-plugin/plugin.json` and regenerate `agent-plugin/plugin.json`
-with `python scripts/sync_agent_plugin.py`; run `tests/test_agent_plugin.py`
-alongside the release integrity tests so plugin/package versions stay aligned.
-Update the released baseline in `docs/NEXT_STEPS.md` and the OpenClaw image
-version label; include `tests/test_docs_index.py` and
-`tests/openclaw/test_dockerfile.py` in release metadata validation.
-
-`main` is the only long-lived branch. Feature branches are short-lived and
-deleted on merge (the repo auto-deletes merged PR branches); don't leave stale
-branches behind. Merge via PR, not direct pushes to `main`.
-
-Workflow runs are never cancelled, including a pull request run superseded
-by a later push. Do not add a concurrency group to drop those runs. A group
-is only for a shared resource that must stay serialized, such as a release
-or a Pages publish. That group sets `cancel-in-progress: false` and
-`queue: max`. `tests/test_supply_chain_pins.py` rejects any other setting.
-
-### Start tidy, stop tidy
-
-Several agent tools may work here, and sessions can end partway through a task.
-
-- **Check first.** Before new work, run `git fetch --prune` and review
-  `git worktree list`, local and remote branches, and open PRs. Finish, merge,
-  or park leftover work instead of starting a parallel attempt. Squash merges
-  hide merged work from ancestry, so check PR state, not only
-  `git branch --merged`.
-- **Checkpoint and hand off.** Commit and push at meaningful checkpoints.
-  Before stopping, leave a short handoff (PR description, commit message, or
-  `.agent/<task>/`) stating what is done and what is next.
-- **Keep the tree clean.** Fixtures belong under `tests/`; scratch scripts,
-  logs, and generated output belong in `.agent/` or a temp directory. Remove
-  scratch artifacts before finishing.
-- **Goal state.** One `main` with CI passing; no work stranded on side
-  branches. Push finished work, update or close PRs, close finished issues.
-- **Remove only with evidence.** Remove a worktree or branch only once its
-  work is merged, contained in `main`, or pushed. Never `--force` a removal;
-  report anything uncertain instead. `git worktree prune` is for entries whose
-  directories are already gone.
-- **Ask when unclear** whether leftover work should be finished, kept, or
-  removed.
-
-An instruction-only refinement does not authorize commits, pushes, publishing,
-or deployment. Preserve the task's authorization and Primr's explicit spend gate.
+- [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md): dev setup, container lock exports, dependency workflow, test shards
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): package layout, seams, and execution stages
+- [docs/design/runtime-language-boundaries.md](docs/design/runtime-language-boundaries.md): Python-first runtime and language adoption gates
+- [docs/design/agentic-balance.md](docs/design/agentic-balance.md): determinism vs model judgment and layered eval rules
+- [docs/CHANGELOG.md](docs/CHANGELOG.md): shipped release history

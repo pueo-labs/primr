@@ -93,11 +93,11 @@ def extract_quick_start_section(content: str) -> str:
 # Feature: agentic-architecture, Property 5: Context Map Token Budget
 def test_context_map_token_budget():
     """
-    Quick Start section stays within token budget.
+    Project overview and seams section stays within token budget.
 
-    For any generated AGENTS.md context map, the quick-start section
-    should contain fewer than 2000 tokens when measured by a standard
-    tokenizer.
+    For any generated AGENTS.md context map, the opening overview and
+    seams section should contain fewer than 2000 tokens when measured by
+    a standard tokenizer.
 
     Validates: Requirements 1.5
     """
@@ -108,30 +108,24 @@ def test_context_map_token_budget():
         pytest.skip("AGENTS.md not present")
 
     content = agents_md_path.read_text(encoding="utf-8")
-    quick_start = extract_quick_start_section(content)
+    intro = content.split("<!-- agent-baseline v1.", 1)[0].strip()
 
-    # Verify we found the section
-    assert quick_start, "Could not find Quick Start section in AGENTS.md"
-    assert "Quick Start" in quick_start, "Extracted section doesn't contain Quick Start header"
+    assert intro, "Could not find project overview section in AGENTS.md"
+    assert "## Layout and seams" in intro
 
-    # Count tokens
-    token_count = count_tokens_simple(quick_start)
-
-    # Property: Quick Start should be < 2000 tokens
-    # Design doc says < 500 tokens for the summary, but we allow up to 2000
-    # for the full Quick Start section including code examples
+    token_count = count_tokens_simple(intro)
     max_tokens = 2000
 
     assert token_count < max_tokens, (
-        f"Quick Start section exceeds token budget: "
+        f"Project overview section exceeds token budget: "
         f"{token_count} tokens (max: {max_tokens})\n"
-        f"Section length: {len(quick_start)} characters"
+        f"Section length: {len(intro)} characters"
     )
 
 
 def test_context_map_structure():
     """
-    AGENTS.md contains all required sections.
+    AGENTS.md contains all required baseline v1 sections.
 
     Validates the structural requirements of the context map.
     """
@@ -142,12 +136,12 @@ def test_context_map_structure():
 
     content = agents_md_path.read_text(encoding="utf-8")
 
-    # Required sections per design doc
     required_sections = [
-        "Quick Start",
-        "Architecture Pointers",
-        "Verification Commands",
-        "Negative Constraints",
+        "## Layout and seams",
+        "## Working agreements",
+        "## Verify",
+        "## Repository gates",
+        "## Deeper docs",
     ]
 
     for section in required_sections:
@@ -168,12 +162,11 @@ def test_context_map_negative_constraints():
 
     content = agents_md_path.read_text(encoding="utf-8")
 
-    # Critical constraints that must be documented
     critical_constraints = [
-        "NEVER",  # Should have NEVER statements
-        "cost",  # Cost awareness
-        "single-job",  # Single job model
-        "SSRF",  # Security constraint
+        "never",
+        "spend",
+        "single-job",
+        "SSRF",
     ]
 
     for constraint in critical_constraints:
@@ -196,10 +189,9 @@ def test_context_map_verification_commands():
 
     content = agents_md_path.read_text(encoding="utf-8")
 
-    # Required verification commands
     required_commands = [
-        "primr doctor",  # System health
-        "pytest",  # Test runner
+        "primr --version",
+        "pytest",
     ]
 
     for cmd in required_commands:
@@ -208,10 +200,7 @@ def test_context_map_verification_commands():
 
 def test_context_map_progressive_disclosure():
     """
-    AGENTS.md uses progressive disclosure for detailed content.
-
-    Validates that detailed sections are wrapped in collapsible
-    elements to keep the main document scannable.
+    AGENTS.md uses progressive disclosure by staying concise and linking deeper docs.
     """
     agents_md_path = Path("AGENTS.md")
 
@@ -220,13 +209,12 @@ def test_context_map_progressive_disclosure():
 
     content = agents_md_path.read_text(encoding="utf-8")
 
-    # Should have collapsible sections (HTML details/summary)
-    assert "<details>" in content, "Missing progressive disclosure: no <details> elements found"
-    assert "<summary>" in content, "Missing progressive disclosure: no <summary> elements found"
-
-    # Count collapsible sections - should have at least 3
-    details_count = content.count("<details>")
-    assert details_count >= 3, f"Expected at least 3 collapsible sections, found {details_count}"
+    assert "## Deeper docs" in content, "Missing progressive disclosure section: ## Deeper docs"
+    deeper_section = content.split("## Deeper docs", 1)[1]
+    doc_links = re.findall(r"\[[^\]]+\]\([^)]+\)", deeper_section)
+    assert len(doc_links) >= 3, f"Expected at least 3 deeper doc links, found {len(doc_links)}"
+    assert len(content.splitlines()) <= 200
+    assert len(content.encode("utf-8")) < 32 * 1024
 
 
 # =============================================================================

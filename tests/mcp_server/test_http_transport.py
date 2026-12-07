@@ -151,6 +151,35 @@ async def test_refused_legacy_open_does_not_consume_capacity(tmp_path, monkeypat
 
 
 @pytest.mark.asyncio
+async def test_http_tools_list_exposes_titles_and_annotations(tmp_path):
+    app = await _app(tmp_path, require_auth=False)
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://localhost:8000"
+        ) as client,
+    ):
+        initialized = await _initialize_legacy(client)
+        assert initialized.status_code == 200
+        headers = {
+            "Accept": "application/json, text/event-stream",
+            "Mcp-Session-Id": initialized.headers["mcp-session-id"],
+            "MCP-Protocol-Version": "2025-11-25",
+        }
+        response = await client.post(
+            "/mcp/", json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, headers=headers
+        )
+        assert response.status_code == 200
+        payload = _payload(response)
+        tools = {tool["name"]: tool for tool in payload["result"]["tools"]}
+        assert tools["estimate_run"]["title"] == "Estimate Research Run"
+        assert tools["estimate_run"]["annotations"]["readOnlyHint"] is True
+        assert tools["clear_jobs"]["annotations"]["destructiveHint"] is True
+        assert tools["research_company"]["annotations"]["readOnlyHint"] is False
+        assert tools["research_company"]["annotations"]["openWorldHint"] is True
+
+
+@pytest.mark.asyncio
 async def test_idle_legacy_session_expires_and_releases_capacity(tmp_path, monkeypatch):
     from mcp.server import streamable_http_manager as sdk
 
