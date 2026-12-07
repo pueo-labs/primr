@@ -1,45 +1,11 @@
 ---
-
 name: company-research
-
-version: "1.1.0"
-
 description: "Run end-to-end company research through Primr. Use when the user asks to research a company, provides a company URL, or wants a new strategic analysis run."
-
-mcp_server: "primr"
-
-tools:
-
-  - estimate_run
-
-  - research_company
-
-  - check_jobs
-
-  - wait_for_status_change
-
-resources:
-
-  - primr://research/modes
-
-  - primr://research/status
-
-  - primr://output/latest
-
-  - primr://output/artifacts/by_job/{job_id}
-
-  - primr://output/qa_summary/by_job/{job_id}
-
-  - primr://output/usage_summary/by_job/{job_id}
-
-  - primr://output/source_summary/by_job/{job_id}
-
-  - primr://output/trace_summary/by_job/{job_id}
-
-  - primr://output/verification_summary/by_job/{job_id}
-
-  - primr://output/calibration_summary/by_job/{job_id}
-
+metadata:
+  version: "1.1.0"
+  mcp-server: primr
+  tools: "estimate_run research_company check_jobs wait_for_status_change"
+  resources: "primr://research/modes primr://research/status primr://output/latest primr://output/artifacts/by_job/{job_id} primr://output/qa_summary/by_job/{job_id} primr://output/usage_summary/by_job/{job_id} primr://output/source_summary/by_job/{job_id} primr://output/trace_summary/by_job/{job_id} primr://output/verification_summary/by_job/{job_id} primr://output/calibration_summary/by_job/{job_id}"
 ---
 
 

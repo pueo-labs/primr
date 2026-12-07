@@ -4,7 +4,7 @@ Split from tools.py to keep the dispatcher under its pinned line ceiling.
 Schema-only definitions live here; dispatch and policy stay in tools.py.
 """
 
-from mcp.types import Tool
+from mcp.types import Tool, ToolAnnotations
 
 from primr.mcp_server.approval_tokens import APPROVAL_TOKEN_SCHEMA
 
@@ -14,7 +14,15 @@ def build_base_tools() -> list[Tool]:
     base_tools = [
         Tool(
             name="estimate_run",
+            title="Estimate Research Run",
             description="Estimate cost and time for a research run without executing. Call this before any cost-incurring research run.",
+            annotations=ToolAnnotations(
+                title="Estimate Research Run",
+                read_only_hint=True,
+                destructive_hint=False,
+                idempotent_hint=True,
+                open_world_hint=False,
+            ),
             input_schema={
                 "type": "object",
                 "properties": {
@@ -76,7 +84,15 @@ def build_base_tools() -> list[Tool]:
         ),
         Tool(
             name="estimate_strategy",
+            title="Estimate Strategy Document",
             description="Estimate cost and time for a strategy document without executing. Call this before any cost-incurring strategy generation.",
+            annotations=ToolAnnotations(
+                title="Estimate Strategy Document",
+                read_only_hint=True,
+                destructive_hint=False,
+                idempotent_hint=True,
+                open_world_hint=False,
+            ),
             input_schema={
                 "type": "object",
                 "properties": {
@@ -113,7 +129,15 @@ def build_base_tools() -> list[Tool]:
         ),
         Tool(
             name="research_company",
+            title="Research Company",
             description="Initiate the supervised company research pipeline and return a job_id after the worker is ready. Full and premium include an agnostic AI Strategy by default unless no_ai_strategy is true. This incurs real API cost and should only be called after the user approves an estimate from estimate_run.",
+            annotations=ToolAnnotations(
+                title="Research Company",
+                read_only_hint=False,
+                destructive_hint=False,
+                idempotent_hint=False,
+                open_world_hint=True,
+            ),
             input_schema={
                 "type": "object",
                 "properties": {
@@ -179,7 +203,15 @@ def build_base_tools() -> list[Tool]:
         ),
         Tool(
             name="generate_strategy",
+            title="Generate Strategy Document",
             description="Generate strategy document from an existing report AFTER the fact. Only needed when adding a strategy to a previously completed research run. For new research, use research_company with platform instead; strategy is included automatically.",
+            annotations=ToolAnnotations(
+                title="Generate Strategy Document",
+                read_only_hint=False,
+                destructive_hint=False,
+                idempotent_hint=False,
+                open_world_hint=True,
+            ),
             input_schema={
                 "type": "object",
                 "properties": {
@@ -226,10 +258,18 @@ def build_base_tools() -> list[Tool]:
         ),
         Tool(
             name="check_jobs",
+            title="Check Research Jobs",
             description=(
                 "Check research job status. Completed jobs return output pointers by default; "
                 "inline report artifacts require include_artifacts=true and report scope for "
                 "authenticated HTTP callers. Local stdio keeps legacy inline artifact behavior."
+            ),
+            annotations=ToolAnnotations(
+                title="Check Research Jobs",
+                read_only_hint=True,
+                destructive_hint=False,
+                idempotent_hint=True,
+                open_world_hint=False,
             ),
             input_schema={
                 "type": "object",
@@ -253,7 +293,15 @@ def build_base_tools() -> list[Tool]:
         ),
         Tool(
             name="run_qa",
+            title="Run Report Quality Assessment",
             description="Run quality assessment on a report. This may incur real API cost depending on the configured QA path.",
+            annotations=ToolAnnotations(
+                title="Run Report Quality Assessment",
+                read_only_hint=False,
+                destructive_hint=False,
+                idempotent_hint=False,
+                open_world_hint=True,
+            ),
             input_schema={
                 "type": "object",
                 "properties": {
@@ -267,7 +315,15 @@ def build_base_tools() -> list[Tool]:
         ),
         Tool(
             name="doctor",
+            title="Check System Health",
             description="Check system health and configuration",
+            annotations=ToolAnnotations(
+                title="Check System Health",
+                read_only_hint=True,
+                destructive_hint=False,
+                idempotent_hint=True,
+                open_world_hint=False,
+            ),
             input_schema={
                 "type": "object",
                 "properties": {},
@@ -276,7 +332,15 @@ def build_base_tools() -> list[Tool]:
         ),
         Tool(
             name="clear_jobs",
+            title="Clear Stale Jobs",
             description="Clear stale pending jobs",
+            annotations=ToolAnnotations(
+                title="Clear Stale Jobs",
+                read_only_hint=False,
+                destructive_hint=True,
+                idempotent_hint=True,
+                open_world_hint=False,
+            ),
             input_schema={
                 "type": "object",
                 "properties": {
@@ -291,7 +355,15 @@ def build_base_tools() -> list[Tool]:
         ),
         Tool(
             name="cancel_job",
+            title="Cancel Research Job",
             description="Cancel an active local research job. A cancelled response is returned only after the supervised worker exits; remote provider work may remain unknown when the provider has no cancellation API.",
+            annotations=ToolAnnotations(
+                title="Cancel Research Job",
+                read_only_hint=False,
+                destructive_hint=True,
+                idempotent_hint=True,
+                open_world_hint=False,
+            ),
             input_schema={
                 "type": "object",
                 "properties": {
@@ -305,7 +377,15 @@ def build_base_tools() -> list[Tool]:
         ),
         Tool(
             name="wait_for_status_change",
+            title="Wait for Job Status Change",
             description="Wait for a job status to change (blocks until change or timeout)",
+            annotations=ToolAnnotations(
+                title="Wait for Job Status Change",
+                read_only_hint=True,
+                destructive_hint=False,
+                idempotent_hint=True,
+                open_world_hint=False,
+            ),
             input_schema={
                 "type": "object",
                 "properties": {
@@ -326,7 +406,15 @@ def build_base_tools() -> list[Tool]:
         ),
         Tool(
             name="show_usage",
+            title="Show API Usage and Budget",
             description="Check your current spending and remaining budget. Shows daily, monthly, and all-time costs with remaining limits.",
+            annotations=ToolAnnotations(
+                title="Show API Usage and Budget",
+                read_only_hint=True,
+                destructive_hint=False,
+                idempotent_hint=True,
+                open_world_hint=False,
+            ),
             input_schema={
                 "type": "object",
                 "properties": {},
@@ -342,7 +430,15 @@ def build_base_tools() -> list[Tool]:
         base_tools.append(
             Tool(
                 name="delegate_to_agent",
+                title="Delegate to External Agent",
                 description="Delegate a task to an external A2A agent",
+                annotations=ToolAnnotations(
+                    title="Delegate to External Agent",
+                    read_only_hint=False,
+                    destructive_hint=False,
+                    idempotent_hint=False,
+                    open_world_hint=True,
+                ),
                 input_schema={
                     "type": "object",
                     "properties": {

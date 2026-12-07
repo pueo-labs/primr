@@ -82,6 +82,53 @@ class TestProtocolListResponseCompleteness:
             wire = tool.model_dump(by_alias=True, mode="json")
             assert "inputSchema" in wire, f"Tool {tool.name} wire dump missing 'inputSchema'"
             assert "input_schema" not in wire, f"Tool {tool.name} wire dump leaked snake_case key"
+            assert tool.title, f"Tool {tool.name} missing title"
+            assert wire.get("title") == tool.title
+            assert tool.annotations is not None, f"Tool {tool.name} missing annotations"
+            wire_ann = wire.get("annotations")
+            assert isinstance(wire_ann, dict), f"Tool {tool.name} wire dump missing annotations"
+            for hint_key in ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"):
+                assert isinstance(wire_ann.get(hint_key), bool), (
+                    f"Tool {tool.name} missing boolean {hint_key}"
+                )
+
+    @pytest.mark.asyncio
+    async def test_list_tools_annotations_snapshot(self, server):
+        """Every MCP tool declares accurate title and behavioral annotations."""
+        result = await list_tools_handler(server)
+        by_name = {tool.name: tool for tool in result.tools}
+
+        expected_hints = {
+            "estimate_run": (True, False, True, False),
+            "estimate_strategy": (True, False, True, False),
+            "research_company": (False, False, False, True),
+            "generate_strategy": (False, False, False, True),
+            "check_jobs": (True, False, True, False),
+            "run_qa": (False, False, False, True),
+            "doctor": (True, False, True, False),
+            "clear_jobs": (False, True, True, False),
+            "cancel_job": (False, True, True, False),
+            "wait_for_status_change": (True, False, True, False),
+            "show_usage": (True, False, True, False),
+            "query_roadmap": (True, False, True, False),
+            "get_hypotheses": (True, False, True, False),
+            "save_hypothesis": (False, False, True, False),
+            "estimate_skill_pack": (True, False, True, False),
+            "generate_skill_pack": (False, False, False, True),
+        }
+        if "delegate_to_agent" in by_name:
+            expected_hints["delegate_to_agent"] = (False, False, False, True)
+
+        assert set(by_name) == set(expected_hints)
+        for name, (read_only, destructive, idempotent, open_world) in expected_hints.items():
+            tool = by_name[name]
+            assert tool.title and tool.title != name
+            assert tool.annotations is not None
+            assert tool.annotations.title == tool.title
+            assert tool.annotations.read_only_hint is read_only, name
+            assert tool.annotations.destructive_hint is destructive, name
+            assert tool.annotations.idempotent_hint is idempotent, name
+            assert tool.annotations.open_world_hint is open_world, name
 
     @pytest.mark.asyncio
     async def test_list_tools_schemas_have_properties(self, server):

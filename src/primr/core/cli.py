@@ -453,8 +453,8 @@ def main(args: list[str] | None = None) -> int:
 
     # Validate configuration early, requiring provider keys only for command paths that use them.
     include_api_keys = should_include_api_keys(config)
-
-    validation_result = validate_config(include_api_keys=include_api_keys)
+    target = {"company_name": config.company_name, "website": config.website}
+    validation_result = validate_config(include_api_keys=include_api_keys, **target)
     if not validation_result.valid:
         if config.json_output:
             return report_command_error(
@@ -465,7 +465,7 @@ def main(args: list[str] | None = None) -> int:
                 hints=tuple(str(error) for error in validation_result.errors),
             )
         if config.dry_run_requested:
-            print_keyless_hint()
+            print_keyless_hint(**target)
         if not config.dry_run_requested and _should_offer_interactive_key_setup(validation_result):
             console.warn("No API keys configured yet.")
             console.info("Primr will tell you what each key is for and where to get it.")
@@ -484,7 +484,7 @@ def main(args: list[str] | None = None) -> int:
                 from primr.utils.config_validation import reset_config
 
                 reset_config()
-                validation_result = validate_config(include_api_keys=include_api_keys)
+                validation_result = validate_config(include_api_keys=include_api_keys, **target)
                 if validation_result.valid:
                     console.blank()
                     console.ok("Keys saved. Continuing...")

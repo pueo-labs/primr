@@ -116,12 +116,20 @@ class APIKeysConfig:
             "ANTHROPIC_API_KEY": self.anthropic_api_key,
         }
 
-    def validate(self) -> list[ConfigError]:
+    def validate(
+        self,
+        *,
+        company_name: str | None = None,
+        website: str | None = None,
+    ) -> list[ConfigError]:
         """Validate API keys are present."""
+        from primr.cli_help import format_prep_command
+
         errors = []
         model_provider_keys = self._model_provider_keys()
 
         if not any(model_provider_keys.values()):
+            prep_cmd = format_prep_command(company_name, website, dry_run=False)
             errors.append(
                 ConfigError(
                     field="MODEL_PROVIDER_API_KEY",
@@ -132,7 +140,7 @@ class APIKeysConfig:
                         "or 'primr keys set openrouter'. "
                         "OpenAI and Anthropic keys are estimate and eval only until full "
                         "execution lands.\n  Without a key: "
-                        'primr prep "ExampleCo" https://example.co collects an evidence bundle at $0. '
+                        f"{prep_cmd} collects an evidence bundle at $0. "
                         "Then primr draft --local BUNDLE --dry-run checks installed model capacity; "
                         "remove --dry-run to create an unvalidated local draft."
                     ),
@@ -490,12 +498,20 @@ class PrimrConfig:
     # Schema version for migration support
     schema_version: str = "1.0.0"
 
-    def validate(self, include_api_keys: bool = True) -> ConfigValidationResult:
+    def validate(
+        self,
+        include_api_keys: bool = True,
+        *,
+        company_name: str | None = None,
+        website: str | None = None,
+    ) -> ConfigValidationResult:
         """
         Validate all configuration.
 
         Args:
             include_api_keys: If True, validate API keys are present
+            company_name: Optional parsed company name for keyless prep suggestions
+            website: Optional parsed website URL for keyless prep suggestions
 
         Returns:
             ConfigValidationResult with errors and warnings
@@ -505,7 +521,7 @@ class PrimrConfig:
 
         # Validate each section
         if include_api_keys:
-            errors.extend(self.api_keys.validate())
+            errors.extend(self.api_keys.validate(company_name=company_name, website=website))
             warnings.extend(self.api_keys.get_warnings())
 
         errors.extend(self.timeouts.validate())
@@ -591,26 +607,44 @@ def load_config(project_root: Path | None = None) -> PrimrConfig:
     return _config
 
 
-def validate_config(include_api_keys: bool = True) -> ConfigValidationResult:
+def validate_config(
+    include_api_keys: bool = True,
+    *,
+    company_name: str | None = None,
+    website: str | None = None,
+) -> ConfigValidationResult:
     """
     Validate current configuration.
 
     Args:
         include_api_keys: If True, validate API keys are present
+        company_name: Optional parsed company name for keyless prep suggestions
+        website: Optional parsed website URL for keyless prep suggestions
 
     Returns:
         ConfigValidationResult with errors and warnings
     """
     config = load_config()
-    return config.validate(include_api_keys=include_api_keys)
+    return config.validate(
+        include_api_keys=include_api_keys,
+        company_name=company_name,
+        website=website,
+    )
 
 
-def require_valid_config(include_api_keys: bool = True) -> PrimrConfig:
+def require_valid_config(
+    include_api_keys: bool = True,
+    *,
+    company_name: str | None = None,
+    website: str | None = None,
+) -> PrimrConfig:
     """
     Require valid configuration, raising if invalid.
 
     Args:
         include_api_keys: If True, validate API keys are present
+        company_name: Optional parsed company name for keyless prep suggestions
+        website: Optional parsed website URL for keyless prep suggestions
 
     Returns:
         Valid PrimrConfig instance
@@ -619,7 +653,11 @@ def require_valid_config(include_api_keys: bool = True) -> PrimrConfig:
         ValueError: If configuration is invalid
     """
     config = load_config()
-    result = config.validate(include_api_keys=include_api_keys)
+    result = config.validate(
+        include_api_keys=include_api_keys,
+        company_name=company_name,
+        website=website,
+    )
 
     if not result.valid:
         raise ValueError(f"Configuration validation failed:\n{result}")

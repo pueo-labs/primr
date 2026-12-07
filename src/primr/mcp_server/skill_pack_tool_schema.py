@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from mcp.types import Tool
+from mcp.types import Tool, ToolAnnotations
 
 from primr.skill_pack.config import (
     DEFAULT_MAX_REFINE_ITERATIONS,
@@ -113,11 +113,19 @@ def skill_pack_tool_definitions() -> list[Tool]:
     return [
         Tool(
             name="estimate_skill_pack",
+            title="Estimate Skill Pack",
             description=(
                 "Estimate cost and time to produce a skill pack for a "
                 "company. Call this BEFORE generate_skill_pack to satisfy "
                 "the standard estimate-first gate. Cost scales with the "
                 "requested roster, skill count, and refinement cap."
+            ),
+            annotations=ToolAnnotations(
+                title="Estimate Skill Pack",
+                read_only_hint=True,
+                destructive_hint=False,
+                idempotent_hint=True,
+                open_world_hint=False,
             ),
             input_schema={
                 "type": "object",
@@ -174,6 +182,7 @@ def skill_pack_tool_definitions() -> list[Tool]:
         ),
         Tool(
             name="generate_skill_pack",
+            title="Generate Skill Pack",
             description=(
                 "Generate a QA-refined Agent Skills pack for a company. "
                 "Produces both a Claude/Cursor/VS Code-ready unpacked tree "
@@ -182,6 +191,13 @@ def skill_pack_tool_definitions() -> list[Tool]:
                 "role discovery, best-practices grounding, parallel authoring, "
                 "deterministic validation, per-skill refinement (capped), "
                 "pack-level coherence pass. Synchronous (~30-120s)."
+            ),
+            annotations=ToolAnnotations(
+                title="Generate Skill Pack",
+                read_only_hint=False,
+                destructive_hint=False,
+                idempotent_hint=False,
+                open_world_hint=True,
             ),
             input_schema={
                 "type": "object",

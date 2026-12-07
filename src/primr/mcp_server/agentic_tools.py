@@ -16,7 +16,7 @@ import logging
 import re
 from typing import TYPE_CHECKING, Any
 
-from mcp.types import TextContent, Tool
+from mcp.types import TextContent, Tool, ToolAnnotations
 
 from primr.mcp_server.server_context import MCPServerContext
 
@@ -35,7 +35,15 @@ def register_agentic_tools(server: Server, mcp_server: MCPServerContext) -> list
     return [
         Tool(
             name="query_roadmap",
+            title="Query Primr Roadmap",
             description="Query the roadmap for version status, blockers, or features",
+            annotations=ToolAnnotations(
+                title="Query Primr Roadmap",
+                read_only_hint=True,
+                destructive_hint=False,
+                idempotent_hint=True,
+                open_world_hint=False,
+            ),
             input_schema={
                 "type": "object",
                 "properties": {
@@ -53,7 +61,15 @@ def register_agentic_tools(server: Server, mcp_server: MCPServerContext) -> list
         ),
         Tool(
             name="get_hypotheses",
+            title="Get Company Hypotheses",
             description="Retrieve hypotheses for a company from research memory",
+            annotations=ToolAnnotations(
+                title="Get Company Hypotheses",
+                read_only_hint=True,
+                destructive_hint=False,
+                idempotent_hint=True,
+                open_world_hint=False,
+            ),
             input_schema={
                 "type": "object",
                 "properties": {
@@ -81,7 +97,15 @@ def register_agentic_tools(server: Server, mcp_server: MCPServerContext) -> list
         ),
         Tool(
             name="save_hypothesis",
+            title="Save Company Hypothesis",
             description="Save or update a hypothesis in research memory",
+            annotations=ToolAnnotations(
+                title="Save Company Hypothesis",
+                read_only_hint=False,
+                destructive_hint=False,
+                idempotent_hint=True,
+                open_world_hint=False,
+            ),
             input_schema={
                 "type": "object",
                 "properties": {

@@ -1,4 +1,4 @@
-"""Provider/model bake-off — quality-per-dollar across the wired providers.
+"""Provider/model bake-off: quality-per-dollar across the wired providers.
 
 A cheap, insightful eval: run a handful of representative primr tasks (reasoning
 + writing tier) across every provider you have a key for, score each output with
@@ -35,41 +35,47 @@ from primr.config.models import PrimrModels
 from primr.utils.console import console
 
 # ---------------------------------------------------------------------------
-# The matrix — (label, provider name, model id). Entries whose provider has no
+# The matrix - (label, provider name, model id). Entries whose provider has no
 # key configured are skipped automatically at run time.
 # ---------------------------------------------------------------------------
 MATRIX: list[tuple[str, str, str]] = [
-    # Each provider's CURRENT flagship (June 2026), plus one cheaper value tier so
-    # the bake-off shows quality AND quality-per-dollar. Verified against live docs.
-    # xAI: Grok 4.3 is both flagship and cheap (no separate top tier).
-    ("Grok 4.3", "xai", "grok-4.3"),
-    # OpenAI: GPT-5.5 flagship + GPT-5.4 mini value tier.
-    ("GPT-5.5", "openai", "gpt-5.5"),
-    ("GPT-5.4 mini", "openai", "gpt-5.4-mini"),
-    # Anthropic: Opus 4.8 flagship + Sonnet 4.6 balanced. (Fable 5 is newer still
-    # but premium-priced at $10/$50 - add it with --include-fable.)
-    ("Claude Opus 4.8", "anthropic", "claude-opus-4-8"),
-    ("Claude Sonnet 4.6", "anthropic", "claude-sonnet-4-6"),
-    # Google: Gemini 3.8 Flash flagship + 3.1 Pro reasoning tier + 3.5 Flash GA.
+    # Each provider's current catalog flagship plus value/flash tiers (Dec 2026)
+    # so the bake-off shows quality and quality-per-dollar. Every model id here
+    # must resolve in PrimrModels.
+    # xAI: Grok 4.7 is the current flagship and default reasoning tier.
+    ("Grok 4.7", "xai", "grok-4.7"),
+    # OpenAI: GPT-6.2 Sol flagship + GPT-6.1 Terra balanced + GPT-6 Luna value.
+    ("GPT-6.2 Sol", "openai", "gpt-6.2-sol"),
+    ("GPT-6.1 Terra", "openai", "gpt-6.1-terra"),
+    ("GPT-6 Luna", "openai", "gpt-6-luna"),
+    # Anthropic: Opus 5.5 flagship + Sonnet 5.5 balanced + Haiku 5.5 value.
+    # (Fable 5.2 is premium-priced at $8/$40 - add it with --include-fable.)
+    ("Claude Opus 5.5", "anthropic", "claude-opus-5-5"),
+    ("Claude Sonnet 5.5", "anthropic", "claude-sonnet-5-5"),
+    ("Claude Haiku 5.5", "anthropic", "claude-haiku-5-5"),
+    # Google: Gemini 4 Carbon (Pro default), Neon, Hydrogen (Flash candidate),
+    # 3.8 Flash (current Flash default), and 3.5 Flash-Lite (utility/writing).
+    ("Gemini 4 Carbon", "gemini", "gemini-4-carbon"),
+    ("Gemini 4 Neon", "gemini", "gemini-4-neon"),
+    ("Gemini 4 Hydrogen", "gemini", "gemini-4-hydrogen"),
     ("Gemini 3.8 Flash", "gemini", "gemini-3.8-flash"),
-    ("Gemini 3.5 Flash", "gemini", "gemini-3.5-flash"),
-    ("Gemini 3.1 Pro", "gemini", "gemini-3.1-pro-preview"),
+    ("Gemini 3.5 Flash-Lite", "gemini", "gemini-3.5-flash-lite"),
 ]
 # OpenRouter curated tier - opt in with --include-openrouter
 OPENROUTER_MATRIX: list[tuple[str, str, str]] = [
     ("Gemini 3.8 Flash (OR)", "openrouter", "google/gemini-3.8-flash"),
-    ("Gemini 3.1 Flash Lite (OR)", "openrouter", "google/gemini-3.1-flash-lite"),
-    ("DeepSeek V3.2 (OR)", "openrouter", "deepseek/deepseek-v3.2"),
-    ("Claude Sonnet 4.6 (OR)", "openrouter", "anthropic/claude-sonnet-4.6"),
-    ("Claude Haiku 4.5 (OR)", "openrouter", "anthropic/claude-haiku-4.5"),
-    ("GLM 5.3 (OR)", "openrouter", "z-ai/glm-5.3"),
-    ("GLM 5.3 Flash (OR)", "openrouter", "z-ai/glm-5.3-flash"),
+    ("Gemini 3.5 Flash-Lite (OR)", "openrouter", "google/gemini-3.5-flash-lite"),
+    ("Grok 4.7 (OR)", "openrouter", "x-ai/grok-4.7"),
+    ("GPT-6.1 Terra (OR)", "openrouter", "openai/gpt-6.1-terra"),
+    ("GPT-6 Luna (OR)", "openrouter", "openai/gpt-6-luna"),
+    ("Claude Sonnet 5.5 (OR)", "openrouter", "anthropic/claude-sonnet-5.5"),
+    ("Claude Haiku 5.5 (OR)", "openrouter", "anthropic/claude-haiku-5.5"),
+    ("DeepSeek V4.1 Flash (OR)", "openrouter", "deepseek/deepseek-v4.1-flash-1017"),
     ("Qwen 3.8 Flash (OR)", "openrouter", "qwen/qwen3.8-flash"),
-    ("Qwen 3.8 Max (OR)", "openrouter", "qwen/qwen3.8-max-0902"),
-    ("DeepSeek V4.1 Flash (OR)", "openrouter", "deepseek/deepseek-v4.1-flash"),
+    ("MiniMax M3.1 Flash (OR)", "openrouter", "minimax/minimax-m3.1-flash"),
 ]
-# Anthropic's newest model - premium-priced, opt in with --include-fable.
-FABLE = ("Claude Fable 5", "anthropic", "claude-fable-5")
+# Anthropic's premium tier - opt in with --include-fable.
+FABLE = ("Claude Fable 5.2", "anthropic", "claude-fable-5-2")
 # Free local baseline (Ollama). Opt in by passing --local-model <tag>; the tag is
 # machine-specific so it is never hardcoded here.
 LOCAL_PROVIDER = "ollama"
@@ -253,7 +259,7 @@ def _resolve_judges(spec: str) -> list[tuple[str, str, Provider]]:
             continue
         judges.append((name, model, prov))
     if not judges:
-        for fallback in ["gemini:gemini-3.1-flash-lite", "openai:gpt-5.4-mini"]:
+        for fallback in ["gemini:gemini-3.5-flash-lite", "openai:gpt-6-luna"]:
             fname, _, fmodel = fallback.partition(":")
             fprov = _provider_for(fname)
             if fprov is not None:
@@ -464,7 +470,7 @@ def main() -> int:
     )
     ap.add_argument(
         "--judge",
-        default="anthropic:claude-haiku-4-5,gemini:gemini-3.1-flash-lite",
+        default="anthropic:claude-haiku-5-5,gemini:gemini-3.5-flash-lite",
         help="Comma-separated provider:model judges; scores are averaged across them.",
     )
     ap.add_argument(
@@ -475,7 +481,7 @@ def main() -> int:
     ap.add_argument(
         "--include-fable",
         action="store_true",
-        help="Add Claude Fable 5 (newest, premium $10/$50) to the matrix.",
+        help="Add Claude Fable 5.2 (premium $8/$40) to the matrix.",
     )
     ap.add_argument(
         "--include-openrouter",

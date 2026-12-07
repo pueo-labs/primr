@@ -1,14 +1,11 @@
 ---
 name: scrape-strategy
-version: "1.1.0"
 description: "Guide mode selection when site scraping is weak, blocked, or low quality. Use when the user asks why scraping failed or how Primr should proceed on a protected site."
-mcp_server: "primr"
-tools:
-  - estimate_run
-  - check_jobs
-resources:
-  - primr://research/modes
-  - primr://research/status
+metadata:
+  version: "1.1.0"
+  mcp-server: primr
+  tools: "estimate_run check_jobs"
+  resources: "primr://research/modes primr://research/status"
 ---
 
 # Scrape Strategy

@@ -1,25 +1,11 @@
 ---
-
 name: qa-iteration
-
-version: "1.1.0"
-
 description: "Assess and improve Primr output quality. Use when the user asks to review, grade, refine, or troubleshoot a report or strategy document."
-
-mcp_server: "primr"
-
-tools:
-
-  - run_qa
-
-  - generate_strategy
-
-resources:
-
-  - primr://output/latest
-
-  - primr://strategies/available
-
+metadata:
+  version: "1.1.0"
+  mcp-server: primr
+  tools: "run_qa generate_strategy"
+  resources: "primr://output/latest primr://strategies/available"
 ---
 
 

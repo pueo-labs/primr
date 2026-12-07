@@ -3,12 +3,53 @@
 from __future__ import annotations
 
 import argparse
+import re
+import shlex
 import sys
 
+_SAFE_DOUBLE_QUOTED_RE = re.compile(r'^[^"$`\\!\r\n\x00]+$')
+_SAFE_BARE_URL_RE = re.compile(r"^[A-Za-z0-9._~:/@+-]+$")
 
-def print_keyless_hint() -> None:
+
+def _quote_company_arg(company_name: str) -> str:
+    """Quote a company name safely for copy-paste in POSIX and Windows shells."""
+    cleaned = company_name.replace("\r", " ").replace("\n", " ").replace("\x00", "").strip()
+    if not cleaned:
+        return '"ExampleCo"'
+    if _SAFE_DOUBLE_QUOTED_RE.fullmatch(cleaned):
+        return f'"{cleaned}"'
+    return shlex.quote(cleaned)
+
+
+def _quote_url_arg(website: str) -> str:
+    """Quote a website URL when it contains shell-sensitive characters."""
+    cleaned = website.replace("\r", "").replace("\n", "").replace("\x00", "").strip()
+    if not cleaned:
+        return "https://example.co"
+    if _SAFE_BARE_URL_RE.fullmatch(cleaned):
+        return cleaned
+    return shlex.quote(cleaned)
+
+
+def format_prep_command(
+    company_name: str | None = None,
+    website: str | None = None,
+    *,
+    dry_run: bool = False,
+) -> str:
+    """Build a shell-safe `primr prep` command using parsed target inputs when present."""
+    quoted_company = _quote_company_arg(company_name) if company_name else '"ExampleCo"'
+    quoted_url = _quote_url_arg(website) if website else "https://example.co"
+    suffix = " --dry-run" if dry_run else ""
+    return f"primr prep {quoted_company} {quoted_url}{suffix}"
+
+
+def print_keyless_hint(
+    company_name: str | None = None,
+    website: str | None = None,
+) -> None:
     """Show the executable free path without requesting provider credentials."""
-    print('$0 now: primr prep "ExampleCo" https://example.co --dry-run')
+    print(f"$0 now: {format_prep_command(company_name, website, dry_run=True)}")
 
 
 def maybe_print_home(argv: list[str]) -> bool:
