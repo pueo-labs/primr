@@ -1,35 +1,14 @@
 # Host-Assisted Strategic Overview Contract
 
-Target the full 23-section structure when evidence and host capacity support
-it. Keep each insight in one best section and cross-reference rather than
+Write the sections in
+[overview-section-briefs.md](overview-section-briefs.md), in order, each to
+its purpose, coverage list, depth, and word floor. That file is rendered from
+the provider-backed writer's own specifications, so both paths produce the same
+document. Keep each insight in one best section and cross-reference rather than
 repeating it.
 
-1. Executive Summary
-2. Products and Services
-3. Target Customers
-4. Competitive Differentiation
-5. Financial Profile
-6. Company History and Evolution
-7. Leadership and Organization
-8. Industry Dynamics
-9. Industry Outlook
-10. Competitive Landscape
-11. Business Model and Value Creation
-12. SWOT Analysis
-13. Strategic Tensions
-14. Constraints and Degrees of Freedom
-15. Narrative Gap Analysis
-16. Areas of Potential Fragility
-17. Patterns Worth Exploring
-18. Discovery Questions
-19. Strategic Leadership Perspective
-20. Where They Are Likely to Say Yes
-21. Porter's Five Forces Assessment
-22. Value Chain Analysis
-23. Strategic Positioning Hypothesis
-
-Finish with a source appendix and coverage notes. The appendix is not counted
-as one of the 23 analytical sections.
+Finish with coverage notes and a source appendix. Neither counts as one of the
+analytical sections.
 
 ## Evidence rules
 
