@@ -314,53 +314,57 @@ class ReportAnalyzer:
             raise FileNotFoundError(f"Could not load report: {e}") from e
 
     def analyze_citations(self) -> dict:
-        """Analyze citation quality and completeness."""
-        # Find all citation references in text
-        cite_refs = re.findall(r"\[cite:\s*(\d+(?:,\s*\d+)*)\]", self.content)
-        all_cite_numbers = set()
+        """Analyze citation quality and completeness.
+
+        Splits the report at the bibliography heading so body citation
+        references (U) are measured independently from bibliography
+        definitions (D): coverage is |U & D| / |U|, dangling is |U - D|,
+        and unused is |D - U|.
+        """
+        bib_match = re.search(
+            r"^#{1,3}\s+(?:Citations|References|Sources)\b.*$",
+            self.content,
+            re.MULTILINE,
+        )
+        has_citations_section = bib_match is not None
+        if bib_match:
+            body_text = self.content[: bib_match.start()]
+            bibliography_text = self.content[bib_match.start() :]
+        else:
+            body_text = self.content
+            bibliography_text = ""
+
+        # Collect citation references from the report body only (U).
+        cite_refs = re.findall(r"\[cite:\s*(\d+(?:,\s*\d+)*)\]", body_text)
+        body_cited_numbers: set[int] = set()
         for ref in cite_refs:
             numbers = [int(n.strip()) for n in ref.split(",")]
-            all_cite_numbers.update(numbers)
+            body_cited_numbers.update(numbers)
 
-        # Check for citations section
-        has_citations_section = bool(
-            re.search(
-                r"^#{1,3}\s+(Citations|References|Sources)",
-                self.content,
-                re.MULTILINE,
-            )
-        )
+        # Collect defined citations from the bibliography section only (D).
+        defined_citations: set[int] = set()
+        if bibliography_text:
+            cite_definitions = re.findall(r"\[cite:\s*(\d+)\]", bibliography_text)
+            defined_citations = {int(c) for c in cite_definitions}
 
-        # Find defined citations in bibliography section only (not the whole report)
-        defined_citations = set()
-        if has_citations_section:
-            # Allow trailing words in the heading (e.g. "## Sources Consulted")
-            # so the bibliography is still located — matching has_citations_section
-            # above and scan_citation_integrity. Anchoring with \s*$ here zeroed
-            # the citation grade component whenever the heading carried a suffix.
-            bib_match = re.search(
-                r"^#{1,3}\s+(?:Citations|References|Sources)\b.*$",
-                self.content,
-                re.MULTILINE,
-            )
-            if bib_match:
-                bibliography_text = self.content[bib_match.start() :]
-                cite_definitions = re.findall(r"\[cite:\s*(\d+)\]", bibliography_text)
-                defined_citations = {int(c) for c in cite_definitions}
-
-        # Find missing citations
-        missing_citations = all_cite_numbers - defined_citations
+        resolved_citations = body_cited_numbers & defined_citations
+        missing_citations = body_cited_numbers - defined_citations
+        unused_citations = defined_citations - body_cited_numbers
 
         return {
             "total_references": len(cite_refs),
-            "unique_citations": len(all_cite_numbers),
+            "unique_citations": len(body_cited_numbers),
             "has_bibliography": has_citations_section,
             "defined_citations": len(defined_citations),
+            "resolved_citations": len(resolved_citations),
             "missing_citations": sorted(missing_citations),
-            "citation_coverage": len(defined_citations) / len(all_cite_numbers)
-            if all_cite_numbers
+            "dangling_citations": len(missing_citations),
+            "unused_citations": sorted(unused_citations),
+            "unused_sources": len(unused_citations),
+            "citation_coverage": len(resolved_citations) / len(body_cited_numbers)
+            if body_cited_numbers
             else 0,
-            "all_cited_numbers": sorted(all_cite_numbers),
+            "all_cited_numbers": sorted(body_cited_numbers),
         }
 
     def analyze_structure(self) -> dict:
@@ -761,14 +765,19 @@ class ReportAnalyzer:
 ## Citation Analysis
 - **Citation References**: {citations["total_references"]} references to {citations["unique_citations"]} unique citations
 - **Bibliography Present**: {"Yes" if citations["has_bibliography"] else "No"}
-- **Citation Coverage**: {citations["citation_coverage"]:.1%} ({citations["defined_citations"]}/{citations["unique_citations"]} citations defined)
+- **Citation Coverage**: {citations["citation_coverage"]:.1%} ({citations["resolved_citations"]}/{citations["unique_citations"]} body citations defined; {citations["defined_citations"]} bibliography entries)
 - **Citation Density**: {citation_density["density_per_1000_words"]}/1000 words (threshold: {citation_density["threshold"]})
 """
 
         if citations["missing_citations"]:
-            report += f"- **Missing Citations**: {citations['missing_citations']}\n"
+            report += (
+                f"- **WARNING: {citations['dangling_citations']} Dangling Citation(s) "
+                f"Not Defined in Bibliography**: {citations['missing_citations']}\n"
+            )
         else:
             report += "- **All Citations Defined**\n"
+        if citations["unused_sources"]:
+            report += f"- **Unused Bibliography Entries**: {citations['unused_sources']}\n"
 
         report += f"""
 ## Structure Analysis

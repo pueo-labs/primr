@@ -18,8 +18,63 @@ from __future__ import annotations
 import math
 import random
 import re
+from dataclasses import dataclass
 from statistics import NormalDist
 from typing import TYPE_CHECKING, TypeVar
+
+# Two-sided 95% (one-sided 0.975) Student t quantiles for df = 1..29 (k = 2..30).
+_STUDENT_T_975: dict[int, float] = {
+    1: 12.706205,
+    2: 4.302653,
+    3: 3.182446,
+    4: 2.776445,
+    5: 2.570582,
+    6: 2.446912,
+    7: 2.364624,
+    8: 2.306004,
+    9: 2.262157,
+    10: 2.228139,
+    11: 2.200985,
+    12: 2.178813,
+    13: 2.160369,
+    14: 2.144787,
+    15: 2.131450,
+    16: 2.119905,
+    17: 2.109816,
+    18: 2.100922,
+    19: 2.093024,
+    20: 2.085963,
+    21: 2.079614,
+    22: 2.073873,
+    23: 2.068658,
+    24: 2.063899,
+    25: 2.059539,
+    26: 2.055529,
+    27: 2.051831,
+    28: 2.048407,
+    29: 2.045230,
+}
+
+
+@dataclass(frozen=True)
+class ClusteredWilsonBound:
+    """Report-clustered Wilson lower bound with sample-size and clustering context."""
+
+    bound: float
+    report_count: int
+    design_effect: float
+    degrees_of_freedom: int | None = None
+
+
+def _critical_value(confidence: float, *, degrees_of_freedom: int | None = None) -> float:
+    if (
+        degrees_of_freedom is not None
+        and 1 <= degrees_of_freedom <= 29
+        and math.isclose(confidence, BOUND_CONFIDENCE, rel_tol=0.0, abs_tol=1e-9)
+    ):
+        return _STUDENT_T_975[degrees_of_freedom]
+    return NormalDist().inv_cdf(1 - (1 - confidence) / 2)
+
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -175,6 +230,7 @@ def wilson_lower_bound(
     trials: float,
     *,
     confidence: float = BOUND_CONFIDENCE,
+    critical_value: float | None = None,
 ) -> float:
     """Lower end of the Wilson score interval for a binomial proportion."""
     if trials <= 0:
@@ -183,7 +239,11 @@ def wilson_lower_bound(
         raise ValueError("Wilson successes must lie between 0 and the trial count")
     if not 0 < confidence < 1:
         raise ValueError("confidence must be between 0 and 1")
-    z = NormalDist().inv_cdf(1 - (1 - confidence) / 2)
+    z = (
+        float(critical_value)
+        if critical_value is not None
+        else NormalDist().inv_cdf(1 - (1 - confidence) / 2)
+    )
     n = float(trials)
     proportion = float(successes) / n
     z2 = z * z
@@ -193,19 +253,18 @@ def wilson_lower_bound(
     return max(0.0, center - margin)
 
 
-def report_clustered_wilson_lower(
+def report_clustered_wilson_details(
     reports: Sequence[tuple[int, int]],
     *,
     confidence: float = BOUND_CONFIDENCE,
-) -> float | None:
-    """Wilson lower bound with a cluster design effect across reports.
+) -> ClusteredWilsonBound | None:
+    """Wilson lower bound with cluster design effect, report count, and Student-t df.
 
     Each pair is ``(traceable, decidable)`` for one report. Reports are the
-    clusters. The design effect is the ratio of the cluster-robust variance
-    of the pooled proportion to the binomial variance. When that variance is
-    zero, including a perfect sample, the effect is 1 and the bound is the
-    ordinary Wilson lower bound on the pooled counts. That stays below 1 for
-    any finite sample.
+    clusters. When ``k >= 2`` reports are present, the design effect is
+    estimated from per-report residuals and the bound uses the Student-t
+    critical value with ``k - 1`` degrees of freedom for ``k <= 30`` (and the
+    normal quantile above 30).
     """
     pairs = [(int(traceable), int(decidable)) for traceable, decidable in reports if decidable > 0]
     if not pairs:
@@ -215,11 +274,17 @@ def report_clustered_wilson_lower(
             raise ValueError("traceable count must lie between 0 and decidable count")
     successes = sum(traceable for traceable, _decidable in pairs)
     trials = sum(decidable for _traceable, decidable in pairs)
-    if len(pairs) == 1:
-        return wilson_lower_bound(successes, trials, confidence=confidence)
+    clusters = len(pairs)
+    if clusters == 1:
+        bound = wilson_lower_bound(successes, trials, confidence=confidence)
+        return ClusteredWilsonBound(
+            bound=bound,
+            report_count=1,
+            design_effect=1.0,
+            degrees_of_freedom=None,
+        )
     proportion = successes / trials
     residual_sum = sum((traceable - proportion * decidable) ** 2 for traceable, decidable in pairs)
-    clusters = len(pairs)
     variance = (clusters / (clusters - 1)) * residual_sum / (trials**2)
     binomial = proportion * (1.0 - proportion) / trials
     if variance <= 0 or binomial <= 0:
@@ -228,7 +293,30 @@ def report_clustered_wilson_lower(
         design_effect = max(1.0, variance / binomial)
     effective_trials = trials / design_effect
     effective_successes = proportion * effective_trials
-    return wilson_lower_bound(effective_successes, effective_trials, confidence=confidence)
+    df = clusters - 1
+    critical = _critical_value(confidence, degrees_of_freedom=df)
+    bound = wilson_lower_bound(
+        effective_successes,
+        effective_trials,
+        confidence=confidence,
+        critical_value=critical,
+    )
+    return ClusteredWilsonBound(
+        bound=bound,
+        report_count=clusters,
+        design_effect=design_effect,
+        degrees_of_freedom=df,
+    )
+
+
+def report_clustered_wilson_lower(
+    reports: Sequence[tuple[int, int]],
+    *,
+    confidence: float = BOUND_CONFIDENCE,
+) -> float | None:
+    """Wilson lower bound with a cluster design effect across reports."""
+    details = report_clustered_wilson_details(reports, confidence=confidence)
+    return details.bound if details is not None else None
 
 
 def _claim_tokens(claim_text: str) -> tuple[str, ...]:

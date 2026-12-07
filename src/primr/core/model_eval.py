@@ -23,10 +23,13 @@ from primr.config.models import PrimrModels
 from primr.core.decision_utility import compute_decision_utility as _compute_decision_utility
 from primr.core.eval_calibration import (
     append_calibration_sections,
+    calibration_comparison_signal,
     calibration_csv_columns,
     calibration_csv_values,
     calibration_gate_threshold,
+    calibration_metric_fields,
     load_calibration_counts,
+    pooled_judge_kappa,
 )
 from primr.qa.report_analyzer import ReportAnalyzer
 from primr.utils.cost_estimator import estimate_cost
@@ -72,6 +75,7 @@ class ReportMetrics:
     utility_per_dollar: float
     # Artifact-drift signal: leaked internal-scaffolding markers; must stay 0.
     scaffolding_leaks: int = 0
+    dangling_citations: int = 0
     # Label-calibration signal from `primr calibrate` sidecars when present.
     # Decidable = traceable + untraceable + no_source; unfetchable is excluded.
     calibrated: bool = False
@@ -89,6 +93,9 @@ class ReportMetrics:
     evidence_high_relevance_reviews: int = 0
     judge_agreement_compared: int = 0
     judge_agreement_agreed: int = 0
+    judge_agreement_kappa_compared: int = 0
+    judge_agreement_cloud_traceable: int = 0
+    judge_agreement_local_traceable: int = 0
     inference_source_copied: int = 0
 
     def traceability(self, label: str) -> float | None:
@@ -126,6 +133,7 @@ class ProfileSummary:
     estimated_cost_usd: float
     # Sum of scaffolding-leak counts across the profile's reports (drift gate).
     total_scaffolding_leaks: int = 0
+    total_dangling_citations: int = 0
     # Label-calibration aggregate (pooled across calibrated reports).
     calibrated_report_count: int = 0
     confirmed_traceability: float | None = None
@@ -140,6 +148,7 @@ class ProfileSummary:
     evidence_high_relevance_rate: float | None = None
     judge_agreement_compared: int = 0
     judge_agreement_rate: float | None = None
+    judge_agreement_kappa: float | None = None
     inference_source_copied: int = 0
 
 
@@ -335,34 +344,8 @@ def _find_profile_reports(profile_dir: Path, profile: str) -> list[ReportMetrics
                 trust_gate_passed=trust_gate_passed,
                 utility_per_dollar=0.0,  # set during profile summarization
                 scaffolding_leaks=int(leakage["total_leaked"]),
-                calibrated=calibration is not None,
-                confirmed_traceable=(calibration or {}).get("confirmed_traceable", 0),
-                confirmed_decidable=(calibration or {}).get("confirmed_decidable", 0),
-                reported_traceable=(calibration or {}).get("reported_traceable", 0),
-                reported_decidable=(calibration or {}).get("reported_decidable", 0),
-                evidence_source_reviews=(calibration or {}).get("evidence_source_reviews", 0),
-                evidence_supported_reviews=(calibration or {}).get("evidence_supported_reviews", 0),
-                evidence_contradicted_reviews=(calibration or {}).get(
-                    "evidence_contradicted_reviews", 0
-                ),
-                evidence_independent_reviews=(calibration or {}).get(
-                    "evidence_independent_reviews", 0
-                ),
-                evidence_high_authority_reviews=(calibration or {}).get(
-                    "evidence_high_authority_reviews", 0
-                ),
-                evidence_strong_reasoning_reviews=(calibration or {}).get(
-                    "evidence_strong_reasoning_reviews", 0
-                ),
-                evidence_honest_uncertainty_reviews=(calibration or {}).get(
-                    "evidence_honest_uncertainty_reviews", 0
-                ),
-                evidence_high_relevance_reviews=(calibration or {}).get(
-                    "evidence_high_relevance_reviews", 0
-                ),
-                judge_agreement_compared=(calibration or {}).get("judge_agreement_compared", 0),
-                judge_agreement_agreed=(calibration or {}).get("judge_agreement_agreed", 0),
-                inference_source_copied=(calibration or {}).get("inference_source_copied", 0),
+                dangling_citations=int(citations.get("dangling_citations", 0)),
+                **calibration_metric_fields(calibration),  # type: ignore[arg-type]
             )
         )
 
@@ -450,6 +433,7 @@ def _summarize_profile(profile: str, metrics: list[ReportMetrics]) -> ProfileSum
         trust_pass_rate=trust_pass_rate,
         estimated_cost_usd=est_cost,
         total_scaffolding_leaks=sum(m.scaffolding_leaks for m in metrics),
+        total_dangling_citations=sum(m.dangling_citations for m in metrics),
         calibrated_report_count=len(calibrated),
         confirmed_traceability=(
             round(sum(m.confirmed_traceable for m in calibrated) / confirmed_decidable, 3)
@@ -477,6 +461,7 @@ def _summarize_profile(profile: str, metrics: list[ReportMetrics]) -> ProfileSum
             if judge_agreement_compared
             else None
         ),
+        judge_agreement_kappa=pooled_judge_kappa(calibrated),
         inference_source_copied=sum(m.inference_source_copied for m in calibrated),
     )
 
@@ -737,17 +722,7 @@ def _decision_table(
             )
             continue
         gate = calibration_gate_threshold()
-        if (
-            gate is not None
-            and summary.confirmed_traceability is not None
-            and summary.confirmed_traceability < gate
-        ):
-            rows.append(
-                f"{summary.profile}: FAIL_CALIBRATION "
-                f"(confirmed_traceability={summary.confirmed_traceability:.2f}; "
-                f"requires >= {gate:.2f})"
-            )
-            continue
+        calib_note = calibration_comparison_signal(summary, base, gate)
         quality_ratio = summary.avg_quality / max(1e-9, base.avg_quality)
         utility_ratio = summary.avg_decision_utility / max(1e-9, base.avg_decision_utility)
         cost_ratio = summary.estimated_cost_usd / max(1e-9, base.estimated_cost_usd)
@@ -756,11 +731,14 @@ def _decision_table(
             if utility_ratio >= quality_ratio_threshold and cost_ratio <= cost_ratio_threshold
             else "FAIL"
         )
+        suffix = f", {calib_note}" if calib_note else ""
+        if summary.total_dangling_citations:
+            suffix += f", warning=dangling_citations({summary.total_dangling_citations})"
         rows.append(
             f"{summary.profile}: {status} "
             f"(utility_ratio={utility_ratio:.2f}, quality_ratio={quality_ratio:.2f}, "
             f"cost_ratio={cost_ratio:.2f}, target_utility>={quality_ratio_threshold:.2f}, "
-            f"target_cost<={cost_ratio_threshold:.2f})"
+            f"target_cost<={cost_ratio_threshold:.2f}{suffix})"
         )
     return rows
 
@@ -919,6 +897,7 @@ def _write_scorecard_csv(path: Path, metrics: list[ReportMetrics]) -> None:
                 "key_sections_total",
                 "confidence_labels",
                 "scaffolding_leaks",
+                "dangling_citations",
                 "calibrated",
                 *calibration_csv_columns(),
             ]
@@ -943,6 +922,7 @@ def _write_scorecard_csv(path: Path, metrics: list[ReportMetrics]) -> None:
                     m.key_sections_total,
                     m.confidence_labels,
                     m.scaffolding_leaks,
+                    m.dangling_citations,
                     m.calibrated,
                     *calibration_csv_values(m),
                 ]

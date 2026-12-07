@@ -8,6 +8,8 @@ report-type-aware analyze_structure.
 
 import tempfile
 
+import pytest
+
 from src.primr.qa.report_analyzer import (
     SCAFFOLDING_PROHIBITION_GUIDANCE,
     ReportAnalyzer,
@@ -477,13 +479,47 @@ class TestAnalyzeCitations:
         )
         analyzer = _make_analyzer(content)
         result = analyzer.analyze_citations()
-        # total_references counts every [cite: ...] match across the document
-        # including the bibliography entries: 3 body + 3 sources = 6.
-        assert result["total_references"] == 6
+        # total_references counts body [cite: ...] references only (not bibliography entries).
+        assert result["total_references"] == 3
         assert result["unique_citations"] == 3  # numbers 1, 2, 3
         assert result["has_bibliography"] is True
         assert result["citation_coverage"] == 1.0
         assert result["missing_citations"] == []
+        assert result["dangling_citations"] == 0
+        assert result["unused_sources"] == 0
+
+    @pytest.mark.parametrize(
+        ("defined_range", "expected_coverage", "expected_dangling", "expected_unused"),
+        [
+            (range(1, 10), 0.90, 1, 0),
+            (range(1, 11), 1.00, 0, 0),
+            (range(6, 21), 0.50, 5, 10),
+            (range(6, 101), 0.50, 5, 90),
+        ],
+    )
+    def test_unused_bibliography_entries_never_inflate_citation_coverage(
+        self,
+        defined_range,
+        expected_coverage,
+        expected_dangling,
+        expected_unused,
+    ):
+        """Regression test for all four rows in issue #362."""
+        body = "## Executive Summary\n\n" + " ".join(f"Fact [cite: {i}]." for i in range(1, 11))
+        sources = "\n## Sources\n\n" + "\n".join(
+            f"[cite: {i}] https://acme.example/source-{i}" for i in defined_range
+        )
+        analyzer = _make_analyzer(body + sources)
+        result = analyzer.analyze_citations()
+        assert result["citation_coverage"] == pytest.approx(expected_coverage)
+        assert result["dangling_citations"] == expected_dangling
+        assert len(result["missing_citations"]) == expected_dangling
+        assert result["unused_sources"] == expected_unused
+        _, components = analyzer.compute_quality_score()
+        if expected_coverage < 0.9:
+            assert components["Citations"] == int(expected_coverage * 20)
+        else:
+            assert components["Citations"] == 20
 
     def test_missing_citation_reported(self):
         content = (

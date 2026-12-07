@@ -337,7 +337,7 @@ def _summary(profile: str, confirmed_traceability: float | None, **overrides):
     return ProfileSummary(**defaults)
 
 
-def test_calibration_gate_fails_profile_when_armed(tmp_path: Path, monkeypatch):
+def test_calibration_comparison_reports_soft_signal_when_armed(tmp_path: Path, monkeypatch):
     from primr.core.model_eval import _decision_table
 
     monkeypatch.setenv("PRIMR_EVAL_MIN_CONFIRMED_TRACEABILITY", "0.8")
@@ -348,16 +348,62 @@ def test_calibration_gate_fails_profile_when_armed(tmp_path: Path, monkeypatch):
         cost_ratio_threshold=2.0,
     )
     decisions = "\n".join(rows)
-    assert "fast: FAIL_CALIBRATION" in decisions
-    assert "requires >= 0.80" in decisions
+    assert "FAIL_CALIBRATION" not in decisions
+    assert "fast: PASS" in decisions
+    assert "looks lower than baseline, small sample" in decisions
+    assert "candidate=0.40" in decisions
+    assert "baseline=0.80" in decisions
+    assert "candidate_reports=1" in decisions
 
-    # And the scorecard surfaces the same breach as BELOW GATE.
+    # And the scorecard surfaces the same soft signal rather than a hard BELOW GATE fail.
     eval_dir = tmp_path / "evals" / "eval-calib-004" / "full"
     report = eval_dir / "ExampleCo_Strategic_Overview_02-25-2026.md"
     _write_sample_report(report, "ExampleCo")
     _write_calibration_sidecar(report, {"Confirmed": {"traceable": 2, "untraceable": 3}})
     result = _run_eval(tmp_path, "eval-calib-004")
-    assert "BELOW GATE" in result.scorecard_md.read_text(encoding="utf-8")
+    scorecard_text = result.scorecard_md.read_text(encoding="utf-8")
+    assert "looks lower than baseline, small sample" in scorecard_text
+    assert "BELOW GATE" not in scorecard_text
+
+
+def test_dangling_citations_warn_in_scorecard_without_hard_failing_trust(tmp_path: Path):
+    """Dangling citations are surfaced as a scorecard warning (#362)."""
+    eval_root = tmp_path / "evals"
+    eval_id = "eval-dangling-001"
+    for profile in ("full", "fast"):
+        report = eval_root / eval_id / profile / "ExampleCo_Strategic_Overview_02-25-2026.md"
+        _write_sample_report(report, "ExampleCo")
+        text = report.read_text(encoding="utf-8")
+        # Ensure enough confidence labels (>= 8) to pass the trust gate cleanly.
+        text = text.replace(
+            "## SWOT Analysis",
+            "## SWOT Analysis\n"
+            "Retention is steady (Reported), gross margin is healthy (Estimated), "
+            "channel reach is verified (Confirmed), renewal velocity holds (Reported), "
+            "partner attach grows (Estimated), and switching cost is high (Hypothesis).\n",
+        )
+        if profile == "fast":
+            # Add one dangling citation [cite: 99] while keeping coverage >= 0.6 (2/3 = 0.67).
+            text = text.replace(
+                "## Strategic Positioning",
+                "## Strategic Positioning\nExtra context [cite: 99].\n",
+            )
+        report.write_text(text, encoding="utf-8")
+
+    result = evaluate_outputs(
+        eval_id=eval_id,
+        eval_root=eval_root,
+        profiles=("full", "fast"),
+        baseline="full",
+        quality_ratio_threshold=0.8,
+        cost_ratio_threshold=2.0,
+        manifest_path=None,
+    )
+    md = result.scorecard_md.read_text(encoding="utf-8")
+    assert "## Citation Warnings" in md
+    assert "dangling citation(s)" in md
+    assert any("warning=dangling_citations(1)" in row for row in result.decision_rows)
+    assert not any("FAIL_TRUST" in row for row in result.decision_rows)
 
 
 def test_calibration_gate_passes_profile_at_or_above_threshold(monkeypatch):

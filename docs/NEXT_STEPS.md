@@ -1,6 +1,6 @@
 # Next Steps
 
-Released baseline: **v1.39.47**
+Released baseline: **v1.39.48**
 
 Next implementation candidate: **v1.40.0**
 
@@ -40,6 +40,17 @@ product.
 
 ## Current executable card
 
+v1.39.48 fixes half-open circuit breaker admission (#363), removes dead
+diminishing-returns tracking from fast-mode cross-validation (#366), replaces
+substring keyword matching in link scoring and model-eval decision utility with
+whole-token/sequence matching (#367), switches context curation to BM25 plus
+density-aware knapsack packing (#368), bounds scraping rate-limiter burst and
+backoff jitter (#369), splits body vs bibliography citation coverage with
+dangling-citation warnings (#362), uses Student-t quantiles with report count
+and design effect in report-clustered Wilson bounds (#364), reports model-eval
+calibration comparisons as an informational soft signal instead of hard
+`FAIL_CALIBRATION` (#365), and displays Cohen's kappa alongside raw judge
+agreement (#370). That patch does not finish the Overview read.
 v1.39.47 fixes session spend double-counting, writing-stage routing,
 per-request dry-run pricing (#361), failover route anchoring, quiet optional
 context skips, keyless link-selection sibling caps, and adds YAML-rendered
@@ -292,7 +303,7 @@ support. Use the [compatibility review](ROADMAP_REVIEW.md) as a dated evidence
 snapshot, then recheck primary sources when upgrading. Keep transport and
 installed-layout regressions in the normal free release gate.
 
-## Version gates after v1.39.47
+## Version gates after v1.39.48
 
 Later bands advance in dependency order. A version is cut when its exit criteria
 hold, not because a date or effort estimate was written down.

@@ -7,7 +7,8 @@ from typing import Any
 from primr.qa.calibration_measurement import (
     BOUND_CONFIDENCE,
     BOUND_METHOD,
-    report_clustered_wilson_lower,
+    ClusteredWilsonBound,
+    report_clustered_wilson_details,
 )
 
 GATE_ENV_VAR = "PRIMR_EVAL_MIN_CONFIRMED_TRACEABILITY"
@@ -38,6 +39,8 @@ def baseline_gate_recommendation(
         "recommended_threshold": None,
         "measured_floor": None,
         "bound": None,
+        "report_count": floor["report_count"],
+        "design_effect": floor["design_effect"],
         "bound_method": floor["bound_method"],
         "confidence": floor["confidence"],
         "aggregate_confirmed_traceability": aggregate_confirmed,
@@ -156,6 +159,21 @@ def gate_with_report_floor_consistency(
 def render_gate_recommendation_markdown(gate: dict[str, Any]) -> list[str]:
     """Render the compact Markdown section for a gate recommendation."""
 
+    bound_line = (
+        f"Bound: {gate.get('bound_method', '')} at "
+        f"{_confidence_text(gate.get('confidence'))} confidence, "
+        f"value {_percent_or_dash(gate.get('bound'))}"
+    )
+    report_count = gate.get("report_count")
+    design_effect = gate.get("design_effect")
+    if (
+        isinstance(report_count, int)
+        and report_count > 0
+        and isinstance(design_effect, int | float)
+    ):
+        bound_line += f" (k={report_count} reports, design_effect={float(design_effect):.2f})."
+    else:
+        bound_line += "."
     return [
         "## Gate Recommendation",
         "",
@@ -169,11 +187,7 @@ def render_gate_recommendation_markdown(gate: dict[str, Any]) -> list[str]:
         ),
         "",
         f"Gate policy: {gate.get('gate_policy', '')}",
-        (
-            f"Bound: {gate.get('bound_method', '')} at "
-            f"{_confidence_text(gate.get('confidence'))} confidence, "
-            f"value {_percent_or_dash(gate.get('bound'))}."
-        ),
+        bound_line,
     ]
 
 
@@ -198,7 +212,8 @@ def _confirmed_floor_summary(reports: list[dict[str, Any]]) -> dict[str, Any]:
         counts = _confirmed_counts(report)
         if counts is not None:
             pairs.append(counts)
-    bound = _rounded_bound(pairs) if pairs else None
+    details = _bound_details(pairs) if pairs else None
+    bound = round(details.bound, 3) if details is not None else None
     complete = missing == 0 and considered > 0 and len(pairs) == considered
     return {
         "reports_total": len(reports),
@@ -208,6 +223,8 @@ def _confirmed_floor_summary(reports: list[dict[str, Any]]) -> dict[str, Any]:
         "confirmed_traceability_floor_complete": complete,
         "measured_floor": bound,
         "bound": bound,
+        "report_count": details.report_count if details is not None else 0,
+        "design_effect": round(details.design_effect, 3) if details is not None else None,
         "bound_method": BOUND_METHOD,
         "confidence": BOUND_CONFIDENCE,
     }
@@ -246,11 +263,8 @@ def _confirmed_counts(report: dict[str, Any]) -> tuple[int, int] | None:
     return traceable, decidable
 
 
-def _rounded_bound(pairs: list[tuple[int, int]]) -> float | None:
-    raw = report_clustered_wilson_lower(pairs, confidence=BOUND_CONFIDENCE)
-    if raw is None:
-        return None
-    return round(raw, 3)
+def _bound_details(pairs: list[tuple[int, int]]) -> ClusteredWilsonBound | None:
+    return report_clustered_wilson_details(pairs, confidence=BOUND_CONFIDENCE)
 
 
 def _confidence_text(value: Any) -> str:

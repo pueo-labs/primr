@@ -727,6 +727,11 @@ class TestJudgeComparison:
             "compared": 2,
             "agreed": 0,
             "agreement": 0.0,
+            "cloud_traceable": 2,
+            "local_traceable": 0,
+            "cloud_traceable_rate": 1.0,
+            "local_traceable_rate": 0.0,
+            "cohens_kappa": 0.0,
             "disagreements": [
                 {
                     "claim_index": 0,
@@ -740,6 +745,27 @@ class TestJudgeComparison:
                 },
             ],
         }
+
+    def test_cohens_kappa_tracks_chance_agreement_and_handles_pe_one(self):
+        from primr.qa.calibration_judge_agreement import JudgeAgreement, compute_cohens_kappa
+
+        # Repro from issue #370: compared=100, each judge says traceable 90% independently
+        # -> expected agreed=82, raw agreement=0.82, Cohen's kappa=0.0.
+        independent = JudgeAgreement(
+            compared=100,
+            agreed=82,
+            local_model="m:7b",
+            cloud_traceable=90,
+            local_traceable=90,
+        )
+        assert independent.agreement == pytest.approx(0.82)
+        assert independent.cloud_traceable_rate == pytest.approx(0.90)
+        assert independent.local_traceable_rate == pytest.approx(0.90)
+        assert independent.cohens_kappa == pytest.approx(0.0)
+
+        # When both judges assign the exact same verdict to 100% of claims, p_e == 1 -> None.
+        assert compute_cohens_kappa(10, 10, 10, 10) is None
+        assert compute_cohens_kappa(10, 10, 0, 0) is None
 
     def test_full_agreement(self, tmp_path):
         from primr.qa.calibration_runner import JudgeSelection, compare_judges

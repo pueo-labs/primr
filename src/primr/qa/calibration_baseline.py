@@ -29,6 +29,10 @@ from primr.qa.calibration_baseline_review import (
     render_operator_decision_template_markdown,
     render_operator_review_markdown,
 )
+from primr.qa.calibration_judge_agreement import (
+    format_kappa,
+    summarize_judge_agreement,
+)
 from primr.qa.calibration_sidecars import has_usable_sidecar, usable_sidecar_payload
 
 BASELINE_FORMAT = "primr.calibration_baseline.v1"
@@ -52,6 +56,9 @@ _COUNT_KEYS = (
     "evidence_high_relevance_reviews",
     "judge_agreement_compared",
     "judge_agreement_agreed",
+    "judge_agreement_kappa_compared",
+    "judge_agreement_cloud_traceable",
+    "judge_agreement_local_traceable",
     "estimated_source_copied",
     "hypothesis_source_copied",
     "inference_source_copied",
@@ -395,7 +402,8 @@ def render_calibration_baseline_markdown(baseline: dict[str, Any]) -> str:
         (
             "Judge agreement: "
             f"{agreement.get('agreed', 0)} / {agreement.get('compared', 0)} "
-            f"({percent_or_dash(agreement.get('agreement_rate'))})"
+            f"({percent_or_dash(agreement.get('agreement_rate'))}, "
+            f"kappa {format_kappa(agreement.get('cohens_kappa'))})"
         ),
         (
             "Judge-agreement reports: "
@@ -683,22 +691,7 @@ def _judge_agreement_summary(
     manifest: dict[str, Any],
     counts: dict[str, int],
 ) -> dict[str, Any]:
-    compared = _safe_int(counts.get("judge_agreement_compared"))
-    agreed = _safe_int(counts.get("judge_agreement_agreed"))
-    source = "sidecars" if compared else "none"
-    if compared == 0:
-        manifest_agreement = manifest.get("judge_agreement")
-        if isinstance(manifest_agreement, dict):
-            compared = _safe_int(manifest_agreement.get("compared"))
-            agreed = _safe_int(manifest_agreement.get("agreed"))
-            if compared:
-                source = "manifest"
-    return {
-        "compared": compared,
-        "agreed": agreed,
-        "agreement_rate": _rate(agreed, compared),
-        "source": source,
-    }
+    return summarize_judge_agreement(manifest, counts)
 
 
 def _representation_summary(
