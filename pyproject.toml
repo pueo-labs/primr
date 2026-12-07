@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "primr"
-version = "1.39.44"
+version = "1.39.45"
 description = "Turn a company name and website into researched, long-form strategic reports for consulting prep. Adaptive scraping + AI research and strategic synthesis."
 readme = "README.md"
 license = "Apache-2.0"
@@ -258,8 +258,10 @@ constraint-dependencies = [
     # CVE-2026-115586 fixes.
     "virtualenv>=21.14.13",
     # Reached through tldextract, virtualenv, and pip-audit caching.
-    # CVE-2026-112907, CVE-2026-112913, and CVE-2026-112940 are fixed in 4.2.1.
-    "filelock>=4.2.1",
+    # CVE-2026-112907, CVE-2026-112913, and CVE-2026-112940 are fixed in 4.2.1;
+    # the December 2026 filelock advisory set (CVE-2026-144333 through
+    # CVE-2026-144405) is fixed in 4.3.0.
+    "filelock>=4.3.0",
     # Reached through recon-tool DNS lookups. CVE-2026-114605 is fixed in
     # 2.9.0. CVE-2026-128089, a WKS text-parser memory exhaustion, is fixed
     # in 2.9.2.

@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.39.45] - 2026-12-07
+
+### Security
+
+- Raise the `filelock` transitive security floor to `>=4.3.0` (locked at
+  `4.3.3`), closing the December 2026 advisory set (`CVE-2026-144333` through
+  `CVE-2026-144405`) across source, development, and exported container
+  environments.
+
+### Changed
+
+- Refresh the locked Python dependency set and both exported container lock
+  files, including `google-genai` 3.7.0, `openai` 3.65.0, `anthropic` 2.17.0,
+  `fastapi` 0.165.2, `httpx2` 2.18.1, `certifi` 2026.11.20, `pydantic` 2.14.4,
+  and `uvicorn` 0.56.0.
+
 ## [1.39.44] - 2026-12-04
 
 ### Fixed
