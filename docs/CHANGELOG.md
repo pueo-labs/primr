@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Actual run cost is no longer double-counted. Provider chat calls already
+  mirror into the session ledger, so `observed_session_spend()` no longer
+  re-sums per-provider counters on top of the ledger totals.
+- Writing stages now resolve the routed writing model (`"writing": Role.WRITING`
+  in `LEGACY_TYPE_TO_ROLE`) instead of falling through to the utility model.
+- Dry-run estimates resolve each token bucket through the live stage router and
+  price the writing bucket per section request rather than applying long-context
+  surcharges to the aggregate writing token total (#361). An xAI-only fast run
+  with AI Strategy now quotes about `$5.21` (fitting `--budget 10`), and the
+  OpenRouter preview route quotes about `$0.39`.
+- Failover calls without an explicit model start from the configured route
+  instead of the chain head.
+- Absent optional vendor strategy context files are skipped quietly instead of
+  logging an unsafe/rejected warning.
+- Keyless link selection caps sibling detail pages at two per directory before
+  backfilling so storefront product pages do not crowd out company, news, and
+  careers pages during `primr prep`.
+
 ## [1.39.46] - 2026-12-07
 
 ### Fixed

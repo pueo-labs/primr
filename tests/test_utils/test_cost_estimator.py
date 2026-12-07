@@ -1229,3 +1229,23 @@ class TestStrategyTypePrecedenceWithExplicitAi:
         # type adds its own flat task, so both cost strictly more than either.
         assert both.total_cost > ai_only.total_cost > base.total_cost
         assert both.deep_research_cost > ai_only.deep_research_cost
+
+    def test_xai_only_fast_run_with_ai_strategy_fits_budget_10_without_writing_surcharge(
+        self, monkeypatch
+    ):
+        """Regression for #361: per-request section writes stay below 200k, so xAI-only fits --budget 10."""
+        monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+        monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+        monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+        monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+        monkeypatch.setenv("XAI_API_KEY", "fake-test-key")
+
+        est = estimate_cost(
+            "complete",
+            fast_mode=True,
+            use_historical=False,
+            include_ai_strategy=True,
+        )
+        assert est.total_cost == pytest.approx(5.211)
+        assert est.total_cost <= 10.0
+        assert est.long_context_surcharge_cost == 0.0
