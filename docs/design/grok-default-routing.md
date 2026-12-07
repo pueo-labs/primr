@@ -84,8 +84,11 @@ The 2026-11-14 decision removes that step.
 
 Longer Strategic Overview section floors move this static estimator again.
 xAI plus Gemini HYBRID is about $1.08 ($1.26 with the AI Strategy). xAI-only
-is about $5.24 ($5.99 with the AI Strategy). MAX is about $8.65 ($10.05 with
-the AI Strategy). The OpenRouter default full run is about $0.68. The table
+and MAX (both using Grok 4.7 for reasoning and writing) are about $4.51 ($5.21
+with the AI Strategy). The OpenRouter default full run is about $0.39 with the
+AI Strategy. The xAI-only, MAX, and OpenRouter figures fell when section writes
+were priced per request: each is far below the long-context threshold, but the
+estimator had tiered the whole writing bucket as one prompt. The table
 above remains the 2026-10-28 flagship record.
 
 Catalog recheck (2026-11-02): the xAI models page, the Gemini pricing page,

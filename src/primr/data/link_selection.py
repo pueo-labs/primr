@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from typing import Any
+from urllib.parse import urlsplit
 
 from primr.data.scraping.org_profile import get_focus_areas_for_org_type
 from primr.utils.logging_config import get_logger
@@ -39,18 +40,49 @@ def build_link_selection_prompt(
     )
 
 
+_MAX_PER_PATH_FAMILY = 2
+
+
+def _path_family(url: str) -> str:
+    """Return the parent directory a page shares with its siblings."""
+
+    path = urlsplit(url).path.rstrip("/")
+    return path.rsplit("/", 1)[0] if "/" in path else ""
+
+
+def _diversified(urls: list[str], max_links: int) -> list[str]:
+    """Cap sibling pages so one template cannot fill the whole selection.
+
+    Storefronts expose hundreds of near-identical detail pages that each score
+    like a company page. Root-level pages stay uncapped because About, News,
+    and Careers often sit there. Skipped siblings fill any remaining slots.
+    """
+
+    picked: list[str] = []
+    skipped: list[str] = []
+    per_family: dict[str, int] = {}
+    for url in urls:
+        family = _path_family(url)
+        if family and per_family.get(family, 0) >= _MAX_PER_PATH_FAMILY:
+            skipped.append(url)
+            continue
+        per_family[family] = per_family.get(family, 0) + 1
+        picked.append(url)
+    return (picked + skipped)[:max_links]
+
+
 def _heuristic_selected_urls(
     links: list[Any],
     max_links: int,
     organization_type: str,
 ) -> list[str]:
-    """Prefer research-valuable pages when a model cannot choose."""
+    """Prefer research-valuable, varied pages when a model cannot choose."""
 
     try:
         from primr.data.scraping.discovery import score_links_heuristically
 
         scored = score_links_heuristically(list(links), organization_type=organization_type)
-        return [link.url for link in scored[:max_links]]
+        return _diversified([link.url for link in scored], max_links)
     except Exception:
         return [link.url for link in links[:max_links]]
 

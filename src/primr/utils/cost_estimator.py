@@ -820,25 +820,19 @@ def _estimate_fast_mode_cost(
     duration_min += 1
     duration_max += 2
 
-    # Resolve the model pair.
-    #
-    # For ``--grok-tier max`` the user has explicitly opted into Grok-
-    # everywhere (no Gemini writing). For ``fast`` and ``hybrid`` tiers, defer
-    # the writing model to the cross-provider router so the estimate matches
-    # what the live pipeline actually runs (the v1.24.0 sub-$1 default uses
-    # Gemini 3.5 Flash-Lite for bulk writing when GEMINI_API_KEY is set).
-    # The router for REASONING already returns Grok 4.7 when XAI_API_KEY is
-    # set, which is what every supported tier uses for reasoning.
+    # ``--grok-tier max`` opts into Grok everywhere. Other tiers resolve each
+    # bucket through the live stage router so the estimate prices what runs.
     tier_reasoning_model, tier_writing_model = PrimrModels.get_grok_models(GrokTier(grok_tier))
     if grok_tier == "max":
         reasoning_model, writing_model = tier_reasoning_model, tier_writing_model
         utility_model = tier_writing_model
     else:
-        from primr.ai.routing import Role, pick_model_for_role
+        # Price buckets with the models each dominant stage route will call.
+        from primr.ai.stage_routing import stage_model_for_pricing
 
-        utility_model = pick_model_for_role(Role.UTILITY)
-        reasoning_model = pick_model_for_role(Role.REASONING)
-        writing_model = pick_model_for_role(Role.WRITING)
+        utility_model = stage_model_for_pricing("fast.scrape_summary", "scraping")
+        reasoning_model = stage_model_for_pricing("fast.analysis_workbook", "reasoning")
+        writing_model = stage_model_for_pricing("fast.report_sections", "writing")
 
     utility_tokenizer_adjusted = False
     reasoning_tokenizer_adjusted = False
@@ -853,9 +847,11 @@ def _estimate_fast_mode_cost(
         writing_model, grok_writing_in, grok_writing_out
     )
 
-    # Costs: price each bucket using the resolved model. Pre-run estimates do
-    # not assume prompt-cache hits. Pass prompt_tokens so ≥200k long-context
-    # surcharges (Grok 4.3 and later) apply when stage input estimates are large.
+    # No prompt-cache hits assumed. Long-context tiers bill per request, so tier the
+    # writing bucket (dozens of section calls) by section context, not its sum.
+    from primr.core.stage_inventory import get_production_stage
+
+    section_context = get_production_stage("fast.report_sections").min_context_tokens
     utility_breakdown = PrimrModels.calculate_cost_breakdown(
         utility_model, flash_in, flash_out, prompt_tokens=flash_in, force_input_price_ceiling=True
     )
@@ -870,7 +866,7 @@ def _estimate_fast_mode_cost(
         writing_model,
         grok_writing_in,
         grok_writing_out,
-        prompt_tokens=grok_writing_in,
+        prompt_tokens=min(grok_writing_in, section_context),
         force_input_price_ceiling=True,
     )
     utility_cost = utility_breakdown.total_cost

@@ -63,6 +63,26 @@ def test_selector_uses_heuristic_when_model_calls_disabled() -> None:
     assert "https://acme.example/privacy" not in selected
 
 
+def test_heuristic_selection_caps_sibling_detail_pages() -> None:
+    """Storefront detail pages must not crowd company pages out of the pick."""
+    from primr.utils.model_policy import disable_model_calls
+
+    products = [_link(f"https://acme.example/product/SKU{n}.html") for n in range(30)]
+    company = [
+        _link("https://acme.example/company-news.html"),
+        _link("https://acme.example/company-careers.html"),
+        _link("https://acme.example/leadership"),
+    ]
+    with disable_model_calls():
+        selected = select_links_with_llm(
+            products + company, "Acme Corp", "https://acme.example", max_links=8
+        )
+
+    # Every company page wins a slot; capped siblings only backfill leftovers.
+    assert all(link.url in selected for link in company)
+    assert len(selected) == 8
+
+
 def test_scraper_does_not_import_research_orchestration() -> None:
     """Keep data collection independent from the orchestration hub."""
 

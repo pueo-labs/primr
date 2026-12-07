@@ -75,6 +75,30 @@ class TestHappyPath:
         # Should be the first model in the analysis chain
         assert calls[0] == ANALYSIS_FALLBACK_CHAIN.models[0]
 
+    @pytest.mark.parametrize("role", [LLMRole.REASONING, LLMRole.WRITING])
+    def test_gateway_route_is_tried_before_the_chain_head(
+        self, fresh_breaker, all_keys_set, monkeypatch, role
+    ):
+        """A gateway-routed run must not open a second billing service.
+
+        Regression: callers without a preference started at the chain head,
+        an xAI model, even when every role was routed through OpenRouter.
+        """
+        from primr.ai.routing import Role, pick_model_for_role
+
+        monkeypatch.setenv("OPENROUTER_API_KEY", "fake")
+        monkeypatch.setenv("PRIMR_OPENROUTER_ENABLED", "1")
+        calls: list[str] = []
+
+        def fake_llm(prompt: str, *, model: str, **kw) -> str:
+            calls.append(model)
+            return "ok"
+
+        call_with_failover(role, "prompt", grok_llm_fn=fake_llm)
+
+        assert calls == [pick_model_for_role(Role(role.value))]
+        assert calls[0].startswith(("openai/", "deepseek/", "google/"))
+
     def test_kwargs_forwarded_to_grok_llm(self, fresh_breaker, all_keys_set):
         captured: dict = {}
 

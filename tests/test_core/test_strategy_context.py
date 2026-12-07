@@ -81,3 +81,15 @@ def test_snapshot_cleanup_runs_when_consumer_raises(tmp_path: Path):
 
     assert snapshot_path is not None
     assert not snapshot_path.exists()
+
+
+def test_missing_optional_context_is_skipped_without_a_rejection_warning(tmp_path, caplog):
+    import logging
+
+    with (
+        caplog.at_level(logging.DEBUG),
+        stable_vendor_context_snapshots([str(tmp_path / "never-generated.md")]) as snapshots,
+    ):
+        assert snapshots == ()
+    assert "absent" in caplog.text
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]

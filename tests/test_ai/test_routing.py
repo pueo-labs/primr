@@ -448,6 +448,32 @@ class TestLegacyTypeMapping:
             for legacy_type in ("analysis", "reasoning"):
                 assert pick_model_for_legacy_type(legacy_type) == PrimrModels.GROK_MODEL
 
+    def test_writing_stage_type_routes_to_writing_role(self) -> None:
+        """Stage routes pass "writing"; it must not fall through to utility."""
+        from primr.config.models import ModelRegistry
+
+        env = _scrubbed_env(OPENROUTER_API_KEY="test-openrouter", PRIMR_OPENROUTER_ENABLED="1")
+        with patch.dict("os.environ", env, clear=True):
+            assert pick_model_for_legacy_type("writing") == ModelRegistry.OPENROUTER_GPT_6_LUNA.name
+            assert pick_model_for_legacy_type("writing") == pick_model_for_role(Role.WRITING)
+
+    def test_every_stage_route_type_is_mapped(self) -> None:
+        """An unmapped literal silently routes a stage to the utility model."""
+        import ast
+        from pathlib import Path
+
+        from primr.ai.routing import LEGACY_TYPE_TO_ROLE
+
+        src = Path(__file__).resolve().parents[2] / "src" / "primr"
+        used: set[str] = set()
+        for path in src.rglob("*.py"):
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.keyword) and node.arg == "legacy_model_type":
+                    if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                        used.add(node.value.value)
+        assert used, "expected stage routes to pass literal legacy_model_type values"
+        assert used <= set(LEGACY_TYPE_TO_ROLE), sorted(used - set(LEGACY_TYPE_TO_ROLE))
+
     def test_unknown_type_defaults_to_utility(self) -> None:
         # Unknown legacy strings should not crash; they map to utility role
         # so the call lands on a cheap model instead of an expensive Pro one.

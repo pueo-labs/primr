@@ -143,15 +143,11 @@ def observed_session_spend() -> float:
         )
         provider_cost += PrimrModels.calculate_recorded_cost(cost_model, direct_tokens)[0]
 
-    from primr.ai.providers.registry import _PROVIDER_INSTANCES
-
-    for provider in list(_PROVIDER_INSTANCES.values()):
-        for model_name, direct_tokens in provider.get_usage_by_model().items():
-            cost_model = (
-                model_name if PrimrModels.get_model_config(model_name) else PrimrModels.FLASH_MODEL
-            )
-            provider_cost += PrimrModels.calculate_recorded_cost(cost_model, direct_tokens)[0]
-
+    # Provider instances also accumulate per-call usage, but every chat path
+    # already mirrors that call into one of the ledgers above. Summing the
+    # instance counters as well priced each call twice, once at the exact
+    # billed cost and again at the registry ceiling, so runs reported about
+    # double their real spend and budget checkpoints tripped early.
     return grok_cost + flash_cost + provider_cost
 
 
