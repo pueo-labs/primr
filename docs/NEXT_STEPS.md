@@ -1,6 +1,6 @@
 # Next Steps
 
-Released baseline: **v1.39.46**
+Released baseline: **v1.39.47**
 
 Next implementation candidate: **v1.40.0**
 
@@ -40,6 +40,11 @@ product.
 
 ## Current executable card
 
+v1.39.47 fixes session spend double-counting, writing-stage routing,
+per-request dry-run pricing (#361), failover route anchoring, quiet optional
+context skips, keyless link-selection sibling caps, and adds YAML-rendered
+Primr Zero host briefs with a resumable long-form drafting workflow synced
+across all skill mirrors. That patch does not finish the Overview read.
 v1.39.46 echoes the parsed company and URL in keyless dry-run hints, adds
 titles and annotations to all 17 MCP tools, aligns repo `skills/` frontmatter
 with the Agent Skills specification, adopts the shared `AGENTS.md` baseline
@@ -287,7 +292,7 @@ support. Use the [compatibility review](ROADMAP_REVIEW.md) as a dated evidence
 snapshot, then recheck primary sources when upgrading. Keep transport and
 installed-layout regressions in the normal free release gate.
 
-## Version gates after v1.39.46
+## Version gates after v1.39.47
 
 Later bands advance in dependency order. A version is cut when its exit criteria
 hold, not because a date or effort estimate was written down.
