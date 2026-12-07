@@ -240,11 +240,14 @@ def _extract_context_summary(content: str) -> dict:
     for match in re.finditer(r"^## (.+)$", content, re.MULTILINE):
         sections.append(match.group(1))
 
-    # Count key elements
-    has_quick_start = "Quick Start" in content
-    has_negative_constraints = "NEVER" in content or "Negative Constraints" in content
-    has_verification = "Verification" in content
-    has_progressive_disclosure = "<details>" in content
+    # Count key elements (supports both baseline v1 and legacy AGENTS.md layouts)
+    has_quick_start = "Quick Start" in content or "## Layout and seams" in content
+    has_negative_constraints = any(
+        marker in content
+        for marker in ("NEVER", "Negative Constraints", "## Repository gates", "Never ")
+    )
+    has_verification = "Verification" in content or "## Verify" in content
+    has_progressive_disclosure = "<details>" in content or "## Deeper docs" in content
 
     return {
         "sections": sections,
@@ -257,21 +260,19 @@ def _extract_context_summary(content: str) -> dict:
 
 def _extract_quick_start(content: str) -> str | None:
     """
-    Extract the Quick Start section content.
+    Extract the Quick Start or baseline overview/seams section content.
     """
     import re
 
-    # Find Quick Start section
-    match = re.search(
-        r"## Quick Start.*?\n(.*?)(?=\n---|\n## [^#])", content, re.DOTALL | re.IGNORECASE
-    )
-
-    if match:
-        # Return just the content, not the header
-        quick_start = match.group(1).strip()
-        # Limit to first 1000 chars for summary
-        if len(quick_start) > 1000:
-            quick_start = quick_start[:1000] + "..."
-        return quick_start
+    for pattern in (
+        r"## Quick Start.*?\n(.*?)(?=\n---|\n## [^#])",
+        r"## Layout and seams.*?\n(.*?)(?=\n---|\n<!--|\n## [^#])",
+    ):
+        match = re.search(pattern, content, re.DOTALL | re.IGNORECASE)
+        if match:
+            quick_start = match.group(1).strip()
+            if len(quick_start) > 1000:
+                quick_start = quick_start[:1000] + "..."
+            return quick_start
 
     return None
