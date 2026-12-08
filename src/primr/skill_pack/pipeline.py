@@ -208,7 +208,7 @@ def run_skill_pack_pipeline(
                     stack.enter_context(
                         tempfile.TemporaryDirectory(prefix="primr-skill-from-file-")
                     )
-                )
+                ).resolve()
                 report_text = _read_trusted_evidence_file(working_dir, working_dir.parent)
                 (staged_dir / "report.md").write_text(report_text, encoding="utf-8")
                 working_dir = staged_dir
