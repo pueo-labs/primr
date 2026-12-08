@@ -151,7 +151,10 @@ def _check_search_connectivity(all_passed: bool, warnings_count: int) -> tuple[b
         if response.status_code == 200:
             console.ok("Google Search API working")
         elif response.status_code == 400:
-            error_detail = response.json().get("error", {}).get("message", "Bad Request")
+            try:
+                error_detail = response.json().get("error", {}).get("message", "Bad Request")
+            except (ValueError, AttributeError):
+                error_detail = "Bad Request"
             console.error(f"Google Search API config invalid: {error_detail}")
             console.info(
                 "  Check SEARCH_ENGINE_ID at: "

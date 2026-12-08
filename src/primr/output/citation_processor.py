@@ -96,7 +96,7 @@ class CitationProcessor:
             url = match.group(2)
 
             # Skip non-http URLs (mailto:, tel:, etc.)
-            if not url.startswith(("http://", "https://")):
+            if not url.lower().startswith(("http://", "https://")):
                 return str(match.group(0))  # Keep original
 
             safe_url = public_web_url(url)
@@ -206,9 +206,9 @@ class CitationProcessor:
             query = ""
             if parsed.query:
                 params = parse_qs(parsed.query)
-                clean_params = {
-                    k: v for k, v in params.items() if k.lower() not in self.TRACKING_PARAMS
-                }
+                clean_params = sorted(
+                    (k, v) for k, v in params.items() if k.lower() not in self.TRACKING_PARAMS
+                )
                 if clean_params:
                     query = urlencode(clean_params, doseq=True)
 

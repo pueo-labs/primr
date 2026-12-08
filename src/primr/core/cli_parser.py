@@ -305,7 +305,9 @@ def _determine_command(
     if getattr(args, "qa_recent", None) is not None:
         return command_factory("qa-recent")
 
-    if getattr(args, "enrich", False) and getattr(args, "batch", None):
+    if getattr(args, "enrich", False) and (
+        getattr(args, "batch", None) or getattr(args, "csv", None)
+    ):
         return command_factory("enrich")
 
     if getattr(args, "batch", None):

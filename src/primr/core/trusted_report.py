@@ -198,9 +198,14 @@ def _create_stable_snapshot(report: TrustedReport, destination_dir: Path) -> Pat
         )
         snapshot_path = Path(snapshot_name)
         snapshot_digest = hashlib.sha256()
+        bytes_copied = 0
+        max_bytes = report.size
         with os.fdopen(snapshot_fd, "wb") as target, os.fdopen(source_fd, "rb") as source:
             source_fd = -1
-            while chunk := source.read(1024 * 1024):
+            while chunk := source.read(min(1024 * 1024, max_bytes - bytes_copied + 1)):
+                bytes_copied += len(chunk)
+                if bytes_copied > max_bytes:
+                    raise ReportSnapshotError("Report file grew while it was copied")
                 target.write(chunk)
                 snapshot_digest.update(chunk)
             target.flush()

@@ -424,12 +424,17 @@ class RateLimiter:
         "doctor": 10,
         "research_company": 2,  # Expensive operation
         "generate_strategy": 5,
+        "generate_skill_pack": 3,
+        "delegate_to_agent": 5,
+        "save_hypothesis": 20,
+        "read_resource": 60,
         "check_jobs": 10,
         "run_qa": 10,
         "clear_jobs": 10,
         "cancel_job": 10,
         "unknown_tool": 10,
     }
+    _MAX_TRACKED_CLIENTS = 1024
 
     def __init__(self, window_minutes: int = 1):
         self._clients: dict[str, dict[str, ClientRateState]] = defaultdict(
@@ -498,7 +503,25 @@ class RateLimiter:
                 self._clients[client_id][tool_name].add_request()
             return result
 
+    def _evict_idle_clients_unlocked(self) -> None:
+        if len(self._clients) < self._MAX_TRACKED_CLIENTS:
+            return
+        idle = [
+            cid
+            for cid, buckets in self._clients.items()
+            if all(state.count_in_window(self._window) == 0 for state in buckets.values())
+        ]
+        for cid in idle:
+            self._clients.pop(cid, None)
+        if len(self._clients) >= self._MAX_TRACKED_CLIENTS:
+            # Drop oldest inserted entries to cap memory strictly
+            overflow = len(self._clients) - self._MAX_TRACKED_CLIENTS + 1
+            for cid in list(self._clients.keys())[:overflow]:
+                self._clients.pop(cid, None)
+
     def _check_unlocked(self, client_id: str, tool_name: str) -> RateLimitResult:
+        if client_id not in self._clients:
+            self._evict_idle_clients_unlocked()
         limit = self.get_limit(tool_name)
         state = self._clients[client_id][tool_name]
         count = state.count_in_window(self._window)

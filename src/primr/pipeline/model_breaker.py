@@ -265,8 +265,9 @@ class ModelCircuitBreaker:
         )
 
     def reset(self) -> None:
-        """Reset all model circuit breakers."""
+        """Reset all model circuit breakers and daily quota exhaustion markers."""
         self._breaker.reset_all()
+        self._quota_exhausted.clear()
 
     # =========================================================================
     # QUOTA-AWARE EXTENSIONS
@@ -365,7 +366,8 @@ class ModelCircuitBreaker:
         for _iteration in range(max_iterations):
             model = self.select_model(chain)
             if model in tried_models:
-                # We've cycled back — all remaining options exhausted
+                self._breaker.release_half_open_slot(model)
+                # We've cycled back - all remaining options exhausted
                 raise RuntimeError(
                     f"All models in fallback chain '{chain.name}' are unavailable "
                     f"(tried: {tried_models})"
@@ -390,6 +392,9 @@ class ModelCircuitBreaker:
                     exc,
                     chain.name,
                 )
+            except Exception:
+                self.record_failure(model)
+                raise
 
         # Should never reach here, but guard against it
         raise RuntimeError(

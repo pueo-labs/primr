@@ -302,7 +302,7 @@ async def _handle_query_roadmap(
                 ),
             )
         ]
-    except Exception as e:
+    except Exception:
         logger.exception("Roadmap query failed")
         return [
             TextContent(
@@ -311,11 +311,29 @@ async def _handle_query_roadmap(
                     {
                         "error": True,
                         "error_type": "roadmap_query_failed",
-                        "message": str(e),
+                        "message": "Roadmap query failed (see server logs)",
                     }
                 ),
             )
         ]
+
+
+def _scoped_memory_path(mcp_server: MCPServerContext) -> Any:
+    """Return a tenant-isolated memory directory for non-stdio HTTP callers."""
+    import hashlib
+    from pathlib import Path
+
+    from primr.mcp_server.resource_auth import caller_client_id, caller_is_local_stdio
+    from primr.utils.user_cache import get_user_data_subdir
+
+    base_path = getattr(mcp_server, "_memory_path", None)
+    if caller_is_local_stdio(mcp_server):
+        return Path(base_path) if base_path is not None else None
+
+    client_id = caller_client_id(mcp_server)
+    tenant_key = hashlib.sha256(client_id.encode("utf-8")).hexdigest()[:16]
+    root = Path(base_path) if base_path is not None else get_user_data_subdir("research_memory")
+    return root / "tenants" / tenant_key
 
 
 async def _handle_get_hypotheses(
@@ -335,9 +353,22 @@ async def _handle_get_hypotheses(
     topic = arguments.get("topic")
     include_expired = arguments.get("include_expired", False)
 
+    if not isinstance(company, str) or not company.strip() or len(company) > 200:
+        return [
+            TextContent(
+                type="text",
+                text=json.dumps(
+                    {
+                        "error": True,
+                        "error_type": "invalid_company",
+                        "message": "company must be a non-empty string (<= 200 chars)",
+                    }
+                ),
+            )
+        ]
+
     try:
-        memory_path = getattr(mcp_server, "_memory_path", None)
-        memory = ResearchMemory(storage_path=memory_path)
+        memory = ResearchMemory(storage_path=_scoped_memory_path(mcp_server))
 
         # Convert confidence string to enum if provided
         confidence = None
@@ -379,7 +410,7 @@ async def _handle_get_hypotheses(
             )
         ]
 
-    except Exception as e:
+    except Exception:
         logger.exception("Get hypotheses failed")
         return [
             TextContent(
@@ -388,7 +419,7 @@ async def _handle_get_hypotheses(
                     {
                         "error": True,
                         "error_type": "get_hypotheses_failed",
-                        "message": str(e),
+                        "message": "Failed to retrieve hypotheses (see server logs)",
                     }
                 ),
             )
@@ -414,9 +445,32 @@ async def _handle_save_hypothesis(
     evidence = arguments.get("evidence")
     topic = arguments.get("topic", "")
 
+    if (
+        not isinstance(company, str)
+        or not company.strip()
+        or len(company) > 200
+        or not isinstance(hypothesis_id, str)
+        or not hypothesis_id.strip()
+        or len(hypothesis_id) > 128
+        or (claim is not None and (not isinstance(claim, str) or len(claim) > 4000))
+        or (evidence is not None and (not isinstance(evidence, str) or len(evidence) > 4000))
+        or (topic is not None and (not isinstance(topic, str) or len(topic) > 200))
+    ):
+        return [
+            TextContent(
+                type="text",
+                text=json.dumps(
+                    {
+                        "error": True,
+                        "error_type": "invalid_input",
+                        "message": "Invalid or oversized hypothesis input fields",
+                    }
+                ),
+            )
+        ]
+
     try:
-        memory_path = getattr(mcp_server, "_memory_path", None)
-        memory = ResearchMemory(storage_path=memory_path)
+        memory = ResearchMemory(storage_path=_scoped_memory_path(mcp_server))
 
         # Convert confidence string to enum
         try:
@@ -527,7 +581,7 @@ async def _handle_save_hypothesis(
                 )
             ]
 
-    except Exception as e:
+    except Exception:
         logger.exception("Save hypothesis failed")
         return [
             TextContent(
@@ -536,7 +590,7 @@ async def _handle_save_hypothesis(
                     {
                         "error": True,
                         "error_type": "save_hypothesis_failed",
-                        "message": str(e),
+                        "message": "Failed to save hypothesis (see server logs)",
                     }
                 ),
             )

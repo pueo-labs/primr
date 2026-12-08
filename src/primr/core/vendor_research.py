@@ -185,9 +185,16 @@ def get_vendor_research_path(vendor: str, month: str | None = None) -> Path:
     Returns:
         Path to vendor research file
     """
+    import re
+
+    vendor_key = vendor.strip().lower()
+    if vendor_key not in {"azure", "aws", "gcp", "agnostic", "private"}:
+        raise ValueError(f"Unsupported vendor for vendor research path: {vendor!r}")
     if month is None:
         month = datetime.now().strftime("%Y-%m")
-    filename = f"vendor-research-{vendor.lower()}-{month}.txt"
+    elif not re.fullmatch(r"\d{4}-\d{2}", month):
+        raise ValueError(f"Invalid vendor research month format (expected YYYY-MM): {month!r}")
+    filename = f"vendor-research-{vendor_key}-{month}.txt"
     new_path = get_vendor_research_dir() / filename
 
     legacy_path = Path(PROJECT_ROOT) / "vendor-research" / filename

@@ -7,6 +7,7 @@ import logging
 from datetime import datetime
 
 from ..config.models import PrimrModels
+from ..utils.content_sanitizer import fence_untrusted
 from .error_handler import (
     QAAnalysisError,
     QAErrorHandler,
@@ -185,7 +186,7 @@ Provide your analysis in this JSON format:
 }}
 
 REPORT CONTENT:
-{report.content}
+{fence_untrusted("REPORT_CONTENT", report.content)}
 
 Provide only the JSON response, no additional text."""
 

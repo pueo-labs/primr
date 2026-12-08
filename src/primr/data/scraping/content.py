@@ -682,10 +682,14 @@ def _extract_text_with_structure(element) -> str:
     if not element:
         return ""
 
+    from bs4 import Comment, Doctype, ProcessingInstruction
+
     lines = []
 
     for child in element.descendants:
-        if isinstance(child, NavigableString):
+        if isinstance(child, NavigableString) and not isinstance(
+            child, (Comment, Doctype, ProcessingInstruction)
+        ):
             text = str(child).strip()
             if text and text not in ["\n", "\t"]:
                 # Check if parent is a block element

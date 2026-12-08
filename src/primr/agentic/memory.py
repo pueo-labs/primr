@@ -52,7 +52,6 @@ import yaml  # type: ignore[import-untyped]
 
 from primr.agentic.errors import MemoryError
 from primr.agentic.models import ConfidenceLevel, Hypothesis
-from primr.utils.atomic_io import atomic_replace
 from primr.utils.security import mask_sensitive_data
 from primr.utils.user_cache import get_user_data_subdir
 
@@ -254,11 +253,12 @@ class ResearchMemory:
         Returns:
             Safe filename string
         """
-        # Convert to lowercase, replace spaces and special chars
         safe = company.lower()
         safe = re.sub(r"[^\w\s-]", "", safe)
         safe = re.sub(r"[\s]+", "_", safe)
-        return safe
+        if not safe.strip("._-"):
+            raise ValueError("Company name must contain at least one alphanumeric character")
+        return safe[:128]
 
     def _company_path(self, company: str) -> Path:
         """
@@ -337,17 +337,21 @@ class ResearchMemory:
         try:
             data = memory.to_dict()
             _raise_if_secret_payload(data, company=memory.company_name, file_path=path)
-            # Atomic write: write to temp file then rename, preventing corruption on crash
-            tmp_path = path.with_suffix(".tmp")
-            with open(tmp_path, "w", encoding="utf-8") as f:
-                yaml.dump(
-                    data,
-                    f,
-                    default_flow_style=False,
-                    allow_unicode=True,
-                    sort_keys=False,
-                )
-            atomic_replace(tmp_path, path)
+            from primr.utils.atomic_io import atomic_write_text
+            from primr.utils.fs_safety import (
+                path_contains_link_or_reparse_point,
+                path_is_linked_or_nonregular_file,
+            )
+
+            if path_contains_link_or_reparse_point(path) or path_is_linked_or_nonregular_file(path):
+                raise OSError(f"Refusing to write memory through link or reparse point: {path}")
+            rendered = yaml.dump(
+                data,
+                default_flow_style=False,
+                allow_unicode=True,
+                sort_keys=False,
+            )
+            atomic_write_text(path, rendered)
         except OSError as e:
             raise MemoryError(
                 message=f"Cannot write memory file: {e}",

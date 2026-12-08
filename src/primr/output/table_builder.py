@@ -176,10 +176,12 @@ class TableBuilder:
 
     def _apply_professional_style(self, table: Table) -> None:
         """Apply professional style: blue header, alternating rows, subtle borders."""
-        # Set column widths
+        # Set column widths proportionally within standard 6.5" printable width
+        num_cols = max(1, len(table.columns))
+        col_width = Inches(min(2.5, 6.5 / num_cols))
         for col in table.columns:
             for cell in col.cells:
-                cell.width = Inches(2.5)
+                cell.width = col_width
 
         # Style header row (first row)
         if table.rows:

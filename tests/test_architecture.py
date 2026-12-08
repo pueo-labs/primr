@@ -57,7 +57,7 @@ FILE_LINE_CEILINGS: dict[str, int] = {
     # research_agent.py and cli.py remain below their committed-main baselines.
     # These ceilings track the current measured sizes and may only shrink.
     "core/research_agent.py": 3968,
-    "core/cli.py": 2438,
+    "core/cli.py": 2437,
     "ai/deep_research.py": 3812,
     "data/scraping/browsers.py": 1833,
     "data/hiring_signals.py": 1571,
@@ -68,7 +68,7 @@ FILE_LINE_CEILINGS: dict[str, int] = {
     # cli.py decomposition; pinned here now that it exceeds the new-file cap.
     "core/cli_batch_runtime.py": 1042,
     "agentic/hooks.py": 1010,
-    "data/scraping/orchestrator.py": 1064,
+    "data/scraping/orchestrator.py": 1058,
     "data/scraping/structured_content.py": 1023,
 }
 

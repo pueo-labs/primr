@@ -145,15 +145,20 @@ class AuthConfig:
                     "cryptographically random secret before exposing the server publicly."
                 )
 
-        # L4: Optional admin token max age
+        # L4: Optional admin token max age - fail closed in cloud mode
         max_age_str = os.environ.get("MCP_ADMIN_TOKEN_MAX_AGE_HOURS")
         admin_token_max_age_hours: float | None = None
         if max_age_str:
             try:
                 admin_token_max_age_hours = float(max_age_str)
-                if not math.isfinite(admin_token_max_age_hours):
-                    raise ValueError("value must be finite")
-            except ValueError:
+                if not math.isfinite(admin_token_max_age_hours) or admin_token_max_age_hours <= 0:
+                    raise ValueError("value must be a positive finite number")
+            except ValueError as exc:
+                if is_cloud:
+                    raise ValueError(
+                        f"Invalid MCP_ADMIN_TOKEN_MAX_AGE_HOURS value: {max_age_str!r}. "
+                        "Must be a positive finite number of hours."
+                    ) from exc
                 logger.warning(
                     f"Invalid MCP_ADMIN_TOKEN_MAX_AGE_HOURS value: {max_age_str!r}. Ignoring."
                 )
@@ -488,7 +493,11 @@ class PrimrTokenVerifier:
             return "Invalid subject claim"
         if any(ord(character) < 32 or ord(character) == 127 for character in subject):
             return "Invalid subject claim"
-        if subject.casefold() in RESERVED_CLIENT_IDS:
+        import re
+
+        if subject.casefold() in RESERVED_CLIENT_IDS or re.fullmatch(
+            r"admin-[0-9a-f]{12}", subject.casefold()
+        ):
             return "Reserved subject claim"
 
         # Remote JWTs must expire. Static admin tokens are the no-exp path.

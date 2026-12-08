@@ -29,7 +29,11 @@ async def get_cloud_diagnostics() -> dict[str, Any]:
     try:
         import httpx
 
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(
+            timeout=10.0,
+            trust_env=False,
+            follow_redirects=False,
+        ) as client:
             response = await client.get(f"{control_plane_url}/healthz")
             diagnostics["container_app_health"] = {
                 "status": "ok" if response.status_code == 200 else "error",

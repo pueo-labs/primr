@@ -216,7 +216,16 @@ def register_resources(server: Server, mcp_server: MCPServerContext) -> None:
     @audit_resource_reads(lambda: mcp_server)
     async def read_resource(uri: str) -> list[ReadResourceContents]:
         """Read a resource by URI."""
+        from primr.mcp_server.resource_auth import caller_can_read_resources
+
         uri_str = str(uri)
+        if not caller_can_read_resources(mcp_server):
+            return _json_contents(
+                {
+                    "error": "insufficient_scope",
+                    "message": "Resource reads require the 'read' scope.",
+                }
+            )
 
         # Try agentic resources first
         agentic_result = read_agentic_resource(uri_str, mcp_server)

@@ -435,11 +435,13 @@ class ScrapeOrchestrator:
             cached_raw = self.cache.get_raw(url)
             if cached_raw is not None:
                 logger.debug(f"Cache hit for {url}")
-
-                # Extract text from cached content (use reader mode for cleaner output)
-                extracted = extract_main_content(cached_raw)
+                cached_type = detect_content_type(cached_raw, None)
+                extracted = self.cache.get_extracted(url) or (
+                    extract_text_from_pdf_via_llm(cached_raw) or ""
+                    if cached_type == "pdf"
+                    else extract_main_content(cached_raw)
+                )
                 validation = validate_content(extracted, url) if extracted else None
-
                 result = ScrapeResult(
                     url=url,
                     success=True,
@@ -447,13 +449,11 @@ class ScrapeOrchestrator:
                     extracted_text=extracted,
                     tier="cache",
                     cached=True,
-                    content_type="text/html",
+                    content_type="application/pdf" if cached_type == "pdf" else "text/html",
                     validation=validation,
                 )
-
                 if self.trace_logger:
                     self.trace_logger.log(result)
-
                 return result
 
         # 2. Check if host is hard-blocked
@@ -621,6 +621,13 @@ class ScrapeOrchestrator:
                 self._random_delay()
                 continue
 
+            # Record HTTP 429 cooldown and rate-limiter backoff across all tiers.
+            if tier_result.http_status == 429:
+                from .rate_limit_state import record_rate_limit
+
+                record_rate_limit(host, reason=f"HTTP 429 on tier {tier.name}")
+                self.rate_limiter.backoff(host)
+
             # Check if request succeeded at network level
             if not tier_result.success:
                 _ek = getattr(tier_result.error_type, "value", tier_result.error_type)
@@ -629,17 +636,6 @@ class ScrapeOrchestrator:
                 else:
                     consecutive_failures = 1
                     last_error_type = _ek
-
-                # If the server explicitly rate-limited us, record it so
-                # future requests against this host skip straight to public
-                # fallbacks instead of grinding through tiers.
-                if tier_result.http_status == 429:
-                    from .rate_limit_state import record_rate_limit
-
-                    record_rate_limit(
-                        host,
-                        reason=f"HTTP 429 on tier {tier.name}",
-                    )
 
                 # Check if it's a hard block (stop escalation)
                 if tier_result.error_type == ErrorType.HARD_BLOCK:
@@ -854,7 +850,6 @@ class ScrapeOrchestrator:
 
                 host_state.last_clearance_ts = datetime.now()
 
-            # Cache raw content (if available - vision tier may only have screenshot)
             if tier_result.raw_content:
                 self.cache.set_raw(url, tier_result.raw_content)
 
@@ -944,7 +939,6 @@ class ScrapeOrchestrator:
                     validation.reason,
                 )
 
-            # Cache extracted text
             if extracted:
                 self.cache.set_extracted(url, extracted)
 

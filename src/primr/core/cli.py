@@ -1101,13 +1101,13 @@ def _format_vendor_research_freshness() -> str:
 
 def _handle_enrich(config: CLIConfig) -> int:
     """Handle batch enrich command."""
-    if not config.batch_file:
+    batch_path = config.batch_file or config.csv_file
+    if not batch_path:
         return _batch_handler_error(
             config,
             'No batch file specified. Usage: primr --batch "file.xlsx" --enrich',
             operation="batch_enrich",
         )
-
     unsupported = _unsupported_enrich_option(config)
     if unsupported:
         return _batch_handler_error(
@@ -1115,9 +1115,8 @@ def _handle_enrich(config: CLIConfig) -> int:
             f"{unsupported} is not supported for batch enrichment.",
             operation="batch_enrich",
         )
-
     return enrich_batch(
-        config.batch_file,
+        batch_path,
         industry=config.industry,
         limit=config.limit,
         mode=config.mode,

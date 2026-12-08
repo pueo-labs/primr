@@ -135,9 +135,9 @@ class RateLimiter:
         """Wait until token available, with jitter."""
         while True:
             with self._lock:
-                # Refill tokens based on time elapsed
+                # Refill tokens based on elapsed time (clamped non-negative against clock skew)
                 now = time.time()
-                elapsed = now - self._last_refill[host]
+                elapsed = max(0.0, now - self._last_refill[host])
                 refill = elapsed * (self.config.per_host_requests_per_minute / 60.0)
 
                 self._tokens[host] = min(self._tokens[host] + refill, self._burst_capacity)

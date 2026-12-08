@@ -152,6 +152,37 @@ class PrimrAgentExecutor(AgentExecutor):
                 await self._enqueue_scope_denial(skill_id, decision, context, event_queue)
                 return
 
+            rate_limiter = getattr(self._mcp, "rate_limiter", None)
+            if rate_limiter is not None and hasattr(rate_limiter, "check_and_record"):
+                bucket = (
+                    "estimate_run"
+                    if skill_id == "estimate_research"
+                    else "read_resource"
+                    if skill_id in A2A_RESOURCE_READ_SKILLS
+                    else logged_skill
+                )
+                rate_result = rate_limiter.check_and_record(_a2a_client_id(self._mcp), bucket)
+                if not getattr(rate_result, "allowed", True):
+                    retry_after = getattr(rate_result, "retry_after_seconds", 60)
+                    audit_payload = {
+                        "error": True,
+                        "error_type": "rate_limit_exceeded",
+                        "retry_after_seconds": retry_after,
+                    }
+                    await event_queue.enqueue_event(
+                        new_agent_text_message(
+                            json.dumps(
+                                {
+                                    "error": True,
+                                    "error_type": "rate_limit_exceeded",
+                                    "message": f"Rate limit exceeded. Retry after {retry_after}s.",
+                                    "retry_after_seconds": retry_after,
+                                }
+                            )
+                        )
+                    )
+                    return
+
             if skill_id == "estimate_research":
                 audit_payload = await self._handle_estimate(text, event_queue)
             elif skill_id == "research_company":

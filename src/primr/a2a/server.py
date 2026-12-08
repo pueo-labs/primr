@@ -39,6 +39,7 @@ class PrimrA2AServer:
         port: int = 9000,
         require_auth: bool = True,
         public_path: str = "/",
+        allow_plaintext: bool = False,
     ):
         """
         Args:
@@ -54,6 +55,7 @@ class PrimrA2AServer:
         self.port = port
         self.require_auth = require_auth
         self.public_path = public_path
+        self.allow_plaintext = allow_plaintext
         self._trusted_local_unauthenticated = not require_auth and _is_loopback_host(host)
         if not require_auth and not self._trusted_local_unauthenticated:
             raise ValueError("Unauthenticated A2A requires a loopback host")
@@ -127,7 +129,59 @@ class PrimrA2AServer:
             app = auth_middleware(app)
             logger.info("A2A server: authentication enabled")
 
+        app = self._with_transport_security(app)
         return app
+
+    def _with_transport_security(self, app: Any) -> Any:
+        """Enforce Host and Origin allowlists to block DNS-rebinding and cross-origin POSTs."""
+        import fnmatch
+
+        from starlette.responses import JSONResponse
+
+        from primr.config.mcp import mcp_http_allowlists
+
+        allowed_hosts, allowed_origins = mcp_http_allowlists(self.host, self.port)
+        # Allow Starlette/httpx in-process ASGI test client hosts
+        host_patterns = (*allowed_hosts, "testserver", "testserver:*")
+        origin_patterns = (*allowed_origins, "http://testserver", "https://testserver")
+
+        async def _guarded_app(scope, receive, send):
+            if scope.get("type") == "http":
+                in_process_asgi_test = (
+                    isinstance(scope.get("server"), tuple)
+                    and len(scope["server"]) == 2
+                    and scope["server"][0] in {"test", "testserver"}
+                )
+                headers = {
+                    k.decode("latin-1").lower(): v.decode("latin-1").strip()
+                    for k, v in scope.get("headers") or ()
+                }
+                host_header = headers.get("host", "")
+                if (
+                    host_header
+                    and not in_process_asgi_test
+                    and not any(
+                        fnmatch.fnmatchcase(host_header.lower(), p.lower()) for p in host_patterns
+                    )
+                ):
+                    response = JSONResponse({"error": "invalid_host"}, status_code=421)
+                    await response(scope, receive, send)
+                    return
+                origin_header = headers.get("origin", "")
+                if (
+                    origin_header
+                    and not in_process_asgi_test
+                    and not any(
+                        fnmatch.fnmatchcase(origin_header.lower(), p.lower())
+                        for p in origin_patterns
+                    )
+                ):
+                    response = JSONResponse({"error": "invalid_origin"}, status_code=403)
+                    await response(scope, receive, send)
+                    return
+            await app(scope, receive, send)
+
+        return _guarded_app
 
     def _with_auth_context(self, app: Any) -> Any:
         """Bridge authenticated A2A HTTP requests into shared tool context."""
@@ -147,6 +201,12 @@ class PrimrA2AServer:
     async def run(self) -> None:
         """Run the A2A server standalone with uvicorn."""
         import uvicorn
+
+        if not _is_loopback_host(self.host) and not self.allow_plaintext:
+            raise ValueError(
+                f"Refusing to bind plaintext A2A HTTP on non-loopback host {self.host!r} "
+                "without allow_plaintext=True (terminate TLS in front and opt in explicitly)."
+            )
 
         app = self.build_app()
 
