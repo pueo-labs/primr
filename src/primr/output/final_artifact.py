@@ -230,9 +230,15 @@ def _restore_collapsed_markdown(content: str) -> str:
     # "| cell | cell | | ---- | ---- |" the transition between rows is a
     # closing "|" followed by whitespace and an opening "|". Insert a
     # newline between them. Also break the FIRST row of a table out of the
-    # preceding prose ("...summary sentence. | Phase | Focus |").
+    # preceding prose ("...summary sentence. | Phase | Focus |") without
+    # splitting existing multi-column table rows that already start with "|".
     repaired = re.sub(r"\| +\|", "|\n|", repaired)
-    repaired = re.sub(r"(?<=[.!?)\"'*\s])(\|\s+[A-Z][^\n|]*?\|)", r"\n\1", repaired)
+    repaired = "\n".join(
+        line
+        if line.lstrip().startswith("|")
+        else re.sub(r"(?<=[.!?)\"'*]) +(\|\s+[A-Z][^\n|]*?\|)", r"\n\1", line)
+        for line in repaired.split("\n")
+    )
 
     # Collapse any 3+ consecutive blank lines introduced by the splits.
     repaired = re.sub(r"\n{3,}", "\n\n", repaired)

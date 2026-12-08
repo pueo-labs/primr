@@ -13,6 +13,7 @@ working folder (diagnostics never fail the run).
 
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import time
@@ -59,6 +60,7 @@ def _maybe_apply_label_honesty(report_content: str, folder_path: str) -> str:
         return report_content
     route_start = time.monotonic()
     route: StageModelRoute | None = None
+    usage_before: Any | None = None
     try:
         from primr.ai import stage_routing
 
@@ -80,12 +82,25 @@ def _maybe_apply_label_honesty(report_content: str, folder_path: str) -> str:
             )
             logger.debug("Label-honesty pass skipped: %s", failure)
             return report_content
+        usage_before = stage_routing.capture_stage_usage()
     except Exception as route_err:
         logger.debug("Label-honesty route resolution failed: %s", route_err)
     try:
         from primr.qa.label_honesty import apply_label_honesty
 
-        result = apply_label_honesty(report_content)
+        call_kwargs: dict[str, Any] = {}
+        if route is not None and route.model_name:
+            try:
+                sig = inspect.signature(apply_label_honesty)
+            except (TypeError, ValueError):
+                sig = None
+            if sig is not None and (
+                "model" in sig.parameters
+                or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
+            ):
+                call_kwargs["model"] = route.model_name
+
+        result = apply_label_honesty(report_content, **call_kwargs)
         with open(os.path.join(folder_path, "_label_honesty.json"), "w", encoding="utf-8") as _lf:
             json.dump(result.to_dict(), _lf, indent=2)
         if route is not None:
@@ -98,6 +113,9 @@ def _maybe_apply_label_honesty(report_content: str, folder_path: str) -> str:
                 input_items=1,
                 output_items=len(result.downgrades) if result.changed else 0,
                 duration_seconds=time.monotonic() - route_start,
+                usage_delta=stage_routing_mod.stage_usage_delta(usage_before)
+                if usage_before is not None
+                else None,
             )
         if result.changed:
             console.info(
@@ -228,6 +246,13 @@ def polish_and_gate_fast_report(
                 report_content,
                 unresolved_contradictions=unresolved_contradictions,
             )
+    # Capture fast.trust_polish usage delta before the optional fast.label_honesty
+    # pass runs so label-honesty calls are not attributed to fast.trust_polish.
+    trust_usage_delta = (
+        stage_routing.stage_usage_delta(usage_before) if usage_before is not None else None
+    )
+    trust_duration_seconds = time.monotonic() - route_start
+
     # Opt-in label-honesty pass: downgrade confidence labels that don't trace to
     # their cited source. Runs on the final, citation-repaired content so the
     # labels are audited exactly as they ship. Default-off; recompute QA when it
@@ -284,10 +309,8 @@ def polish_and_gate_fast_report(
             outcome="selected",
             input_count=1,
             output_count=1,
-            duration_seconds=time.monotonic() - route_start,
-            usage_delta=stage_routing.stage_usage_delta(usage_before)
-            if usage_before is not None
-            else None,
+            duration_seconds=trust_duration_seconds,
+            usage_delta=trust_usage_delta,
         )
 
     return FastTrustResult(

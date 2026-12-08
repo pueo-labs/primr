@@ -33,10 +33,12 @@ def record_response(model: str, response: Any) -> None:
     metadata = getattr(response, "usage_metadata", None)
     if metadata is None:
         return
+    candidates_tokens = getattr(metadata, "candidates_token_count", 0) or 0
+    thoughts_tokens = getattr(metadata, "thoughts_token_count", 0) or 0
     record_usage(
         model,
         getattr(metadata, "prompt_token_count", 0) or 0,
-        getattr(metadata, "candidates_token_count", 0) or 0,
+        candidates_tokens + thoughts_tokens,
         getattr(metadata, "cached_content_token_count", 0) or 0,
     )
 

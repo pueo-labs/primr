@@ -20,6 +20,7 @@ import pytest
 
 from primr.skill_pack.config import SkillPackConfig, SkillPackFormat
 from primr.skill_pack.pipeline import run_skill_pack_pipeline
+from primr.skill_pack.schema import RoleProvenance
 
 
 def _write_evidence(working_dir: Path) -> None:
@@ -632,8 +633,62 @@ def test_pipeline_uses_from_jd_with_override_role(tmp_path: Path):
 
     assert len(pack.roles) == 1
     assert pack.roles[0].display_name == "Licensing Operations Analyst"
+    assert pack.roles[0].evidence.provenance == RoleProvenance.OVERRIDE
     assert artifacts.claude_tree_root is not None
     author_prompt = "\n".join(prompts)
     assert "Operator-Provided Role Brief" in author_prompt
     assert "reconciling enterprise license renewals" in author_prompt
     assert "vendor true-up reports" in author_prompt
+
+
+def test_pipeline_supports_direct_report_file_with_from_jd(tmp_path: Path):
+    report = tmp_path / "ExampleCo_Strategic_Overview_12-07-2026.md"
+    report.write_text(
+        "## Executive Summary\n\nExampleCo builds embedded storage.", encoding="utf-8"
+    )
+    jd = tmp_path / "role_brief.md"
+    jd.write_text("# Role Brief\nOwn embedded storage benchmarks.", encoding="utf-8")
+
+    def _mock(prompt: str, **_kwargs):
+        if "ROLE TO AUTHOR" in prompt or "author_skill" in prompt:
+            return json.dumps(
+                {
+                    "role_name": "storage-engineer",
+                    "skills": [
+                        {
+                            "name": "validating-storage-queries",
+                            "display_name": "Validating storage queries",
+                            "description": (
+                                "Use when the user asks to validate or benchmark embedded storage "
+                                "queries or review query latency regressions."
+                            ),
+                            "body": _GOOD_BODY.replace("dbt models", "storage benchmarks"),
+                            "canonical_skill_basis": None,
+                        }
+                    ],
+                }
+            )
+        raise AssertionError(f"Unexpected prompt: {prompt[:160]!r}")
+
+    config = SkillPackConfig(
+        roles_count=1,
+        skills_per_role=1,
+        formats=SkillPackFormat.CLAUDE,
+        max_refine_iterations=0,
+        run_pack_coherence_pass=False,
+        roles_override=["Storage Engineer"],
+        from_jd_path=str(jd),
+    )
+
+    with patch("primr.ai.grok_client.grok_llm", side_effect=_mock):
+        pack, artifacts = run_skill_pack_pipeline(
+            company_name="ExampleCo",
+            company_url=None,
+            working_dir=report,
+            config=config,
+            output_dir=tmp_path / "output",
+        )
+
+    assert len(pack.roles) == 1
+    assert pack.roles[0].evidence.provenance == RoleProvenance.OVERRIDE
+    assert artifacts.claude_tree_root is not None

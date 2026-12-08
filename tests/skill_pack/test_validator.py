@@ -2460,3 +2460,14 @@ def test_clean_pack_passes_with_no_hard_findings():
     )
     report = validate_pack(pack)
     assert report.passed
+
+
+def test_optional_gotchas_section_does_not_fail_body_sec():
+    skill = _good_skill()
+    skill.body = (
+        skill.body
+        + "\n\n## Gotchas\n\nSee references/gotchas.md for the current list of observed failure modes."
+    )
+    issues = validate_skill(skill, role_name="data-engineer")
+    hard_codes = [i.code for i in issues if i.severity == IssueSeverity.HARD]
+    assert "BODY-SEC" not in hard_codes

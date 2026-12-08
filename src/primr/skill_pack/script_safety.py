@@ -366,6 +366,13 @@ def _visible_command_candidates(text: str) -> list[str]:
     candidates: list[str] = []
     for raw_candidate in raw_candidates:
         for line_candidate in raw_candidate.splitlines():
+            stripped_line = line_candidate.strip()
+            if (
+                len(stripped_line) >= 2
+                and stripped_line.startswith("|")
+                and stripped_line.endswith("|")
+            ):
+                line_candidate = stripped_line[1:-1]
             for sentence_candidate in re.split(r"(?<=[.!?;])\s+", line_candidate):
                 structural_candidate = sentence_candidate.lstrip(" \t#>*+-(")
                 if not structural_candidate:

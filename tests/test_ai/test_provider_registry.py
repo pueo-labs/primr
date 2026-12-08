@@ -203,3 +203,10 @@ def test_explicit_local_endpoint_is_configured_and_used():
         entry = get_available_providers()[0]
         provider = build_provider(entry)
         assert provider._base_url == "http://localhost:12345/v1"
+
+
+def test_ollama_base_url_without_v1_is_normalized():
+    with patch.dict("os.environ", {"OLLAMA_BASE_URL": "http://localhost:11434/"}, clear=True):
+        entry = get_available_providers()[0]
+        provider = build_provider(entry)
+        assert provider._base_url == "http://localhost:11434/v1"

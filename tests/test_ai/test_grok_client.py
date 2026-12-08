@@ -409,3 +409,38 @@ def test_mirror_session_usage_is_thread_safe():
     bucket = grok_client.get_grok_session_usage_by_model()["grok-4.3"]
     assert bucket["input_tokens"] == expected
     grok_client.reset_grok_session()
+
+
+def test_grok_llm_routes_default_model_through_openrouter_when_ready(monkeypatch):
+    from primr.ai.providers.base import ChatResponse
+
+    grok_client.reset_grok_session()
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-v1-test")
+    monkeypatch.setenv("PRIMR_OPENROUTER_ENABLED", "1")
+    monkeypatch.setenv("PRIMR_PROVIDER", "openrouter")
+
+    fake_provider = MagicMock()
+    fake_provider.chat.return_value = ChatResponse(
+        text="routed-ok",
+        input_tokens=10,
+        output_tokens=5,
+        cached_input_tokens=0,
+    )
+    monkeypatch.setattr(
+        "primr.ai.providers.registry.get_registered_provider_for_model",
+        lambda model: fake_provider,
+    )
+
+    out = grok_client.grok_llm("hello", retries=0)
+
+    assert out == "routed-ok"
+    fake_provider.chat.assert_called_once()
+    called_model = fake_provider.chat.call_args.kwargs["model"]
+    assert called_model.startswith("deepseek/") or "/" in called_model
+    grok_client.reset_grok_session()
+
+
+def test_grok_llm_rejects_unregistered_openrouter_slug_instead_of_xai_fallback(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-v1-test")
+    with pytest.raises(ValueError, match="not registered"):
+        grok_client.grok_llm("hello", model="unknown-vendor/nonexistent-model", retries=0)

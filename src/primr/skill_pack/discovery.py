@@ -52,6 +52,12 @@ RESEARCH_FILENAMES = [
     "scraped_website_summary.txt",
     "analysis_workbook.md",
 ]
+RESEARCH_GLOB_PATTERNS = (
+    "*_Strategic_Overview_*.md",
+    "*_Strategic_Overview_*.txt",
+    "*_Company_Overview_*.md",
+    "*_Company_Overview_*.txt",
+)
 
 # Max evidence we forward to the LLM. Larger contexts cost tokens and
 # rarely improve discovery quality past a saturation point.
@@ -101,21 +107,35 @@ def hiring_evidence_is_empty(text: str) -> bool:
     return any(marker.search(stripped) for marker in _HIRING_EMPTY_MARKERS)
 
 
+def _read_trusted_evidence_file(path: Path, allowed_root: Path) -> str:
+    try:
+        report = validate_trusted_report(path, allowed_roots=[allowed_root], max_bytes=2_000_000)
+        with (
+            tempfile.TemporaryDirectory(prefix="primr-skill-evidence-") as directory,
+            stable_report_snapshot(report, directory) as snapshot,
+        ):
+            return snapshot.read_text(encoding="utf-8", errors="replace")
+    except (OSError, ReportSnapshotError) as exc:
+        raise ValueError("Evidence must be a bounded, regular, non-linked file") from exc
+
+
 def _read_first_existing(base_dir: Path, candidates: list[str]) -> str | None:
     for relative in candidates:
         path = base_dir / relative
         if path.exists() and path.is_file():
-            try:
-                report = validate_trusted_report(
-                    path, allowed_roots=[base_dir], max_bytes=2_000_000
-                )
-                with (
-                    tempfile.TemporaryDirectory(prefix="primr-skill-evidence-") as directory,
-                    stable_report_snapshot(report, directory) as snapshot,
-                ):
-                    return snapshot.read_text(encoding="utf-8", errors="replace")
-            except (OSError, ReportSnapshotError) as exc:
-                raise ValueError("Evidence must be a bounded, regular, non-linked file") from exc
+            return _read_trusted_evidence_file(path, base_dir)
+    return None
+
+
+def _read_first_glob(base_dir: Path, patterns: tuple[str, ...]) -> str | None:
+    for pattern in patterns:
+        matches = sorted(
+            (p for p in base_dir.glob(pattern) if p.is_file()),
+            key=lambda p: (p.stat().st_mtime, p.name),
+            reverse=True,
+        )
+        if matches:
+            return _read_trusted_evidence_file(matches[0], base_dir)
     return None
 
 
@@ -160,12 +180,22 @@ def load_full_evidence(working_dir: Path) -> tuple[str, str, str]:
     plan_roles caller decides whether the available signal is rich enough
     to justify running.
     """
+    if working_dir.is_file():
+        direct_research = _read_trusted_evidence_file(working_dir, working_dir.parent)
+        return (
+            "(no recon evidence available)",
+            "(no hiring evidence available)",
+            direct_research[:_RESEARCH_MAX_CHARS],
+        )
+
     recon = _read_first_existing(working_dir, RECON_FILENAMES)
     hiring = _compose_hiring_evidence(
         _read_first_existing(working_dir, HIRING_FILENAMES),
         _read_first_existing(working_dir, ROLE_BRIEF_FILENAMES),
     )
-    research = _read_first_existing(working_dir, RESEARCH_FILENAMES)
+    research = _read_first_existing(working_dir, RESEARCH_FILENAMES) or _read_first_glob(
+        working_dir, RESEARCH_GLOB_PATTERNS
+    )
 
     if recon is None and hiring is None and research is None:
         raise FileNotFoundError(

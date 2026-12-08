@@ -299,6 +299,38 @@ class TestContradictions:
         assert result.unresolved_contradictions == 1
         assert result.report_content == REPORT
 
+    def test_surgical_json_edits_patch_only_targeted_passages(self, seams):
+        self._contradict(seams)
+        seams["resolver"].return_value = json.dumps(
+            [
+                {
+                    "find": "Market body text here.",
+                    "replace": "Market body text here (Reported).",
+                }
+            ]
+        )
+        result = _call(seams)
+        assert result.unresolved_contradictions == 0
+        assert "Market body text here (Reported)." in result.report_content
+        assert "Overview body text here." in result.report_content
+        assert "Competitor body text here." in result.report_content
+
+    def test_fenced_surgical_json_and_unsafe_heading_edit_handling(self, seams):
+        self._contradict(seams)
+        seams["resolver"].return_value = (
+            "```json\n"
+            + json.dumps(
+                [
+                    {"find": "## Market\nMarket body text here.", "replace": "## Changed\nBody."},
+                    {"find": "nonexistent passage", "replace": "ignored"},
+                ]
+            )
+            + "\n```"
+        )
+        result = _call(seams)
+        assert result.unresolved_contradictions == 1
+        assert result.report_content == REPORT
+
 
 class TestBudgetCheckpoint:
     """Phase-5 enrichment (search + regeneration per weak section) and
@@ -382,3 +414,21 @@ class TestBudgetCheckpoint:
         seams["regenerate"].assert_called_once()
         seams["resolver"].assert_called_once()
         assert result.sections_enriched == 1
+
+
+def test_section_splice_ignores_h3_subheading_with_same_title(seams):
+    report_with_h3 = (
+        "## Overview\n\n### Market\n\nNested h3 note.\n\n"
+        "## Market\n\nOriginal Market body.\n\n"
+        "## Competitors\n\nCompetitors body.\n"
+    )
+    seams["cv_review"].return_value = {
+        "weak_sections": [{"title": "Market", "queries": ["query about Market"]}],
+        "contradictions": [],
+        "overall_confidence": "medium",
+    }
+    result = _call(seams, report_content=report_with_h3)
+    assert "### Market\n\nNested h3 note." in result.report_content
+    assert "## Market\nENRICHED Market body." in result.report_content
+    assert "Original Market body." not in result.report_content
+    assert result.sections_enriched == 1

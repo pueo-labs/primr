@@ -227,3 +227,18 @@ class TestVendorCasingInFilename:
             "body", "Acme", platform=platform, output_dir=str(fake_output_dir)
         )
         assert expected_token in result
+
+
+def test_salvage_markdown_canonicalizes_em_dashes_even_when_raw_validation_passes():
+    from primr.core.research_agent import _salvage_markdown_for_shipping
+
+    raw = (
+        "# Strategic Overview\n\n"
+        "## Executive Summary\n\n"
+        "ExampleCo\u2014an embedded software vendor\u2013serves mid-market teams.\n"
+    )
+    cleaned, validation, salvaged = _salvage_markdown_for_shipping(raw, kind="report")
+    assert validation["passed"] is True
+    assert salvaged is False
+    assert "\u2014" not in cleaned
+    assert "\u2013" not in cleaned

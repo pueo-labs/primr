@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import logging
 import re
+import tempfile
+from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -30,6 +32,7 @@ from primr.skill_pack.archetypes import match_archetype
 from primr.skill_pack.authoring import author_all_roles
 from primr.skill_pack.behavioral_eval import run_pack_behavioral_evals
 from primr.skill_pack.config import MAX_ROLES, SkillPackConfig
+from primr.skill_pack.discovery import _read_trusted_evidence_file
 from primr.skill_pack.packager import package_skill_pack
 from primr.skill_pack.planner import plan_roles
 from primr.skill_pack.refiner import (
@@ -45,6 +48,7 @@ from primr.skill_pack.schema import (
     Role,
     RoleEvidence,
     RolePlan,
+    RoleProvenance,
     SkillPack,
     SkillPackArtifacts,
 )
@@ -106,6 +110,7 @@ def _materialize_override_roles(labels: list[str]) -> list[Role]:
                     dns_signals=[],
                     posting_count=0,
                     archetype=archetype_slug,
+                    provenance=RoleProvenance.OVERRIDE,
                 ),
             )
         )
@@ -196,12 +201,48 @@ def run_skill_pack_pipeline(
 
     usage_start = capture_stage_usage()
 
-    if config.from_jd_path:
-        attach_role_brief_evidence(
-            working_dir=working_dir,
-            role_brief_path=config.from_jd_path,
+    with ExitStack() as stack:
+        if config.from_jd_path:
+            if working_dir.is_file():
+                staged_dir = Path(
+                    stack.enter_context(
+                        tempfile.TemporaryDirectory(prefix="primr-skill-from-file-")
+                    )
+                )
+                report_text = _read_trusted_evidence_file(working_dir, working_dir.parent)
+                (staged_dir / "report.md").write_text(report_text, encoding="utf-8")
+                working_dir = staged_dir
+            attach_role_brief_evidence(
+                working_dir=working_dir,
+                role_brief_path=config.from_jd_path,
+                company_name=company_name,
+            )
+
+        return _run_skill_pack_pipeline_body(
             company_name=company_name,
+            company_url=company_url,
+            working_dir=working_dir,
+            config=config,
+            output_dir=output_dir,
+            usage_start=usage_start,
+            industry_context=industry_context,
+            reasoning_session=reasoning_session,
+            prepared_plan=prepared_plan,
         )
+
+
+def _run_skill_pack_pipeline_body(
+    *,
+    company_name: str,
+    company_url: str | None,
+    working_dir: Path,
+    config: SkillPackConfig,
+    output_dir: Path,
+    usage_start: Any,
+    industry_context: str,
+    reasoning_session: Any | None,
+    prepared_plan: RolePlan | None,
+) -> tuple[SkillPack, SkillPackArtifacts]:
 
     plan: RolePlan | None = None
     roles: list[Role]

@@ -81,3 +81,22 @@ def test_label_honesty_records_selected_route_when_enabled(monkeypatch, tmp_path
     assert routes
     assert routes[-1]["stage_id"] == "fast.label_honesty"
     assert routes[-1]["outcome"] == "selected"
+
+
+def test_label_honesty_forwards_routed_model_when_supported(monkeypatch, tmp_path):
+    monkeypatch.setenv("PRIMR_LABEL_HONESTY", "1")
+    monkeypatch.setattr(
+        "primr.ai.stage_routing.resolve_stage_model",
+        lambda *a, **k: _route(model_name="google/gemini-3.8-flash"),
+    )
+    seen_models: list[str | None] = []
+
+    def fake_apply(report: str, *, model: str | None = None) -> LabelHonestyResult:
+        seen_models.append(model)
+        return LabelHonestyResult(report_content=report, downgrades=())
+
+    monkeypatch.setattr("primr.qa.label_honesty.apply_label_honesty", fake_apply)
+
+    out = _maybe_apply_label_honesty("## S\nbody (Confirmed)", str(tmp_path))
+    assert out == "## S\nbody (Confirmed)"
+    assert seen_models == ["google/gemini-3.8-flash"]

@@ -152,9 +152,12 @@ def build_provider(entry: ProviderEntry) -> Provider:
 
         return OpenRouterProvider()
     if entry.name == "ollama":
+        raw_ollama_url = (os.getenv("OLLAMA_BASE_URL") or "http://localhost:11434/v1").rstrip("/")
+        if not raw_ollama_url.endswith("/v1"):
+            raw_ollama_url = f"{raw_ollama_url}/v1"
         return OpenAICompatibleProvider(
             name="ollama",
-            base_url=os.getenv("OLLAMA_BASE_URL") or "http://localhost:11434/v1",
+            base_url=raw_ollama_url,
             api_key_env="OLLAMA_API_KEY",
             api_key_default="ollama",
         )

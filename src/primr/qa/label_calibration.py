@@ -69,7 +69,7 @@ _STANDALONE_LABEL_RE = re.compile(
 )
 # The discovery-question line inside a labeled block - a question to ask, not
 # a claim, so it is excluded from the claim text the judge sees.
-_VALIDATE_LINE_RE = re.compile(r"^\s*\**\s*what to validate:", re.IGNORECASE)
+_VALIDATE_LINE_RE = re.compile(r"^\s*\**\s*what to validate\**\s*:", re.IGNORECASE)
 
 # Labels whose claims must trace to a cited source.
 TRACEABLE_LABELS = frozenset({"Confirmed", "Reported"})
@@ -294,7 +294,9 @@ def label_citations_trust_row(traceable_cited: int, traceable_total: int) -> tup
 def parse_sources_appendix(report_content: str) -> dict[int, str]:
     """Map citation numbers to URLs from the Sources/References appendix."""
     appendix_match = re.search(
-        r"^##\s+(?:Sources|References|Citations)\s*$", report_content, re.MULTILINE
+        r"^##\s+(?:Sources|References|Citations)\s*$",
+        report_content,
+        re.MULTILINE | re.IGNORECASE,
     )
     haystack = report_content[appendix_match.end() :] if appendix_match else report_content
     mapping: dict[int, str] = {}
@@ -389,41 +391,44 @@ def extract_labeled_claims(
     per_label_counts: dict[str, int] = {}
 
     for index, line in enumerate(lines):
-        label_match = _LABEL_RE.search(line)
-        if not label_match:
-            continue
-        label = label_match.group(1)
-        if max_per_label is not None and per_label_counts.get(label, 0) >= max_per_label:
+        matches = list(_LABEL_RE.finditer(line))
+        if not matches:
             continue
         line_start = line_matches[index].start()
         section = _section_at(line_start)
         if section.lower() in ("sources", "references", "citations"):
             continue
-        label_span = (line_start + label_match.start(), line_start + label_match.end())
 
-        if _STANDALONE_LABEL_RE.match(line):
-            claim_text = _claim_block_above(lines, index)
-            if not claim_text:
-                continue  # bare label with no associable prose
-        else:
-            claim_text = line.strip()
+        for label_match in matches:
+            label = label_match.group(1)
+            if max_per_label is not None and per_label_counts.get(label, 0) >= max_per_label:
+                continue
+            label_span = (line_start + label_match.start(), line_start + label_match.end())
 
-        cite_numbers: list[int] = []
-        for cite_match in _CITE_RE.finditer(claim_text):
-            cite_numbers.extend(int(n.strip()) for n in cite_match.group(1).split(","))
-        urls = tuple(sources[n] for n in cite_numbers if n in sources)
+            if _STANDALONE_LABEL_RE.match(line):
+                claim_text = _claim_block_above(lines, index)
+                if not claim_text:
+                    continue  # bare label with no associable prose
+            else:
+                claim_text = line.strip()
 
-        claims.append(
-            LabeledClaim(
-                label=label,
-                sentence=claim_text,
-                section=section,
-                cite_numbers=tuple(cite_numbers),
-                source_urls=urls,
-                label_span=label_span,
+            raw_cites: list[int] = []
+            for cite_match in _CITE_RE.finditer(claim_text):
+                raw_cites.extend(int(n.strip()) for n in cite_match.group(1).split(","))
+            cite_numbers = tuple(dict.fromkeys(raw_cites))
+            urls = tuple(dict.fromkeys(sources[n] for n in cite_numbers if n in sources))
+
+            claims.append(
+                LabeledClaim(
+                    label=label,
+                    sentence=claim_text,
+                    section=section,
+                    cite_numbers=cite_numbers,
+                    source_urls=urls,
+                    label_span=label_span,
+                )
             )
-        )
-        per_label_counts[label] = per_label_counts.get(label, 0) + 1
+            per_label_counts[label] = per_label_counts.get(label, 0) + 1
 
     return claims
 
@@ -653,7 +658,12 @@ def _default_judge(claim_sentence: str, source_text: str) -> bool | str:
     return verdict
 
 
-def _default_review(claim_sentence: str, source_text: str) -> EvidenceReview:
+def _default_review(
+    claim_sentence: str,
+    source_text: str,
+    *,
+    model: str | None = None,
+) -> EvidenceReview:
     """LLM review: evaluate support and evidence dimensions for one source."""
     from primr.ai.llm import llm
 
@@ -662,6 +672,7 @@ def _default_review(claim_sentence: str, source_text: str) -> EvidenceReview:
             build_evidence_review_prompt(claim_sentence, source_text),
             model_type="fast",
             temperature=0.0,
+            model=model,
         )
         return parse_evidence_review(str(response))
     except Exception as e:
@@ -700,6 +711,7 @@ def calibrate_claims(
     review_fn: Callable[[str, str], EvidenceReview] | None = None,
     max_sources_per_claim: int = 2,
     captured_sources: dict[str, str] | None = None,
+    model: str | None = None,
 ) -> CalibrationReport:
     """Run the evidence audit over sampled claims.
 
@@ -731,7 +743,7 @@ def calibrate_claims(
         if judge_fn is not None:
             verdict = _coerce_judge_verdict(judge_fn(claim_sentence, source_text))
             return EvidenceReview(supported=verdict == "yes", judge_verdict=verdict)
-        return _default_review(claim_sentence, source_text)
+        return _default_review(claim_sentence, source_text, model=model)
 
     fetched: dict[str, str] = {}
 
