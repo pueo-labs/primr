@@ -53,7 +53,6 @@ def log_chat_interaction(prompt, response, session_id="general"):
     from primr.utils.fs_safety import (
         path_contains_link_or_reparse_point,
         path_is_linked_or_nonregular_file,
-        write_text_secure,
     )
 
     try:
@@ -93,7 +92,11 @@ def log_chat_interaction(prompt, response, session_id="general"):
     tmp_path = log_file_path.with_suffix(f".{os.getpid()}.{time.time_ns()}.tmp")
     payload = json.dumps(chat_history, indent=4)
     try:
-        write_text_secure(tmp_path, payload, mode=0o600)
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            f.write(payload)
+        if os.name == "posix":
+            with contextlib.suppress(OSError):
+                os.chmod(tmp_path, 0o600)
         try:
             atomic_replace(tmp_path, log_file_path)
         except PermissionError as e:
@@ -102,7 +105,15 @@ def log_chat_interaction(prompt, response, session_id="general"):
                 log_file_path,
                 e,
             )
-            write_text_secure(log_file_path, payload, mode=0o600)
+            if path_contains_link_or_reparse_point(
+                log_file_path
+            ) or path_is_linked_or_nonregular_file(log_file_path):
+                raise OSError(f"Refusing to overwrite linked chat log: {log_file_path}") from e
+            with open(log_file_path, "w", encoding="utf-8") as f:
+                f.write(payload)
+            if os.name == "posix":
+                with contextlib.suppress(OSError):
+                    os.chmod(log_file_path, 0o600)
     except Exception as e:
         logger.error("Failed to save chat log %s: %s", log_file_path, e)
     finally:
