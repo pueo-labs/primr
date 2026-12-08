@@ -30,6 +30,7 @@ avoid model API charges; host-plan billing must be verified separately.
 | 3 | Content-depth prompt work (#4) | Do sharper section prompts (management choices, economics, scenarios, constrained-evidence) beat the current prompts? | ~$4-5 / company | Re-register a bounded experiment before execution |
 | 4 | Context curation | Does a different evidence subset improve the brief? | ~$1.58 / company | Historical pilot did not justify default promotion |
 | 5 | Community-curated sources (#287) | Do practitioner-recommended original sources sharpen strategic insight at equal source/time budget? | Unpriced until approved | Registered offline contract; stays behind v1.40 Overview read, default off |
+| 6 | Gemini 4 Hydrogen vs 3.8 Flash (#332) | Should `DEFAULT_FLASH_MODEL` switch from `gemini-3.8-flash` to `gemini-4-hydrogen` before prices match on 2027-01-01? | $0.31 actual (2026-12-07) | Hydrogen won every quality metric; keep `gemini-3.8-flash` through 2026-12-31 while half-price, promote Hydrogen on 2027-01-01 |
 
 Calibration does not arm a gate. Start with existing artifacts and zero-spend
 readiness inspection; later experiments depend on trustworthy instruments and
@@ -386,6 +387,31 @@ URLs are SSRF-checked, and untrusted text is fenced via `fence_untrusted`.
    report-level results clearly justify promotion across both technical and
    non-technical sectors. A negative or mixed outcome closes the experiment
    without adding a production adapter.
+
+---
+
+## Eval 6 - Gemini 4 Hydrogen vs 3.8 Flash (#332, measured 2026-12-07)
+
+**Decision (2026-12-07):** keep `DEFAULT_FLASH_MODEL = "gemini-3.8-flash"`
+through 2026-12-31 while 3.8 Flash remains half the per-token rate ($0.75/$3.75
+direct, $0.825/$4.125 OpenRouter vs Hydrogen $1.50/$7.50) and uses fewer output
+tokens on short calls. Promote `gemini-4-hydrogen` when `gemini-3.8-flash`
+doubles to $1.50/$7.50 on 2027-01-01.
+
+**Measurements ($0.3129 total actual spend via OpenRouter, approved under $10 cap):**
+
+1. **Reasoning + writing bake-off** (`scripts/eval/provider_bakeoff.py --include-openrouter --models google/gemini-4-hydrogen,google/gemini-3.8-flash --judge openai:gpt-6-luna,openrouter:anthropic/claude-haiku-5.5 --samples 3`, 36 generations, $0.2714 total including $0.0152 judge overhead; cross-family OpenAI + Anthropic judges, low reasoning effort, `max_tokens=2048`):
+   - **Gemini 4 Hydrogen:** `8.59` overall average across 17 scored cells (`8.11` reasoning across both judges on all 9 cells; `9.13` writing across 8 scored cells; `0` truncations or scratchpad leaks; `8.9s` avg latency; `$0.1832` generation cost).
+   - **Gemini 3.8 Flash:** `7.00` overall average across 15 scored cells (`7.72` reasoning across both judges on all 9 cells; `5.92` writing overall, or `8.00` excluding 2 `writing_overview` cells where 3.8 Flash hit the 2048 token ceiling and leaked a word-counting scratchpad; `8.4s` avg latency; `$0.0730` generation cost).
+2. **Flash-tier utility benchmark (`fast.source_relevance`)** (3 synthetic disambiguation/duplicate/noise cases x 3 samples = 9 runs per model, `temperature=0.0`, low reasoning effort, $0.0415 total):
+   - **Gemini 4 Hydrogen:** `9/9` valid JSON, `3/9` exact match, Precision `1.000`, Recall `0.800`, F1 `0.8889`, `3.18s` avg latency (`$0.0304`).
+   - **Gemini 3.8 Flash:** `9/9` valid JSON, `2/9` exact match, Precision `1.000`, Recall `0.767`, F1 `0.8679`, `2.99s` avg latency (`$0.0111`).
+
+**Interpretation:** Hydrogen outperformed 3.8 Flash on reasoning, writing
+(without word-count scratchpad leaks), and Flash-tier JSON source relevance at
+nearly identical latency. Because 3.8 Flash stays half the token rate until
+2027-01-01, switching early would increase Flash-tier spend for a modest utility
+delta; switching on 2027-01-01 captures the quality win at price parity.
 
 ---
 

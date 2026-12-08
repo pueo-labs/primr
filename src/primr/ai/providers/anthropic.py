@@ -410,6 +410,15 @@ class AnthropicProvider(Provider):
                     for block in (response.content or [])
                     if getattr(block, "type", None) == "text"
                 )
+                stop_reason = getattr(response, "stop_reason", None)
+                if stop_reason == "refusal":
+                    stop_details = getattr(response, "stop_details", None)
+                    logger.warning(
+                        "%s call refused (model=%s, stop_details=%r)",
+                        self.name,
+                        model,
+                        stop_details,
+                    )
 
                 # Extract usage
                 input_tokens = 0

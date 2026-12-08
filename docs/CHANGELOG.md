@@ -17,6 +17,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `scripts/eval/provider_bakeoff.py` with offline unit tests so targeted
   comparisons such as `gemini-4-hydrogen` vs `gemini-3.8-flash` can be
   estimated and executed without running the entire matrix (#332).
+- Register OpenRouter December 2026 flagship entries (`google/gemini-4-carbon`,
+  `google/gemini-4-neon`, `google/gemini-4-hydrogen`, `openai/gpt-6.2-sol`,
+  `openai/gpt-6.2-astra`), refresh `google/gemini-4-argon` to its December 1
+  rate ($4/$20), record the dated #332 Hydrogen vs 3.8 Flash bake-off result
+  and 2027-01-01 promotion decision in `docs/design/eval-plan.md` and
+  `ROADMAP.md`, and pass low reasoning effort plus 2048 max tokens for
+  OpenRouter Gemini calls in `scripts/eval/provider_bakeoff.py` (#332).
+- Log structured warnings with `stop_details` when Anthropic returns HTTP 200
+  with `stop_reason == "refusal"`.
 - Expand deterministic synthetic fixture coverage for root-cause intervention
   shifts and company-specific workflow substitution across opportunity links,
   saved plans, and pack reports (#302).

@@ -63,6 +63,7 @@ MATRIX: list[tuple[str, str, str]] = [
 ]
 # OpenRouter curated tier - opt in with --include-openrouter
 OPENROUTER_MATRIX: list[tuple[str, str, str]] = [
+    ("Gemini 4 Hydrogen (OR)", "openrouter", "google/gemini-4-hydrogen"),
     ("Gemini 3.8 Flash (OR)", "openrouter", "google/gemini-3.8-flash"),
     ("Gemini 3.5 Flash-Lite (OR)", "openrouter", "google/gemini-3.5-flash-lite"),
     ("Grok 4.7 (OR)", "openrouter", "x-ai/grok-4.7"),
@@ -322,6 +323,8 @@ def _judge(
     judge_kwargs: dict[str, Any] = {"max_tokens": 500, "temperature": 0.0}
     if prov.name == "gemini":
         judge_kwargs["thinking_level"] = "low"
+    elif prov.name == "openrouter" and model.startswith("google/gemini-"):
+        judge_kwargs["reasoning_effort"] = "low"
     try:
         resp = prov.chat(messages, model=model, **judge_kwargs)
     except Exception as e:
@@ -397,9 +400,11 @@ def run(args: argparse.Namespace) -> int:
                     {"role": "user", "content": task["prompt"]},
                 ]
                 t0 = time.monotonic()
-                call_kwargs: dict[str, Any] = {"max_tokens": 800, "temperature": 0.4}
+                call_kwargs: dict[str, Any] = {"max_tokens": 2048, "temperature": 0.4}
                 if prov.name == "gemini":
                     call_kwargs["thinking_level"] = "low"
+                elif prov.name == "openrouter" and model.startswith("google/gemini-"):
+                    call_kwargs["reasoning_effort"] = "low"
                 try:
                     resp = prov.chat(messages, model=model, **call_kwargs)
                     r.latency_s = time.monotonic() - t0
