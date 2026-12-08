@@ -306,3 +306,69 @@ def test_company_linked_profile_url_may_support_an_accepted_role() -> None:
         "https://acme.example/leadership",
         "https://talks.example/ada",
     }
+
+
+def test_circular_canonical_url_variants_do_not_self_corroborate() -> None:
+    first = source(
+        "Grace Hopper",
+        "Chief Engineer",
+        url="https://talks.example/grace?utm_source=feed",
+        kind=SourceKind.INTERVIEW,
+        company_linked=False,
+    )
+    second = source(
+        "Grace Hopper",
+        "Chief Engineer",
+        url="https://talks.example/grace/#bio",
+        kind=SourceKind.AUTHORED,
+        company_linked=False,
+    )
+
+    result = resolve_leadership(COMPANY, [first, second], enabled=True)
+
+    assert result.accepted == ()
+    assert result.rejected[0].rejection == "unlinked_profile"
+
+
+def test_timed_out_source_and_changed_employer_are_not_merged() -> None:
+    timed_out = source(
+        "Ada Lovelace",
+        "Chief Engineer",
+        url="https://acme.example/leadership",
+        access=AccessStatus.TIMED_OUT,
+        passage="",
+    )
+    prior_employer = source(
+        "Ada Lovelace",
+        "Chief Engineer",
+        url="https://prior.example/leadership",
+        company="PriorCo",
+    )
+
+    result = resolve_leadership(COMPANY, [timed_out, prior_employer], enabled=True)
+
+    assert result.accepted == ()
+    assert result.stop_reason is StopReason.ACCESS_RESTRICTED
+
+
+def test_non_public_urls_cannot_corroborate_independent_profiles() -> None:
+    first = source(
+        "Grace Hopper",
+        "Chief Engineer",
+        url="http://127.0.0.1/grace",
+        kind=SourceKind.INTERVIEW,
+        company_linked=False,
+    )
+    second = source(
+        "Grace Hopper",
+        "Chief Engineer",
+        url="http://169.254.169.254/latest/meta-data/",
+        kind=SourceKind.AUTHORED,
+        company_linked=False,
+    )
+
+    result = resolve_leadership(COMPANY, [first, second], enabled=True)
+
+    assert result.accepted == ()
+    assert len(result.rejected) == 2
+    assert all(item.rejection == "unlinked_profile" for item in result.rejected)

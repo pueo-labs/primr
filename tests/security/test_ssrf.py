@@ -86,8 +86,20 @@ class TestURLValidation:
                 or "suspicious" in error_msg.lower()
             ), f"Error message should indicate URL is not allowed: {error_msg}"
 
-    def test_validate_url_valid_public(self):
+    def test_validate_url_valid_public(self, monkeypatch):
         """Test that valid public URLs are allowed."""
+        import socket
+
+        # Stub DNS resolution to a deterministic public IPv4 so unit tests do
+        # not depend on live runner DNS (which can resolve api.github.com to a
+        # local proxy address such as 127.0.0.2).
+        monkeypatch.setattr(
+            socket,
+            "getaddrinfo",
+            lambda host, port, *args, **kwargs: [
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port or 443))
+            ],
+        )
         test_cases = [
             "https://example.com",
             "http://example.com/path",

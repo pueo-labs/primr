@@ -219,10 +219,33 @@ def _cost(model: str, in_tok: int, out_tok: int) -> float:
         return 0.0
 
 
+def _filter_matrix_entries(
+    entries: list[tuple[str, str, str]],
+    models_spec: str | None,
+) -> list[tuple[str, str, str]]:
+    """Optionally restrict matrix entries by comma-separated model IDs or labels."""
+    if not models_spec:
+        return entries
+    requested = {item.strip().casefold() for item in models_spec.split(",") if item.strip()}
+    if not requested:
+        return entries
+    matched = [
+        entry
+        for entry in entries
+        if entry[2].casefold() in requested or entry[0].casefold() in requested
+    ]
+    known = {entry[2].casefold() for entry in entries} | {entry[0].casefold() for entry in entries}
+    unknown = sorted(requested - known)
+    if unknown:
+        raise ValueError(f"Unknown bake-off model filter(s): {', '.join(unknown)}")
+    return matched
+
+
 def _resolve_matrix(
     local_model: str | None,
     include_fable: bool = False,
     include_openrouter: bool = False,
+    models_spec: str | None = None,
 ) -> list[tuple[str, str, str, Provider]]:
     matrix = list(MATRIX)
     if include_fable:
@@ -231,6 +254,7 @@ def _resolve_matrix(
         matrix.extend(OPENROUTER_MATRIX)
     if local_model:
         matrix.append((f"{local_model} (local)", LOCAL_PROVIDER, local_model))
+    matrix = _filter_matrix_entries(matrix, models_spec)
     resolved = []
     for label, name, model in matrix:
         prov = _provider_for(name)
@@ -323,11 +347,16 @@ def run(args: argparse.Namespace) -> int:
             os.environ["PRIMR_OPENROUTER_REQUIRE_PARAMS"] = "0"
 
     console.step("Bake-off matrix")
-    matrix = _resolve_matrix(
-        local_model=args.local_model,
-        include_fable=args.include_fable,
-        include_openrouter=args.include_openrouter,
-    )
+    try:
+        matrix = _resolve_matrix(
+            local_model=args.local_model,
+            include_fable=args.include_fable,
+            include_openrouter=args.include_openrouter,
+            models_spec=getattr(args, "models", None),
+        )
+    except ValueError as e:
+        console.error(str(e))
+        return 1
     if not matrix:
         console.error("No providers configured. Run: primr keys set xai|openai|anthropic")
         return 1
@@ -487,6 +516,14 @@ def main() -> int:
         "--include-openrouter",
         action="store_true",
         help="Add curated OpenRouter models to the matrix.",
+    )
+    ap.add_argument(
+        "--models",
+        default=None,
+        help=(
+            "Comma-separated model IDs or labels to run (e.g. "
+            "'gemini-4-hydrogen,gemini-3.8-flash'). Defaults to all configured matrix entries."
+        ),
     )
     ap.add_argument("--out", default="output/eval/provider_bakeoff.json", help="Results JSON path")
     return run(ap.parse_args())

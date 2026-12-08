@@ -29,6 +29,7 @@ avoid model API charges; host-plan billing must be verified separately.
 | 2 | Framed vs unframed (tradecraft Step 4) | Does framing + hypothesis-steered collection produce a better brief? | ~$1.58 / company | Historical pilot did not justify default promotion |
 | 3 | Content-depth prompt work (#4) | Do sharper section prompts (management choices, economics, scenarios, constrained-evidence) beat the current prompts? | ~$4-5 / company | Re-register a bounded experiment before execution |
 | 4 | Context curation | Does a different evidence subset improve the brief? | ~$1.58 / company | Historical pilot did not justify default promotion |
+| 5 | Community-curated sources (#287) | Do practitioner-recommended original sources sharpen strategic insight at equal source/time budget? | Unpriced until approved | Registered offline contract; stays behind v1.40 Overview read, default off |
 
 Calibration does not arm a gate. Start with existing artifacts and zero-spend
 readiness inspection; later experiments depend on trustworthy instruments and
@@ -299,8 +300,9 @@ benefit remains a hypothesis to measure, not a consequence of the token count.
 
 **Status: BUILT (flag-gated, default off).** `core/context_curation.py`
 `rank_corpus_by_relevance()` replaces the section writer's blind first-100k-chars
-corpus truncation with the most-relevant 100k (ranked by term-overlap with the
-analysis workbook), shared across sections so the cached prefix is preserved.
+corpus truncation with the most-relevant 100k (ranked by BM25 with density-aware
+knapsack packing against the analysis workbook), shared across sections so the
+cached prefix is preserved.
 Activate with `PRIMR_SECTION_EVIDENCE_CURATION=1`; default off is byte-identical.
 
 **Method (A/B, same harness):** baseline = current pipeline (env unset);
@@ -331,6 +333,59 @@ deterministic relevance rank (cheap, stable - a legitimate rule) or model-judged
 selection; either way it's measured by this eval, never a regex that judges
 quality. Build the curator behind a flag so the raw path stays the default until
 this clears (no speculative default change).
+
+---
+
+## Eval 5 - community-curated sources (#287, registered, default off)
+
+**Queue position:** stays behind the v1.40 Strategic Overview side-by-side read
+in [Next Steps](../NEXT_STEPS.md). No default pipeline change, crawler, feed, or
+transcript service is added, and no paid run is authorized here.
+
+**Hypothesis:** replacing a small equal-budget slice of ordinary external search
+leads with practitioner-recommended original sources (such as executive
+interviews, technical postmortems, or domain-expert analyses) sharpens company
+operating interpretation, strategic tensions, and discovery questions without
+weakening breadth, depth, or citation integrity.
+
+**Offline contract (shipped, zero spend):** `primr.data.community_sources`
+separates discovery provenance (`discussion_url`, `discussion_date`,
+`recommendation_excerpt`, `upvotes`) from evidentiary support (`original_url`,
+`evidence_class`, retrieved `evidence_text`). Repeated threads pointing to one
+canonical original collapse to one underlying source (`underlying_source_count =
+1`), unavailable originals and untranscribed videos remain leads only, stale or
+wrong-entity leads are rejected, substantive disagreement is preserved, all
+URLs are SSRF-checked, and untrusted text is fenced via `fence_untrusted`.
+
+**Registered sample and equal-budget design (operator-supplied, unexecuted):**
+
+1. Select a balanced offline sample covering at least one sparse private
+   company, one source-rich public company, and at least one sector poorly
+   represented on technical forums so technical-forum bias is exposed directly.
+2. Hold the base company corpus, writing model, and prompt contract fixed. Give
+   both arms the same additional external source and time budget (default cap:
+   5 captured sources):
+   - **Baseline arm:** ordinary external search leads.
+   - **Candidate arm:** community-recommended original sources curated under
+     `primr.data.community_sources`.
+3. Every paid generation or judge pass requires a fresh exact dry-run estimate,
+   explicit operator approval, and a hard cost cap.
+
+**Pre-registered acceptance and stop/no-promotion rule:**
+
+1. **Whole-report read:** blind side-by-side human reads find stronger
+   company-specific strategic insight and discovery questions without losing
+   coverage breadth, long-form depth, or artifact validity. Model judges may
+   assist as a second opinion only.
+2. **Provenance and citation discipline:** zero citations resolve to a community
+   discussion thread as primary company fact; every `[cite: N]` resolves to the
+   retrieved original supporting material.
+3. **Bounded overhead:** added latency, redundant-source rate, and stale or
+   irrelevant lead rate remain documented and acceptable relative to baseline.
+4. **Stop / no-promotion decision:** preserve the current default unless
+   report-level results clearly justify promotion across both technical and
+   non-technical sectors. A negative or mixed outcome closes the experiment
+   without adding a production adapter.
 
 ---
 
