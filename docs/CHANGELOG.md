@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.39.49] - 2026-12-08
+
 ### Added
 
 - Add the offline `primr.data.community_sources` evaluation module, synthetic
@@ -29,6 +31,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Expand deterministic synthetic fixture coverage for root-cause intervention
   shifts and company-specific workflow substitution across opportunity links,
   saved plans, and pack reports (#302).
+
+### Changed
+
+- Tighten `README.md` as a concise front door and align linked operator guides
+  (`docs/OPENROUTER.md`, `docs/RUN_MODES.md`, `docs/API_KEYS.md`,
+  `docs/SKILL_PACK.md`, `docs/CONFIG.md`, `docs/ZERO_COST.md`, `docs/API.md`,
+  `docs/README.md`, `ROADMAP.md`, `docs/NEXT_STEPS.md`) with current model
+  catalogs, static-plan dry-run estimates, and MCP resources.
 
 ### Security
 

@@ -45,6 +45,15 @@ provider API keys listed above.
 |----------|-------------|---------|
 | `AI_RESEARCH_MODEL` | Legacy Gemini-backed research model override | `gemini-3.8-flash` |
 | `AI_REPORT_MODEL` | Legacy Gemini-backed report model override | `gemini-4-carbon` |
+| `AI_FAST_MODEL` | Direct Gemini fast/utility model override | unset |
+| `AI_REASONING_MODEL` | Direct Gemini reasoning model override (also used by pilot judge) | unset |
+| `PRIMR_PROVIDER` | Explicit provider selector (`openrouter`, `gemini`, `xai`, `openai`, `anthropic`, `ollama`, `foundry`, `bedrock`) | auto |
+| `PRIMR_GEMINI_UTILITY_MODEL` | Role-specific Gemini utility model override (takes precedence over `AI_FAST_MODEL`) | unset |
+| `PRIMR_GEMINI_WRITING_MODEL` | Role-specific Gemini writing model override | unset |
+| `PRIMR_GEMINI_REASONING_MODEL` | Role-specific Gemini reasoning model override (takes precedence over `AI_REASONING_MODEL`) | unset |
+| `PRIMR_OPENROUTER_UTILITY_MODEL` | Role-specific OpenRouter utility model override | `google/gemini-3.5-flash-lite` |
+| `PRIMR_OPENROUTER_WRITING_MODEL` | Role-specific OpenRouter writing model override | `openai/gpt-6-luna` |
+| `PRIMR_OPENROUTER_REASONING_MODEL` | Role-specific OpenRouter reasoning model override | `deepseek/deepseek-v4.1-flash-1017` |
 | `VERBOSE` | Enable verbose output | `false` |
 | `DEBUG` | Enable debug mode | `false` |
 | `PRIMR_INFERENCE_PROFILE` | Runtime capability-routing profile for wired stages. Supported values are `cloud` and `hybrid`. `cloud` is the default; `hybrid` enables the current routed utility-stage pilots. Route metadata is recorded in `_run_state.json`. Prefer the `--inference` CLI flag for normal use. Internal enum values used by tests and evals are not supported configuration. | `cloud` |
@@ -58,7 +67,7 @@ provider API keys listed above.
 
 Note: Legacy Gemini model override variables are still supported for Gemini-backed stages. Provider-aware routing otherwise uses the model registry and configured provider keys. Current Gemini defaults:
 - `gemini-3.8-flash` - Current stable Flash model; the default for legacy Gemini paths
-- `gemini-4-carbon` - Strongest current Gemini 4 model; the default Gemini reasoning model. Introductory rates are $2/$10 per 1M tokens through 2026-11-30, then $4/$20.
+- `gemini-4-carbon` - Strongest current Gemini 4 model; the default Gemini reasoning model ($4/$20 per 1M tokens as of 2026-12-01).
 
 Superseded model ids stay in the registry for historical quotes and are rejected for new requests. Cost estimates (`--dry-run`) use the selected model's published rates. Model IDs marked unavailable in the registry are not supported override targets.
 
@@ -284,7 +293,7 @@ Controls AI model behavior.
 | `grade_threshold` | int | 70 | Quality threshold (0-100) |
 | `default_temperature` | float | 1.0 | Model temperature (0.0-2.0) |
 | `default_thinking_level` | str | "high" | Model-supported thinking level |
-| `model_fallbacks` | dict | {...} | Fallback model chains |
+| `model_fallbacks` | dict | `{}` | Fallback model chains (populated at runtime by provider routing) |
 
 ### SearchConfig
 

@@ -58,12 +58,14 @@ Install Primr, but do not configure provider keys unless you also want the
 billable pipeline:
 
 ```bash
-pipx install primr
+uv tool install --python 3.15 primr
 primr prep "ExampleCo" https://example.co --dry-run
 primr prep "ExampleCo" https://example.co
 ```
 
-Plain `pip install primr` also works. The dry run performs no network requests
+With pipx, use `pipx install --python python3.15 primr` (with Python 3.15
+installed). Plain `pip install primr` also works inside a Python 3.11 through
+3.15 virtual environment. The dry run performs no network requests
 or writes and reports the collection plan. The real command uses public network
 access and normally completes in several minutes, depending on the target.
 `primr prep` is already noninteractive: run it directly, never pipe `y` into

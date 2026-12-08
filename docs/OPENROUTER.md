@@ -92,13 +92,13 @@ within the ceiling. The JSON preview exposes the same decision:
   "execution_ready": true,
   "budget_enforcement": {
     "ceiling_usd": 10.0,
-    "estimated_cost_usd": 1.07,
+    "estimated_cost_usd": 0.39,
     "within_budget": true
   }
 }
 ```
 
-The shown cost is the 2026-10-12 two-decimal dry-run display. A live JSON
+The shown cost reflects the current OpenRouter static-plan display. A live JSON
 preview reports the unrounded estimator total. The live dry run is authoritative. If the
 estimate exceeds the ceiling, `execution_ready` and `within_budget` are false,
 and launch refuses before model calls. A valid ceiling is a finite positive
@@ -114,8 +114,8 @@ are separate from Primr's per-run ceiling.
 
 After reviewing the fresh estimate, launch in a foreground terminal by removing
 `--dry-run`; Primr will still ask for confirmation. Approved noninteractive
-automation may also add `--skip-confirm`. Never treat the key, the routing
-opt-in, the ceiling, or an earlier quote as approval by itself.
+automation may also add `--skip-confirm`. Never treat a configured key, routing
+default, spending ceiling, or earlier quote as approval by itself.
 
 ## Curated model catalog and default recipe
 
@@ -141,22 +141,30 @@ Primr supports an expanded set of pre-priced, verified models through OpenRouter
 
 | Provider / Family | Model identifier | Input / output per 1M tokens | Role suitability |
 |---|---|---|---|
-| Google | `google/gemini-3.8-flash` | `$0.75 / $3.75` | Writing, Reasoning |
+| Google | `google/gemini-4-carbon` | `$4.00 / $20.00` | Reasoning, Writing (premium flagship) |
+| Google | `google/gemini-4-neon` | `$2.00 / $12.00` | Reasoning, Writing |
+| Google | `google/gemini-4-hydrogen` | `$0.50 / $3.00` | Writing, Reasoning, Utility |
+| Google | `google/gemini-3.8-flash` | `$0.825 / $4.125` | Writing, Reasoning |
 | Google | `google/gemini-3.7-flash` | `$0.75 / $3.75` | Unavailable for new selections; use `google/gemini-3.8-flash` |
 | Google | `google/gemini-3.5-flash-lite` | `$0.30 / $2.50` | Default utility |
 | Google | `google/gemini-3.1-flash-lite` | `$0.25 / $1.50` | Unavailable for new selections; use `google/gemini-3.5-flash-lite` |
 | Google | `google/gemini-2.5-flash-lite` | `$0.10 / $0.40` | Unavailable for new selections; use `google/gemini-3.5-flash-lite`. The row stays for historical quotes. |
-| OpenAI | `openai/gpt-5.4-mini` | `$0.75 / $4.50` | Unavailable for new selections; use `openai/gpt-6.1-terra` |
-| OpenAI | `openai/gpt-5.4-nano` | `$0.20 / $1.25` | Unavailable for new selections; use `openai/gpt-6-luna` |
+| OpenAI | `openai/gpt-6.2-sol` | `$2.00 / $10.00` | Reasoning, Writing (flagship) |
+| OpenAI | `openai/gpt-6.2-astra` | `$8.00 / $40.00` | Reasoning (premium flagship) |
 | OpenAI | `openai/gpt-6.1-terra` | `$1.00 / $5.00` | Reasoning |
 | OpenAI | `openai/gpt-6-luna` | `$0.10 / $0.50` | Default writing |
+| OpenAI | `openai/gpt-5.4-mini` | `$0.75 / $4.50` | Unavailable for new selections; use `openai/gpt-6.1-terra` |
+| OpenAI | `openai/gpt-5.4-nano` | `$0.20 / $1.25` | Unavailable for new selections; use `openai/gpt-6-luna` |
 | OpenAI | `openai/gpt-4.1-mini` | `$0.40 / $1.60` | Unavailable; OpenAI shuts it down 2027-01-14 (use `openai/gpt-6-luna`) |
+| Anthropic | `anthropic/claude-sonnet-5.5` | `$3.00 / $15.00` | Reasoning, Writing |
+| Anthropic | `anthropic/claude-haiku-5.5` | `$1.00 / $5.00` | Utility, Writing |
 | Anthropic | `anthropic/claude-sonnet-4.6` | `$3.00 / $15.00` | Unavailable for new selections; use `anthropic/claude-sonnet-5.5` |
 | Anthropic | `anthropic/claude-haiku-4.5` | `$1.00 / $5.00` | Unavailable for new selections; use `anthropic/claude-haiku-5.5` |
-| DeepSeek | `deepseek/deepseek-v3.2` | `$0.269 / $0.40` | Reasoning |
-| DeepSeek | `deepseek/deepseek-chat` | `$0.27 / $0.40` | Reasoning, Writing |
-| DeepSeek | `deepseek/deepseek-r1` | `$0.55 / $2.19` | Reasoning |
-| Meta | `meta-llama/llama-3.3-70b-instruct` | `$0.12 / $0.30` | Utility |
+| DeepSeek | `deepseek/deepseek-v4.1-flash-1017` | `$0.30 / $1.20` | Default reasoning |
+| DeepSeek | `deepseek/deepseek-v3.2` | `$0.28 / $0.42` | Reasoning |
+| DeepSeek | `deepseek/deepseek-chat` | `$0.2574 / $1.0287` | Reasoning, Writing |
+| DeepSeek | `deepseek/deepseek-r1` | `$0.55 / $2.19` | Unavailable for new selections; use `deepseek/deepseek-v4.1-flash-1017` |
+| Meta | `meta-llama/llama-3.3-70b-instruct` | `$0.10 / $0.32` | Utility |
 
 ### Granular role overrides
 
@@ -194,9 +202,9 @@ judge remains a paid evaluation requiring its own estimate and approval.
 You can configure specific models for individual pipeline roles without modifying code:
 
 ```dotenv
-PRIMR_OPENROUTER_UTILITY_MODEL=google/gemini-3.1-flash-lite
+PRIMR_OPENROUTER_UTILITY_MODEL=google/gemini-3.5-flash-lite
 PRIMR_OPENROUTER_WRITING_MODEL=google/gemini-3.8-flash
-PRIMR_OPENROUTER_REASONING_MODEL=anthropic/claude-sonnet-4.6
+PRIMR_OPENROUTER_REASONING_MODEL=anthropic/claude-sonnet-5.5
 ```
 
 All selected models must exist in Primr's catalog or be registered with explicit pricing.

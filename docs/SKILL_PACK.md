@@ -16,7 +16,7 @@ primr skills "ExampleCo" https://example.co
 #   working/ExampleCo/.../role_plan.md  +  role_plan.json
 ```
 
-`primr skills` requires `company_url` (standalone evidence collection), `--from-report <dir>` (reuse evidence from an existing primr run), `--from-jd <path>` (use a local job description / role brief as operator-supplied hiring evidence), or at least one `--career-url <url>` (use exact career / ATS boards as hiring evidence).
+`primr skills` requires `company_url` (standalone evidence collection), `--from-report <dir-or-file>` (reuse evidence from an existing primr run directory or direct report file such as `output/<Company>_Strategic_Overview_<date>.md`), `--from-jd <path>` (use a local job description / role brief as operator-supplied hiring evidence), or at least one `--career-url <url>` (use exact career / ATS boards as hiring evidence).
 
 ## When to use it
 
@@ -208,7 +208,7 @@ The JD can also augment a normal company URL or `--from-report` run. It is treat
 
 ## Operator curation
 
-When the auto-discovery doesn't match what you want, four flags compose to give you full control:
+When the auto-discovery doesn't match what you want, seven curation and evidence flags compose to give you full control:
 
 | Flag | Effect | When to use |
 |---|---|---|
@@ -220,7 +220,7 @@ When the auto-discovery doesn't match what you want, four flags compose to give 
 | `--roles-skip "X, Y"` | Drop named roles from the planned roster | Plan looked good except for one role |
 | `--roles-override "..."` | Bypass planning entirely; author exactly these roles | You know what you want, skip discovery |
 
-All four compose. Common patterns:
+All seven flags compose (except `--roles-override`, which bypasses planning and ignores `--roles-add`, `--roles-skip`, `--from-plan`, and `--plan-only`, while still composing with `--from-jd` and `--career-url`). Common patterns:
 
 ```bash
 # Plan + augment in one command
@@ -258,7 +258,7 @@ primr skills "Co" \
 
 | Flags | Behavior |
 |---|---|
-| `--roles-override` alone | Bypasses planning; the four other curation/plan flags are ignored if `--roles-override` is set (CLI warns) |
+| `--roles-override` alone | Bypasses planning; `--roles-add`, `--roles-skip`, `--from-plan`, and `--plan-only` are ignored if `--roles-override` is set (CLI warns), while `--from-jd` and `--career-url` still compose |
 | `--from-jd PATH` alone | Uses the local JD / role brief as the hiring evidence source; no URL scrape required |
 | `--from-jd PATH --roles-override "..."` | Bypasses planning but still grounds authoring in the supplied JD |
 | `--career-url URL` alone | Collects hiring evidence from the supplied board(s), skips DNS recon, and plans from postings |
@@ -486,7 +486,7 @@ Mirrors the CLI flags. Returns the pack metadata + artifact paths.
 
 ## Cost + time
 
-Cost is dominated by authoring (~$0.03 per role per skill). Planning adds ~$0.04 ($0.005 industry classification + $0.02 observed + $0.02 plausible). Coherence pass ~$0.02. Refinement ~$0.015 per failing skill (typically 30% of skills need at least one refinement pass).
+Cost is dominated by authoring (~$0.03 per role across all skills for that role). Planning adds ~$0.04 ($0.005 industry classification + $0.02 observed + $0.02 plausible). Coherence pass ~$0.02. Refinement ~$0.015 per failing skill (typically 30% of skills need at least one refinement pass). Note that `--dry-run` quotes a conservative reservation ceiling (~$0.83 for 5x3, ~$1.43 for 10x3) to cover worst-case refinement and coherence passes; typical actual spend is lower as listed below.
 
 Indicative numbers for a default run (5 roles × 3 skills = 15 skills):
 - Pack with `--from-report`: ~$0.25-$0.35, 60-90s
