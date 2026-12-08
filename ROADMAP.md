@@ -143,7 +143,14 @@ warnings (#362), Student-t report-clustered Wilson bounds (#364), soft
 calibration comparison signals (#365), and Cohen's kappa beside raw judge
 agreement (#370).
 The Overview side-by-side read remains the
-v1.40 gate.
+v1.40 gate. On 2026-12-07, the #332 bake-off compared `gemini-4-hydrogen`
+against `gemini-3.8-flash` via OpenRouter with cross-family judges ($0.31 total
+spend; details in `docs/design/eval-plan.md` Eval 6). Hydrogen beat 3.8 Flash
+on reasoning (8.11 vs 7.72), writing (9.13 vs 5.92 overall / 8.00 clean, with
+zero scratchpad leaks), and `fast.source_relevance` F1 (0.8889 vs 0.8679) at
+similar latency. `DEFAULT_FLASH_MODEL` stays `gemini-3.8-flash` through
+2026-12-31 while it remains half the per-token price, with promotion to
+`gemini-4-hydrogen` planned when their rates match on 2027-01-01.
 
 **What is next and why (2026-12-04):** v1.40.0 is the open release band. The
 October decision still holds: quality is a side-by-side read of whole reports,

@@ -463,3 +463,23 @@ def test_real_openai_sdk_wire_disables_automatic_paid_cache_writes():
     assert captured[0]["model"] == "gpt-6.1-sol"
     assert captured[0]["store"] is False
     assert captured[0]["prompt_cache_options"] == {"mode": "explicit"}
+
+
+@pytest.mark.parametrize(
+    ("model", "rates", "max_price"),
+    [
+        ("google/gemini-4-carbon", (4.0, 20.0, 0.2), {"prompt": 4.0, "completion": 20.0}),
+        ("google/gemini-4-neon", (3.0, 15.0, 0.15), {"prompt": 3.0, "completion": 15.0}),
+        ("google/gemini-4-hydrogen", (1.5, 7.5, 0.075), {"prompt": 1.5, "completion": 7.5}),
+        ("google/gemini-4-argon", (4.0, 20.0, 0.2), {"prompt": 4.0, "completion": 20.0}),
+        ("openai/gpt-6.2-sol", (2.0, 10.0, 0.1), {"prompt": 4.0, "completion": 15.0}),
+        ("openai/gpt-6.2-astra", (8.0, 40.0, 0.4), {"prompt": 16.0, "completion": 60.0}),
+    ],
+)
+def test_openrouter_december_2026_flagship_rates_and_ceilings(model, rates, max_price):
+    config = PrimrModels.get_model_config(model)
+    assert config is not None
+    assert config.provider == "openrouter"
+    assert config.standard_rates(date(2026, 12, 7)) == rates
+    policy = _provider_policy(model)
+    assert policy["max_price"] == max_price

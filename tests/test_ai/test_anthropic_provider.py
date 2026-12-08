@@ -248,6 +248,23 @@ class TestChat:
         assert result.input_tokens == 100
         assert result.output_tokens == 50
 
+    def test_refusal_stop_reason_logs_warning(self, monkeypatch, caplog):
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+        provider = self._make_provider_with_mock_client()
+        response = self._make_response(text="")
+        response.stop_reason = "refusal"
+        response.stop_details = {"category": "policy"}
+        provider._client.messages.create.return_value = response
+
+        with caplog.at_level("WARNING"):
+            result = provider.chat(
+                [{"role": "user", "content": "Hi"}],
+                model="claude-sonnet-5-5",
+            )
+
+        assert result.text == ""
+        assert any("call refused" in record.message for record in caplog.records)
+
     def test_system_message_passed_as_top_level(self, monkeypatch):
         monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
         provider = self._make_provider_with_mock_client()
