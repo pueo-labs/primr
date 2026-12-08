@@ -48,7 +48,9 @@ def read_calibration_baseline_inspection_resource(
         )
 
     requested_path = path_values[0]
-    path_result = mcp_server.path_validator.validate(requested_path, client_id)
+    from primr.mcp_server.artifact_auth import validate_artifact_input
+
+    path_result = validate_artifact_input(mcp_server, requested_path)
     if not path_result.valid or path_result.resolved_path is None:
         return _json_resource(
             {
@@ -64,11 +66,11 @@ def read_calibration_baseline_inspection_resource(
             baseline,
             baseline_path=Path(requested_path),
         )
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError):
         return _json_resource(
             {
                 "error": "baseline_unavailable",
-                "message": str(exc),
+                "message": "Calibration baseline could not be loaded (see server logs)",
             }
         )
     return _json_resource(inspection)

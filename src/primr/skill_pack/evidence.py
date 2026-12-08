@@ -82,7 +82,16 @@ def collect_evidence(
 def _collect_recon(company_url: str, working_dir: Path) -> str | None:
     domain = _extract_domain(company_url)
     if not domain:
-        logger.warning("Could not extract domain from %s — skipping recon", company_url)
+        logger.warning("Could not extract domain from %s - skipping recon", company_url)
+        return None
+
+    from primr.utils.url_security import non_public_host_block_reason
+
+    block_reason = non_public_host_block_reason(domain)
+    if block_reason is not None:
+        logger.warning(
+            "Blocked non-public recon target %s (%s) - skipping recon", domain, block_reason
+        )
         return None
 
     try:

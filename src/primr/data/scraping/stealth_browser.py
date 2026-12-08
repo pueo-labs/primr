@@ -426,12 +426,15 @@ def _run_patchright(
             # the final URL is internal, abort before reading the page body
             # so internal response content cannot escape into the scrape
             # corpus or raw artifacts.
-            try:
-                from primr.utils.security import validate_final_url_after_redirect
+            def _check_safe_page_url() -> tuple[bool, str | None]:
+                try:
+                    from primr.utils.security import validate_final_url_after_redirect
 
-                safe_final, reason = validate_final_url_after_redirect(page.url)
-            except Exception:
-                safe_final, reason = True, None
+                    return validate_final_url_after_redirect(page.url)
+                except Exception as exc:
+                    return False, f"redirect validation error: {type(exc).__name__}"
+
+            safe_final, reason = _check_safe_page_url()
             if not safe_final:
                 logger.info(
                     "patchright: dropped %s - final URL %s blocked (%s)",
@@ -450,6 +453,18 @@ def _run_patchright(
             # Extra buffer for Kasada-protected sites that need 6-10s of JS
             # proof-of-work even after networkidle.
             page.wait_for_timeout(6000)
+
+            # Re-validate after JS execution in case client-side scripts
+            # navigated to a private/loopback/metadata target.
+            safe_after_js, js_reason = _check_safe_page_url()
+            if not safe_after_js:
+                logger.info(
+                    "patchright: dropped %s - post-JS URL %s blocked (%s)",
+                    url,
+                    page.url,
+                    js_reason,
+                )
+                return None, None, None
 
             html = page.content()
             try:

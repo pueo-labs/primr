@@ -180,8 +180,10 @@ def _summarize_page(
         company_website=company_website or "N/A",
         website_source=website_source,
     )
+    from primr.utils.content_sanitizer import fence_untrusted
+
     summarized_text = _summarize_with_callback(
-        summary_prompt + "\n\n" + prepared_text,
+        summary_prompt + "\n\n" + fence_untrusted("SCRAPED_WEBPAGE", prepared_text),
         summarize_fn=summarize_fn,
         min_length=_PER_PAGE_MIN_LENGTH,
     )
@@ -199,7 +201,12 @@ def _summarize_batch(
     summarize_fn: SummaryFn,
 ) -> str:
     """Summarize several pages in one call with source-separated output."""
-    sources_block = "\n\n".join(f"[Source: {source}]\n{text}" for source, text in batch_pages)
+    from primr.utils.content_sanitizer import fence_untrusted
+
+    sources_block = fence_untrusted(
+        "SCRAPED_WEBPAGES",
+        "\n\n".join(f"[Source: {source}]\n{text}" for source, text in batch_pages),
+    )
 
     batch_prompt = f"""Extract high-signal facts about {company_name} ({company_website or "N/A"}) from these webpages.
 

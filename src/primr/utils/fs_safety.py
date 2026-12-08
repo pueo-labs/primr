@@ -163,7 +163,8 @@ def write_bytes_secure(path: Path, data: bytes, *, mode: int = 0o600) -> None:
     the parent directory's ACL and the mode argument is ignored.
     """
     if os.name == "posix":
-        fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(str(path), flags, mode)
         try:
             os.write(fd, data)
         finally:
@@ -173,6 +174,8 @@ def write_bytes_secure(path: Path, data: bytes, *, mode: int = 0o600) -> None:
         except OSError as e:
             logger.debug("Could not chmod %s to 0o%o: %s", path, mode, e)
     else:
+        if path_contains_link_or_reparse_point(path) or path_is_linked_or_nonregular_file(path):
+            raise OSError(f"Refusing to write through link or reparse point: {path}")
         path.write_bytes(data)
 
 

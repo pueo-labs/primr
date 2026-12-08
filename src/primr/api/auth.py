@@ -329,17 +329,22 @@ class APIKeyAuth:
 
     def has_scope(self, key: str, scope: str) -> bool:
         """
-        Check if a key has a specific scope.
+        Check if an active, non-expired key has a specific scope.
 
         Args:
             key: The API key
             scope: The scope to check
 
         Returns:
-            True if key has the scope
+            True if key is active, unexpired, and has the scope
         """
         info = self.get_key_info(key)
-        if info is None:
+        if info is None or not info.is_active:
+            return False
+        now = datetime.now()
+        if info.expires_at and now > info.expires_at:
+            return False
+        if info.rotation_grace_until and now > info.rotation_grace_until:
             return False
         return scope in info.scopes
 

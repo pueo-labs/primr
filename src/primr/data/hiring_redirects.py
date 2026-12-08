@@ -46,18 +46,34 @@ def post_json_no_redirect(
 
     import httpx
 
-    from primr.utils.security import is_safe_url
+    from primr.utils.security import redact_url_for_log, resolve_safe_url_for_connect
 
     logger = logging.getLogger(__name__)
-    safe, reason = is_safe_url(url)
-    if not safe:
-        logger.info("hiring-signals: blocked %s request to %s (%s)", label, url, reason)
+    resolution, reason = resolve_safe_url_for_connect(url)
+    if resolution is None:
+        logger.info(
+            "hiring-signals: blocked %s request to %s (%s)",
+            label,
+            redact_url_for_log(url),
+            reason,
+        )
         return None
+    req_headers = {**headers, "Host": resolution.host_header}
+    extensions = {"sni_hostname": resolution.sni_hostname} if resolution.sni_hostname else None
     try:
-        with httpx.Client(timeout=timeout, follow_redirects=False, headers=headers) as client:
-            response = client.post(url, json=payload)
+        with httpx.Client(
+            timeout=timeout,
+            follow_redirects=False,
+            trust_env=False,
+        ) as client:
+            response = client.post(
+                resolution.request_url,
+                json=payload,
+                headers=req_headers,
+                extensions=extensions,
+            )
     except Exception as exc:
-        logger.debug("%s POST failed for %s: %s", label, url, exc)
+        logger.debug("%s POST failed for %s: %s", label, redact_url_for_log(url), exc)
         return None
 
     redirect_drop = describe_redirect_drop(url, response)
@@ -66,7 +82,7 @@ def post_json_no_redirect(
         logger.info(
             "hiring-signals: dropped %s redirect to %s (%s)",
             label,
-            redirect_url,
+            redact_url_for_log(redirect_url),
             redirect_reason,
         )
         return None

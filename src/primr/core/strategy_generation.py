@@ -215,14 +215,11 @@ def generate_generic_strategy(
         elif os.path.getsize(company_research_path) == 0:
             preflight_errors.append(f"Company research file is empty: {company_research_path}")
 
-    try:
-        destination_dir.mkdir(parents=True, exist_ok=True)
-        test_file = destination_dir / ".write_test"
-        with test_file.open("w", encoding="utf-8") as handle:
-            handle.write("test")
-        test_file.unlink()
-    except Exception as exc:
-        preflight_errors.append(f"Output directory not writable: {destination_dir} ({exc})")
+    from primr.utils.fs_safety import check_dir_writable
+
+    writable, write_err = check_dir_writable(destination_dir)
+    if not writable:
+        preflight_errors.append(f"Output directory not writable: {destination_dir} ({write_err})")
 
     if preflight_errors:
         console.error("Pre-flight validation failed:")
@@ -280,14 +277,23 @@ def generate_generic_strategy(
             result_interaction_id if isinstance(result_interaction_id, str) else ""
         )
 
+        from primr.utils.validators import sanitize_for_filename
+
         date_str = datetime.now().strftime("%m-%d-%Y")
+        safe_company = sanitize_for_filename(company_name, max_length=200)
         output_filename = meta.get("output_filename", f"{{company_name}}_{strategy_name}")
-        base_name = output_filename.format(company_name=company_name) + f"_{date_str}"
+        base_name = sanitize_for_filename(
+            output_filename.format(company_name=safe_company) + f"_{date_str}",
+            max_length=220,
+        )
         destination_dir.mkdir(parents=True, exist_ok=True)
         internal_dir = Path(diagnostics_dir) if diagnostics_dir is not None else destination_dir
         internal_dir.mkdir(parents=True, exist_ok=True)
 
-        md_path = destination_dir / f"{base_name}.md"
+        resolved_dest = destination_dir.resolve()
+        md_path = (resolved_dest / f"{base_name}.md").resolve()
+        if md_path.parent != resolved_dest:
+            raise ValueError(f"Strategy artifact path escapes destination directory: {base_name}")
         with open(md_path, "w", encoding="utf-8") as handle:
             handle.write(result.content)
         console.ok(f"{strategy_display_name} MD: {base_name}.md", show_time=False)

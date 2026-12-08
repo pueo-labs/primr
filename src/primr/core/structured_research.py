@@ -310,7 +310,10 @@ def generate_initial_overview(
 
     import os
 
-    overview_file = os.path.join(folder_path, f"{company_name}_Draft_Overview.txt")
+    from primr.utils.validators import sanitize_for_filename
+
+    safe_company = sanitize_for_filename(company_name, max_length=200)
+    overview_file = os.path.join(folder_path, f"{safe_company}_Draft_Overview.txt")
     with open(overview_file, "w", encoding="utf-8") as f:
         f.write(overview)
 
@@ -574,6 +577,8 @@ def _generate_section_content(
     except KeyError:
         return ""
 
+    from primr.utils.content_sanitizer import fence_untrusted
+
     ai_input = f"""
 ## Company: {company_name}
 ## Website: {website or "N/A"}
@@ -583,10 +588,10 @@ def _generate_section_content(
 {ai_prompt}
 
 ## Context
-{overview}
+{fence_untrusted("COMPANY_CONTEXT", overview)}
 
 ## Scraped Insights
-{summarized_insights}
+{fence_untrusted("SCRAPED_INSIGHTS", summarized_insights)}
 """
 
     return llm(ai_input, model_type="report")
@@ -611,7 +616,13 @@ def _refine_section_if_needed(
             for query in queries[:2]:
                 results = search_web(query, company_name, website)
                 if results:
-                    # Rebuild input with additional research
+                    from primr.utils.content_sanitizer import fence_untrusted
+
+                    raw_additional = "\n".join(
+                        f"- [{r.get('title', 'Source')}]({r.get('url', '')}): {r.get('snippet', '')}"
+                        for r in results[:5]
+                    )
+                    # Rebuild input with additional research fenced as untrusted data
                     ai_input = f"""
 ## Company: {company_name}
 ## Website: {website or "N/A"}
@@ -620,7 +631,7 @@ def _refine_section_if_needed(
 {ai_response}
 
 ## Additional Research
-{chr(10).join(f"- [{r.get('title', 'Source')}]({r.get('url', '')}): {r.get('snippet', '')}" for r in results[:5])}
+{fence_untrusted("SEARCH_RESULTS", raw_additional)}
 """
                     ai_response = llm(ai_input, model_type="report")
                     break

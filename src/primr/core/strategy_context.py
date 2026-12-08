@@ -141,7 +141,23 @@ def build_bounded_lite_strategy_prompt(
         content = raw_content[:content_limit].decode("utf-8", errors="ignore").strip()
         if not content:
             continue
-        encoded_content = content.encode()
+        basename = os.path.basename(context_file).lower()
+        if basename in {"_recon_context.txt", "hiring_signals.md", "hiring_signals.txt"}:
+            from primr.utils.content_sanitizer import fence_untrusted
+
+            fenced = fence_untrusted(basename.upper(), content)
+            encoded_content = fenced.encode()
+            if len(encoded_content) > content_limit:
+                # Re-trim raw content to fit inside the governed byte limit after fencing.
+                overhead = len(encoded_content) - len(content.encode())
+                inner_limit = max(0, content_limit - overhead)
+                trimmed = content.encode()[:inner_limit].decode("utf-8", errors="ignore").strip()
+                if not trimmed:
+                    continue
+                encoded_content = fence_untrusted(basename.upper(), trimmed).encode()
+                truncated = True
+        else:
+            encoded_content = content.encode()
         payload.extend(separator)
         payload.extend(block_header)
         payload.extend(encoded_content)

@@ -68,11 +68,15 @@ class A2AClient:
             # loopback / RFC1918 / cloud metadata endpoint and httpx would
             # otherwise issue the JSON-RPC POST to that internal target.
             # Manual redirect handling with per-hop SSRF validation lives in
-            # _follow_redirects_safely().
+            # _follow_redirects_safely(), which uses an unauthenticated client
+            # on cross-origin hops so bearer credentials never leak, and
+            # trust_env=False prevents ambient proxy env vars from bypassing
+            # SSRF connect pinning.
             self._client = httpx.AsyncClient(
                 headers=headers,
                 timeout=self.timeout,
                 follow_redirects=False,
+                trust_env=False,
             )
         return self._client
 
@@ -111,25 +115,52 @@ class A2AClient:
         """
         client = await self._get_client()
         current_url = url
+        initial_parsed = httpx.URL(url)
+        initial_origin = (
+            initial_parsed.scheme.lower(),
+            (initial_parsed.host or "").lower(),
+            initial_parsed.port,
+        )
         for _ in range(max_redirects + 1):
             resolution = self._resolve_url(current_url)
             headers = {"Host": resolution.host_header}
+            hop_parsed = httpx.URL(current_url)
+            hop_origin = (
+                hop_parsed.scheme.lower(),
+                (hop_parsed.host or "").lower(),
+                hop_parsed.port,
+            )
             extensions = (
                 {"sni_hostname": resolution.sni_hostname} if resolution.sni_hostname else None
             )
-            if method.upper() == "GET":
-                resp = await client.get(
-                    resolution.request_url,
-                    headers=headers,
-                    extensions=extensions,
-                )
+            if hop_origin == initial_origin:
+                active_client = client
+                ephemeral_client: httpx.AsyncClient | None = None
             else:
-                resp = await client.post(
-                    resolution.request_url,
-                    json=json_body,
-                    headers=headers,
-                    extensions=extensions,
+                ephemeral_client = httpx.AsyncClient(
+                    headers={"Content-Type": "application/json"},
+                    timeout=self.timeout,
+                    follow_redirects=False,
+                    trust_env=False,
                 )
+                active_client = ephemeral_client
+            try:
+                if method.upper() == "GET":
+                    resp = await active_client.get(
+                        resolution.request_url,
+                        headers=headers,
+                        extensions=extensions,
+                    )
+                else:
+                    resp = await active_client.post(
+                        resolution.request_url,
+                        json=json_body,
+                        headers=headers,
+                        extensions=extensions,
+                    )
+            finally:
+                if ephemeral_client is not None:
+                    await ephemeral_client.aclose()
             if resp.status_code not in (301, 302, 303, 307, 308):
                 return resp
             location = resp.headers.get("location")
@@ -287,6 +318,8 @@ class A2AClient:
         # DNS rebind cannot send the stream to loopback or metadata.
         resolution = self._resolve_url(self.agent_url)
         stream_headers = {"Host": resolution.host_header}
+        if self.auth_token:
+            stream_headers["Authorization"] = f"Bearer {self.auth_token}"
         stream_extensions = (
             {"sni_hostname": resolution.sni_hostname} if resolution.sni_hostname else None
         )
