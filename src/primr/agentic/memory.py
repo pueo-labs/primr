@@ -255,8 +255,8 @@ class ResearchMemory:
         """
         safe = company.lower()
         safe = re.sub(r"[^\w\s-]", "", safe)
-        safe = re.sub(r"[\s]+", "_", safe).strip("._-")
-        if not safe:
+        safe = re.sub(r"[\s]+", "_", safe)
+        if not safe.strip("._-"):
             raise ValueError("Company name must contain at least one alphanumeric character")
         return safe[:128]
 
