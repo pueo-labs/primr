@@ -21,6 +21,7 @@ Usage::
     usage = get_grok_session_usage()  # {'input_tokens': ..., 'output_tokens': ...}
 """
 
+import os
 import random
 import threading
 import uuid
@@ -304,7 +305,18 @@ def grok_llm(
     """
     require_model_calls_allowed("chat generation")
     if model is None:
-        model = _DEFAULT_MODEL
+        from primr.ai.providers.openrouter import openrouter_routing_ready
+
+        if openrouter_routing_ready():
+            from primr.config.models import ModelRegistry as _ModelRegistry
+
+            model = (
+                os.getenv("PRIMR_OPENROUTER_REASONING_MODEL", "").strip()
+                or os.getenv("PRIMR_OPENROUTER_MODEL", "").strip()
+                or _ModelRegistry.OPENROUTER_DEEPSEEK_V4_1_FLASH_1017.name
+            )
+        else:
+            model = _DEFAULT_MODEL
 
     messages: list[dict[str, str]] = []
     if system_prompt:
@@ -321,6 +333,11 @@ def grok_llm(
     from primr.config.models import PrimrModels as _PrimrModels
 
     _model_config = _PrimrModels.get_model_config(model)
+    if _model_config is None and "/" in model:
+        raise ValueError(
+            f"OpenRouter model {model!r} is not registered with explicit pricing; "
+            "use a registered OpenRouter model ID or configure explicit pricing env vars."
+        )
     if _model_config is not None and _model_config.provider != "xai":
         from primr.ai.providers.registry import get_registered_provider_for_model
 

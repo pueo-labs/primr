@@ -3422,30 +3422,24 @@ def _salvage_markdown_for_shipping(
     markdown_content: str,
     kind: str,
 ) -> tuple[str, _ArtifactValidation, bool]:
-    """Run one deterministic salvage pass before blocking artifact shipping.
+    """Canonicalize and run deterministic salvage before shipping artifacts."""
+    from primr.output.final_artifact import canonicalize_final_markdown
 
-    Three escalation levels:
-    1. Validate raw content - if clean, ship as-is.
-    2. Run kind-specific cleanup pipeline - if clean, ship salvaged.
-    3. Auto-strip ALL forbidden patterns (last resort) - if clean, ship.
-
-    Level 3 ensures any new forbidden pattern added to the scanner is
-    automatically cleaned without needing a matching cleanup rule.
-    """
-    validation = _validate_output_markdown(markdown_content)
+    canonical = canonicalize_final_markdown(markdown_content)
+    validation = _validate_output_markdown(canonical)
     if validation["passed"]:
-        return markdown_content, validation, False
+        return canonical, validation, False
 
-    prepared = _prepare_markdown_for_shipping(markdown_content, kind)
-    if prepared == markdown_content:
-        stripped = _auto_strip_forbidden_patterns(markdown_content)
-        if stripped != markdown_content:
+    prepared = _prepare_markdown_for_shipping(canonical, kind)
+    if prepared == canonical:
+        stripped = _auto_strip_forbidden_patterns(canonical)
+        if stripped != canonical:
             stripped_validation = _validate_output_markdown(stripped)
             if stripped_validation["passed"]:
                 return stripped, stripped_validation, True
             if len(stripped_validation["issues"]) < len(validation["issues"]):
                 return stripped, stripped_validation, True
-        return markdown_content, validation, False
+        return canonical, validation, False
 
     prepared_validation = _validate_output_markdown(prepared)
     if prepared_validation["passed"]:
@@ -3462,7 +3456,7 @@ def _salvage_markdown_for_shipping(
     if len(prepared_validation["issues"]) < len(validation["issues"]):
         return prepared, prepared_validation, True
 
-    return markdown_content, validation, False
+    return canonical, validation, False
 
 
 def _convert_deep_research_to_docx(

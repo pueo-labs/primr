@@ -286,14 +286,16 @@ class TestChat:
         monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
         provider = self._make_provider_with_mock_client()
         provider._client.messages.create.return_value = self._make_response(
-            cache_read=80, cache_creation=20
+            input_tokens=100, cache_read=80, cache_creation=20
         )
 
-        provider.chat(
+        result = provider.chat(
             [{"role": "user", "content": "Hi"}],
             model="claude-sonnet-4-6",
         )
 
+        assert result.input_tokens == 200
+        assert result.cached_input_tokens == 80
         cache_usage = provider.get_cache_usage()
         assert cache_usage["cached_input_tokens"] == 80
         assert cache_usage["cache_creation_tokens"] == 20

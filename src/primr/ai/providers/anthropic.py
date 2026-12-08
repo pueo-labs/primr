@@ -427,12 +427,17 @@ class AnthropicProvider(Provider):
                 cache_creation_tokens = 0
 
                 if response.usage:
-                    input_tokens = response.usage.input_tokens or 0
+                    uncached_input = response.usage.input_tokens or 0
                     output_tokens = response.usage.output_tokens or 0
                     cached_input_tokens = getattr(response.usage, "cache_read_input_tokens", 0) or 0
                     cache_creation_tokens = (
                         getattr(response.usage, "cache_creation_input_tokens", 0) or 0
                     )
+                    # Anthropic reports uncached input separately from cache_read
+                    # and cache_creation tokens; normalize to total input tokens
+                    # so ChatResponse and PrimrModels.calculate_cost_breakdown
+                    # do not clamp cached_input_tokens or zero live input.
+                    input_tokens = uncached_input + cached_input_tokens + cache_creation_tokens
 
                 self._record_usage(
                     model,

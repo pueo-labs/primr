@@ -17,7 +17,11 @@ from primr.skill_pack.archetypes import (
     load_archetypes,
     match_archetype,
 )
-from primr.skill_pack.discovery import load_evidence
+from primr.skill_pack.discovery import (
+    load_evidence,
+    load_full_evidence,
+    research_evidence_is_empty,
+)
 from primr.skill_pack.prompts_loader import extract_json, load_skill_pack_prompt
 from primr.skill_pack.role_references import (
     add_role_family_reference,
@@ -350,6 +354,10 @@ def author_all_roles(
     # role-specific signals, not the full hiring corpus).
     recon_trim = recon[:5_000]
     hiring_trim = hiring[:8_000]
+    if "(no recon evidence available)" in recon_trim.lower() and working_dir.exists():
+        _, _, research = load_full_evidence(working_dir)
+        if not research_evidence_is_empty(research):
+            recon_trim = research[:5_000]
 
     # Ensure archetype data is loaded once before workers fan out.
     load_archetypes()

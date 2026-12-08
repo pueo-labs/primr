@@ -613,3 +613,31 @@ def test_every_pattern_round_trips_scan_then_strip(pattern_text):
     assert _scan_forbidden_output_patterns(cleaned) == [], (
         f"strip residue still flagged for: {pattern_text} -> {cleaned!r}"
     )
+
+
+def test_restore_collapsed_markdown_preserves_multi_column_table_rows():
+    from primr.output.final_artifact import _restore_collapsed_markdown
+
+    long_collapsed_intro = (
+        "## Executive Summary " + ("Context sentence. " * 32) + "## Financial Summary\n\n"
+    )
+    table = (
+        "| Metric | FY2024 | FY2025 | Source |\n"
+        "| --- | --- | --- | --- |\n"
+        "| Revenue. | $100M | Growth | [cite: 1] |\n"
+        "| Margin! | 20% | Expansion | [cite: 2] |\n"
+    )
+    restored = _restore_collapsed_markdown(long_collapsed_intro + table)
+    assert "| Revenue. | $100M | Growth | [cite: 1] |" in restored
+    assert "| Margin! | 20% | Expansion | [cite: 2] |" in restored
+
+
+def test_restore_collapsed_markdown_splits_prose_glued_before_table():
+    from primr.output.final_artifact import _restore_collapsed_markdown
+
+    glued = (
+        "Background prose sentence. " * 22
+    ) + "Summary sentence. | Col A | Col B | | --- | --- | | 1 | 2 |"
+    restored = _restore_collapsed_markdown(glued)
+    assert "Summary sentence.\n| Col A | Col B |" in restored
+    assert "\n| 1 | 2 |" in restored

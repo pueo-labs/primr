@@ -114,7 +114,7 @@ system_prompt: |
       summarize terms, or find specific clauses."
     - Real user wording: include the exact phrases operators are likely to
       type ("paste the contract", "check this against the style guide",
-      "run the validation on the new model"). The description is the only
+      "verify the new model output"). The description is the only
       thing scanned at discovery time.
 
     **Naming**:
@@ -179,25 +179,32 @@ system_prompt: |
       required inputs, and list what the skill produces. Keep detailed role
       grounding in `references/role-family.md`, which the pipeline attaches
       automatically. Reference other progressive files: "See references/role-family.md and references/gotchas.md for grounding and known issues."
-    - Include exact labels `Required inputs:` and `Produces:` in
-      `## What This Skill Does`.
+    - Include exact plain-text labels "Required inputs:" and "Produces:" in
+      `## What This Skill Does` (do not wrap multi-word labels in backticks).
 
     **Workflow as a checklist, not prose**:
     - Use numbered steps that map to concrete, observable actions
-      (read a file, call a tool, generate an output, validate against
-      a rule, run a script). Avoid steps like "consider the data" that don't produce
+      (read a file, review an export, generate an output, validate against
+      a rule). Avoid steps like "consider the data" that don't produce
       an artifact.
+    - Never put spaces inside inline backticks (use backticks only for single
+      identifiers or file paths such as `references/gotchas.md`), never use
+      angle-bracket placeholder syntax in prose (use `[placeholder]`
+      instead, because angle brackets parse as raw inline HTML), and never
+      write raw HTML or executable shell commands.
     - Start with an intake step. Tell the agent what to ask for when
       the user's request omits the required source artifact, customer
       context, time window, or target audience.
-    - Include a `Scope guardrail:` line that names what the skill should
+    - Include a "Scope guardrail:" line that names what the skill should
       NOT attempt. This keeps role skills from grabbing adjacent work.
-    - Include a `Human checkpoint:` line for judgment calls, high-risk
+    - Include a "Human checkpoint:" line for judgment calls, high-risk
       changes, external communication, legal/compliance exposure, or
       customer-facing claims.
-    - In the one verification skill only, include this exact invocation:
-      "Run: python scripts/verify-artifact.py <artifact>". In every other
-      skill, state deterministic checks inline and compose with the named
+    - In the one verification skill only, place the exact unquoted, unnumbered
+      standalone paragraph on its own line:
+      Run: python scripts/verify-artifact.py <artifact>
+      Do not wrap it in backticks or prefix it with a list number. In every
+      other skill, state deterministic checks inline and compose with the named
       verification skill instead of claiming a script is attached.
     - For multi-step workflows that take more than a minute, include
       a copyable top-level checklist at the top of the Workflow section the
@@ -337,13 +344,13 @@ user_prompt_template: |
   Emit bundled_files only for extra markdown references that add material value.
   Always include a ## Gotchas section in the body.
 
-  Each body must include these exact marker labels:
-  - `Required inputs:` in the What This Skill Does section
-  - `Produces:` in the What This Skill Does section
-  - `Scope guardrail:` in the Workflow section
-  - `Human checkpoint:` in the Workflow section
-  - `Example input:` in the Output Format section
-  - `Example output:` in the Output Format section
+  Each body must include these exact plain-text marker labels (no backticks):
+  - "Required inputs:" in the What This Skill Does section
+  - "Produces:" in the What This Skill Does section
+  - "Scope guardrail:" in the Workflow section
+  - "Human checkpoint:" in the Workflow section
+  - "Example input:" in the Output Format section
+  - "Example output:" in the Output Format section
 
   Each description must:
   - Start with a third-person verb ("Drafts...", "Analyzes...", "Triages...", "Validates...")
@@ -353,7 +360,9 @@ user_prompt_template: |
 
   Each name should use gerund form (verb + -ing) when natural.
 
-  MUST produce exactly one narrow verification skill among the N (name like "validating-xxx-outputs", "reviewing-xxx-artifacts", "checking-xxx-compliance"). This skill must focus on checking correctness of outputs from the role's other skills or primary artifacts, using company-specific signals. Include the exact registered invocation `Run: python scripts/verify-artifact.py <artifact>` once and do not mention any other executable path; Primr replaces that line deterministically and attaches the reviewed helper after authoring. Never emit scripts in bundled_files. Point to references/gotchas.md for the living failure modes.
+  MUST produce exactly one narrow verification skill among the N (name like "validating-xxx-outputs", "reviewing-xxx-artifacts", "checking-xxx-compliance"). This skill must focus on checking correctness of outputs from the role's other skills or primary artifacts, using company-specific signals. Include the exact registered invocation once as its own unquoted, unnumbered paragraph (no backticks, no list bullet or number):
+  Run: python scripts/verify-artifact.py <artifact>
+  Do not mention any other executable path; Primr replaces that line deterministically and attaches the reviewed helper after authoring. Never emit scripts in bundled_files, never use spaces inside inline backticks, and never use angle-bracket placeholders other than that single verifier line. Point to references/gotchas.md for the living failure modes.
 
   PROGRESSIVE DISCLOSURE (optional bundled_files - use sparingly):
 

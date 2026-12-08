@@ -162,6 +162,7 @@ def apply_label_honesty(
     fetch_fn: Callable[[str], str] | None = None,
     judge_fn: Callable[[str, str], bool] | None = None,
     max_per_label: int | None = _AUDIT_ALL,
+    model: str | None = None,
 ) -> LabelHonestyResult:
     """Audit a report's confidence labels and downgrade the ungrounded ones.
 
@@ -172,7 +173,12 @@ def apply_label_honesty(
     defaults it performs SSRF-guarded fetches and cheap judge LLM calls.
     """
     claims = extract_labeled_claims(report_content, max_per_label=max_per_label)
-    calibration = calibrate_claims(claims, fetch_fn=fetch_fn, judge_fn=judge_fn)
+    calibration = calibrate_claims(
+        claims,
+        fetch_fn=fetch_fn,
+        judge_fn=judge_fn,
+        model=model,
+    )
     downgrades = plan_label_downgrades(report_content, calibration)
     if not downgrades:
         return LabelHonestyResult(report_content=report_content, downgrades=())

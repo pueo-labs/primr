@@ -32,6 +32,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Run `canonicalize_final_markdown` unconditionally in
+  `_salvage_markdown_for_shipping` so final-artifact punctuation normalization
+  (including em-dash and en-dash removal), HTML-entity decoding, and reference
+  appendix merging always run even when raw markdown passes validation.
+- Count bold-prefix epistemic labels (`**Confirmed:**`, `**Reported:**`,
+  `**Estimated:**`, `**Hypothesis:**`) alongside parenthetical labels in
+  `_compute_fast_report_qa_metrics` and `ReportAnalyzer.analyze_confidence_labels`.
+- Use compact surgical JSON edits (`[{"find": ..., "replace": ...}]`) for
+  fast-mode contradiction resolution (`src/primr/core/fast_run_validation.py`)
+  so 40k+ word reports resolve contradictions without full-document
+  regeneration truncations, while retaining structure-guard and full-document
+  fallback safety.
+- Route default `grok_llm()` calls through the active OpenRouter reasoning model
+  when OpenRouter routing is ready, reject unregistered OpenRouter `vendor/model`
+  slugs instead of falling back to xAI, and normalize `OLLAMA_BASE_URL` to end
+  with `/v1`.
+- Preserve multi-column markdown tables in `_restore_collapsed_markdown`, exclude
+  `## Sources`/`## References` appendix definitions from `citations_used` in
+  `_compute_fast_report_qa_metrics`, anchor fast-mode section splicing to `^##`
+  headings, extract multiple confidence labels per paragraph with deduplicated
+  citations in `label_calibration.py`, and forward the routed `fast.label_honesty`
+  model while isolating its usage delta from `fast.trust_polish`.
+- Include Gemini `thoughts_token_count` in reported `output_tokens`, capture
+  streaming chunk `usage_metadata` in `GeminiProvider.chat(..., streaming=True)`,
+  and normalize Anthropic `input_tokens` to total input (uncached + cache read +
+  cache creation) for accurate cost accounting.
+- Fix skill-pack discovery, authoring, and validation seams: accept dated
+  `*_Strategic_Overview_*.md` / `*_Company_Overview_*.md` files and direct report
+  file paths in `--from-report` (including `--from-jd` staging and persisting
+  `role_plan.*` into the parent directory), allow optional `## Gotchas` sections
+  in `body_quality.py`, set `RoleProvenance.OVERRIDE` on `--roles-override`
+  roles, remove the hardcoded `"grok-4.7"` call in `skill_pack/industry.py`,
+  align `author_skill.yaml` with `script_safety.py`, and strip outer Markdown
+  table border pipes before sentence splitting in `script_safety.py`.
 - Harden leadership brief and identity URL handling against non-public/SSRF
   hosts and canonical URL variants so circular tracking-parameter URLs cannot
   self-corroborate and unsafe profile URLs cannot appear in `## Next action`

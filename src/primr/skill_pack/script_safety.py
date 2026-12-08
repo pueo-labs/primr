@@ -360,9 +360,14 @@ def find_authored_instruction_match(text: str) -> str | None:
 
 def _visible_command_candidates(text: str) -> list[str]:
     """Split decoded block text into normalized command-bearing cells."""
-    raw_candidates = [text]
-    if "|" in text:
-        raw_candidates.extend(text.split("|"))
+    stripped = text.strip()
+    is_pipe_table_row = len(stripped) >= 2 and stripped.startswith("|") and stripped.endswith("|")
+    if is_pipe_table_row:
+        raw_candidates = stripped[1:-1].split("|")
+    else:
+        raw_candidates = [text]
+        if "|" in text:
+            raw_candidates.extend(text.split("|"))
     candidates: list[str] = []
     for raw_candidate in raw_candidates:
         for line_candidate in raw_candidate.splitlines():

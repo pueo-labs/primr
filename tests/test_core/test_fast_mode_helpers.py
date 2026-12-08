@@ -158,6 +158,19 @@ class TestComputeFastReportQaMetrics:
         m = _compute_fast_report_qa_metrics("a b c d e")
         assert m["word_count"] == 5
 
+    def test_bold_prefix_confidence_labels_are_counted(self):
+        content = (
+            "## Section\n\n" + ("word " * 110) + "**Confirmed:** pricing is listed [cite: 1]. "
+            "**Reported:** adoption spans mobile [cite: 1]. "
+            "**Estimated:** margin band. "
+            "**Hypothesis: platform pressure.** "
+            "**Confirmed through filings:** perpetual license.\n"
+            "What to validate: verify pricing.\n\n"
+            "## Sources\n\n[cite: 1] https://example.com/pricing\n"
+        )
+        m = _compute_fast_report_qa_metrics(content)
+        assert m["confidence_labels"] == 5
+
     def test_empty_content(self):
         m = _compute_fast_report_qa_metrics("")
         assert m["word_count"] == 0
@@ -262,3 +275,23 @@ class TestAssembleFastReport:
         # Header has the ---, then exactly 5 sections, no trailing separator after S4
         # Count of --- = 1 (header) since (i+1)%5==0 and (i+1) < len is False at i=4
         assert report.count("---") == 1
+
+
+class TestFastReportQAMetricsSourcesAndValidate:
+    def test_sources_appendix_definitions_do_not_count_as_body_citations_used(self):
+        from primr.core.fast_mode_helpers import _compute_fast_report_qa_metrics
+
+        report = (
+            "## Executive Summary\n\n"
+            "Uncited claim here. **Confirmed:** no inline cite.\n\n"
+            "**What to validate**: Verify revenue with CFO.\n\n"
+            "## References\n\n"
+            "[cite: 1] https://acme.example/about\n"
+            "[cite: 2] https://acme.example/press\n"
+        )
+        metrics = _compute_fast_report_qa_metrics(report)
+        assert metrics["citations_used"] == 0
+        assert metrics["citations_defined"] == 2
+        assert metrics["sections_with_validate"] == 1
+        assert metrics["confidence_labels"] >= 1
+        assert metrics["qa_gate_passed"] is False

@@ -226,6 +226,47 @@ def test_extract_usage_cached_tokens():
     assert GeminiProvider._extract_usage(resp) == (10, 4, 6)
 
 
+def test_extract_usage_includes_thoughts_token_count():
+    resp = SimpleNamespace(
+        usage_metadata=SimpleNamespace(
+            prompt_token_count=100,
+            candidates_token_count=40,
+            thoughts_token_count=60,
+            cached_content_token_count=20,
+        )
+    )
+    assert GeminiProvider._extract_usage(resp) == (100, 100, 20)
+
+
+def test_streaming_chat_captures_final_chunk_usage_metadata():
+    p = _provider()
+    fake = MagicMock()
+    chunks = [
+        SimpleNamespace(text="Hello ", usage_metadata=None),
+        SimpleNamespace(
+            text="world",
+            usage_metadata=SimpleNamespace(
+                prompt_token_count=50,
+                candidates_token_count=10,
+                thoughts_token_count=15,
+                cached_content_token_count=5,
+            ),
+        ),
+    ]
+    fake.models.generate_content_stream.return_value = iter(chunks)
+    p._client = fake
+
+    result = p.chat(
+        [{"role": "user", "content": "Hi"}],
+        model="gemini-3.8-flash",
+        streaming=True,
+    )
+    assert result.text == "Hello world"
+    assert result.input_tokens == 50
+    assert result.output_tokens == 25
+    assert result.cached_input_tokens == 5
+
+
 def test_record_external_response_usage_joins_provider_accounting():
     provider = _provider()
     response = SimpleNamespace(

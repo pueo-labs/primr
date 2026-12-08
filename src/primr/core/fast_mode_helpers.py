@@ -61,22 +61,28 @@ def _compute_fast_report_qa_metrics(
     """Compute lightweight local QA metrics for fast reports."""
     confidence_labels = len(
         re.findall(
-            r"\((Confirmed|Reported|Estimated|Hypothesis)[^)]*\)",
+            r"\((Confirmed|Reported|Estimated|Hypothesis)\b[^)]*\)"
+            r"|\*\*(Confirmed|Reported|Estimated|Hypothesis)(?:[^*\n]{0,40})?:\*\*"
+            r"|\*\*(Confirmed|Reported|Estimated|Hypothesis):\s*[^*\n]{1,60}\*\*",
             report_content,
             re.IGNORECASE,
         )
     )
+    sources_match = re.search(
+        r"^##\s+(?:Sources|References|Citations)\s*$",
+        report_content,
+        flags=re.IGNORECASE | re.MULTILINE,
+    )
+    body_content = report_content[: sources_match.start()] if sources_match else report_content
+    sources_block = report_content[sources_match.start() :] if sources_match else ""
+
     cited_numbers: set[int] = set()
-    for raw_group in re.findall(r"\[cite:\s*([0-9,\s]+)\]", report_content, re.IGNORECASE):
+    for raw_group in re.findall(r"\[cite:\s*([0-9,\s]+)\]", body_content, re.IGNORECASE):
         for raw_num in raw_group.split(","):
             raw_num = raw_num.strip()
             if raw_num.isdigit():
                 cited_numbers.add(int(raw_num))
 
-    sources_block = ""
-    match = re.search(r"^##\s+Sources\s*$", report_content, flags=re.IGNORECASE | re.MULTILINE)
-    if match:
-        sources_block = report_content[match.start() :]
     defined: set[int] = set()
     for raw_group in re.findall(r"\[cite:\s*([0-9,\s]+)\]", sources_block, re.IGNORECASE):
         for raw_num in raw_group.split(","):
@@ -91,7 +97,8 @@ def _compute_fast_report_qa_metrics(
     with_validate = sum(
         1
         for h, body in sections
-        if h.strip().lower() not in reference_headings and "what to validate:" in body.lower()
+        if h.strip().lower() not in reference_headings
+        and re.search(r"\bwhat to validate\b", body, re.IGNORECASE)
     )
 
     heading_counts: dict[str, int] = {}

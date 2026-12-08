@@ -484,3 +484,27 @@ class TestLabelCitationsTrustRow:
             "Label Citations",
             "2/3 Confirmed/Reported cite a source",
         )
+
+
+class TestLabelCalibrationEdgeCases:
+    def test_extracts_multiple_labels_per_paragraph_and_deduplicates_cites(self):
+        report = (
+            "## Overview\n\n"
+            "Revenue reached $40M (Confirmed) [cite: 1] [cite: 1] and headcount hit 200 "
+            "(Reported) [cite: 2, 2].\n\n"
+            "Enterprise pipeline is expanding [cite: 1].\n\n"
+            "**What to validate**: Confirm customer concentration.\n\n"
+            "(Estimated)\n\n"
+            "## sources\n\n"
+            "[cite: 1] https://acme.example/rev\n"
+            "[cite: 2] https://acme.example/team\n"
+        )
+        claims = extract_labeled_claims(report, max_per_label=None)
+        labels = [c.label for c in claims]
+        assert labels == ["Confirmed", "Reported", "Estimated"]
+        assert claims[0].cite_numbers == (1, 2)
+        assert claims[0].source_urls == ("https://acme.example/rev", "https://acme.example/team")
+        assert claims[1].cite_numbers == (1, 2)
+        assert claims[1].source_urls == ("https://acme.example/rev", "https://acme.example/team")
+        assert "What to validate" not in claims[2].sentence
+        assert "Enterprise pipeline is expanding" in claims[2].sentence

@@ -22,6 +22,7 @@ REQUIRED_BODY_SECTIONS = (
     "Workflow",
     "Output Format",
 )
+OPTIONAL_BODY_SECTIONS = ("Gotchas",)
 
 
 @dataclass(frozen=True)
@@ -92,6 +93,9 @@ def section_shape_errors(body: str) -> list[str]:
         for match in re.finditer(r"^##\s+(.+?)\s*$", body, re.IGNORECASE | re.MULTILINE)
     ]
     normalized_required = {section.lower(): section for section in REQUIRED_BODY_SECTIONS}
+    normalized_allowed = normalized_required | {
+        section.lower(): section for section in OPTIONAL_BODY_SECTIONS
+    }
     found_lower = [section.lower() for section in found]
 
     errors: list[str] = []
@@ -99,7 +103,7 @@ def section_shape_errors(body: str) -> list[str]:
     if missing:
         errors.append(f"missing required H2 section(s): {', '.join(missing)}")
 
-    unexpected = [section for section in found if section.lower() not in normalized_required]
+    unexpected = [section for section in found if section.lower() not in normalized_allowed]
     if unexpected:
         errors.append(
             "unexpected H2 section(s): "

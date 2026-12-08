@@ -70,6 +70,55 @@ class CrossValidationResult:
     cv_search_count: int
 
 
+def _apply_surgical_contradiction_edits(
+    report_content: str,
+    response: str,
+) -> tuple[str | None, int]:
+    """Apply a JSON list of ``{"find": ..., "replace": ...}`` surgical edits.
+
+    Returns ``(patched_content, applied_count)`` when ``response`` parses as a
+    JSON list of edit objects, or ``(None, 0)`` when ``response`` is not a JSON
+    edit list (allowing callers to fall back to full-report validation).
+    """
+    text = response.strip()
+    if text.startswith("```"):
+        first_nl = text.find("\n")
+        text = text[first_nl + 1 :] if first_nl != -1 else text[3:]
+        if text.rstrip().endswith("```"):
+            text = text.rstrip()[:-3]
+        text = text.strip()
+    if not text.startswith("["):
+        return None, 0
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        return None, 0
+    if not isinstance(parsed, list):
+        return None, 0
+
+    patched = report_content
+    applied = 0
+    for item in parsed:
+        if not isinstance(item, Mapping):
+            continue
+        find_text = item.get("find")
+        replace_text = item.get("replace")
+        if not isinstance(find_text, str) or not isinstance(replace_text, str):
+            continue
+        if not find_text or find_text == replace_text:
+            continue
+        if patched.count(find_text) != 1:
+            continue
+        # Never allow a surgical edit to drop or alter ## section headings.
+        orig_headings = re.findall(r"^##\s+.+$", find_text, re.MULTILINE)
+        new_headings = re.findall(r"^##\s+.+$", replace_text, re.MULTILINE)
+        if orig_headings != new_headings:
+            continue
+        patched = patched.replace(find_text, replace_text, 1)
+        applied += 1
+    return patched, applied
+
+
 def _normalize_review_output(
     output: object,
 ) -> tuple[dict[str, object], bool, list[dict[str, object]], list[str]]:
@@ -355,8 +404,8 @@ def cross_validate_and_enrich(
 
             # Find the original section content in the report
             section_pattern = re.compile(
-                rf"(## {re.escape(section_title)}\n.*?)(?=\n## |\Z)",
-                re.DOTALL,
+                rf"(^## {re.escape(section_title)}\r?\n.*?)(?=\r?\n## |\Z)",
+                re.DOTALL | re.MULTILINE,
             )
             match = section_pattern.search(report_content)
             if not match:
@@ -402,7 +451,8 @@ def cross_validate_and_enrich(
     # optional standardization edit). Skip it when an active --budget ceiling is
     # reached and ship the report with contradictions noted but unresolved.
     if contradictions and not _over_budget("contradiction resolution"):
-        # Resolve contradictions by asking Grok to standardize
+        # Resolve contradictions via compact surgical JSON edits so long-form
+        # reports (40k+ words) do not require verbatim full-report regeneration.
         try:
             contradiction_list = "\n".join(f"- {c}" for c in contradictions)
             resolve_prompt = f"""You are editing a strategic report about {company_label}.
@@ -418,14 +468,15 @@ For EACH contradiction:
 
 RULES:
 - Do NOT delete, summarize, or condense any sections, paragraphs, or content
-- Make ONLY surgical edits to the specific contradictory values/numbers
-- Do NOT rewrite prose; change only the conflicting data points
+- Make ONLY surgical edits to the specific contradictory passages/values
+- Do NOT rewrite prose; change only the conflicting data points or claims
 - When sources disagree and neither is a filing, keep the more conservative labeled estimate. Do not replace a filing figure with a band.
 - Add "(Estimated)" or "(Reported)" labels to standardized values
 - Preserve all ## headings, [cite: N] references, and structure
-- Output MUST contain at least 98% of the original word count
 
-Return the COMPLETE corrected report with all sections intact. No preamble.
+Return ONLY a JSON array of surgical edits:
+[{{"find": "<exact unique passage from report>", "replace": "<corrected passage>"}}]
+If no safe surgical edit is needed, return []. No preamble.
 
 --- REPORT ---
 {report_content}
@@ -435,23 +486,42 @@ Return the COMPLETE corrected report with all sections intact. No preamble.
                 LLMRole.WRITING,
                 resolve_prompt,
                 preferred_model=writing_model,
-                max_tokens=65_000,
+                max_tokens=4096,
                 temperature=0.2,
                 system_prompt="You are a fact-checker standardizing contradictory data points across report sections.",
             )
             if resolved and resolved.strip():
-                resolved_words = len(resolved.split())
-                original_words = len(report_content.split())
-                if _preserves_report_structure(report_content, resolved):
-                    report_content = resolved
-                    unresolved_contradictions = 0
-                    console.ok(f"Resolved {len(contradictions)} contradiction(s)")
+                patched, applied_edits = _apply_surgical_contradiction_edits(
+                    report_content, resolved
+                )
+                if patched is not None:
+                    if applied_edits > 0 and _preserves_report_structure(report_content, patched):
+                        report_content = patched
+                        unresolved_contradictions = 0
+                        console.ok(
+                            f"Resolved {len(contradictions)} contradiction(s) ({applied_edits} surgical edit(s))"
+                        )
+                    elif applied_edits == 0:
+                        logger.warning(
+                            "Contradiction resolution returned no applicable unique surgical edits, keeping original"
+                        )
+                    else:
+                        logger.warning(
+                            "Contradiction surgical edits altered report structure, keeping original"
+                        )
                 else:
-                    logger.warning(
-                        "Contradiction resolution changed structure too much (%d to %d words or headings changed), keeping original",
-                        original_words,
-                        resolved_words,
-                    )
+                    resolved_words = len(resolved.split())
+                    original_words = len(report_content.split())
+                    if _preserves_report_structure(report_content, resolved):
+                        report_content = resolved
+                        unresolved_contradictions = 0
+                        console.ok(f"Resolved {len(contradictions)} contradiction(s)")
+                    else:
+                        logger.warning(
+                            "Contradiction resolution changed structure too much (%d to %d words or headings changed), keeping original",
+                            original_words,
+                            resolved_words,
+                        )
         except Exception as resolve_err:
             logger.warning("Contradiction resolution failed: %s", resolve_err)
 

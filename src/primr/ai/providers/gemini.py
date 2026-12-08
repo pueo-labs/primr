@@ -293,11 +293,13 @@ class GeminiProvider(Provider):
                         model=model, contents=contents, config=config
                     )
                     parts: list[str] = []
+                    response = None
                     for chunk in stream:
                         if hasattr(chunk, "text") and chunk.text:
                             parts.append(str(chunk.text))
+                        if getattr(chunk, "usage_metadata", None) is not None:
+                            response = chunk
                     text = "".join(parts).strip()
-                    response = None
                 else:
                     response = client.models.generate_content(
                         model=model, contents=contents, config=config
@@ -455,8 +457,9 @@ class GeminiProvider(Provider):
         if meta is None:
             return 0, 0, 0
         input_tokens = getattr(meta, "prompt_token_count", 0) or 0
-        # Gemini 3 includes thinking tokens in candidates_token_count
-        output_tokens = getattr(meta, "candidates_token_count", 0) or 0
+        candidates_tokens = getattr(meta, "candidates_token_count", 0) or 0
+        thoughts_tokens = getattr(meta, "thoughts_token_count", 0) or 0
+        output_tokens = candidates_tokens + thoughts_tokens
         # Implicit/explicit context caching reports the cache-served subset here
         cached_input_tokens = getattr(meta, "cached_content_token_count", 0) or 0
         return int(input_tokens), int(output_tokens), int(cached_input_tokens)

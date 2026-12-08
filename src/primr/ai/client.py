@@ -454,6 +454,7 @@ class AIClient:
             metadata = response.usage_metadata
             input_tokens = getattr(metadata, "prompt_token_count", None)
             output_tokens = getattr(metadata, "candidates_token_count", None)
+            thoughts_tokens = getattr(metadata, "thoughts_token_count", 0)
 
             # isinstance gives Pyright the narrowing that is_valid_type
             # (returning plain bool) does not.
@@ -463,6 +464,9 @@ class AIClient:
                     f"output={type(output_tokens)}"
                 )
                 return None
+
+            if isinstance(thoughts_tokens, int) and thoughts_tokens > 0:
+                output_tokens += thoughts_tokens
 
             # Validate non-negative values
             if input_tokens < 0 or output_tokens < 0:

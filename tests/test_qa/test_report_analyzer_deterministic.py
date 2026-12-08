@@ -141,6 +141,23 @@ class TestAnalyzeConfidenceLabels:
         result = analyzer.analyze_confidence_labels()
         assert result["total_labels"] == 0
 
+    def test_counts_bold_prefix_confidence_labels(self):
+        content = (
+            "**Confirmed:** direct filing fact.\n"
+            "**Reported:** partner quote.\n"
+            "**Estimated:** conservative range.\n"
+            "**Hypothesis: channel friction.**\n"
+        )
+        analyzer = _make_analyzer(content)
+        result = analyzer.analyze_confidence_labels()
+        assert result["label_counts"] == {
+            "confirmed": 1,
+            "reported": 1,
+            "estimated": 1,
+            "hypothesis": 1,
+        }
+        assert result["total_labels"] == 4
+
 
 # =============================================================================
 # Section Lengths

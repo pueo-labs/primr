@@ -616,3 +616,34 @@ def test_saved_plan_approval_basis_is_canonical_and_content_bound(tmp_path):
     second.write_text(json.dumps(payload), encoding="utf-8")
     changed_digest, _ = saved_plan_approval_basis(load_plan(second))
     assert changed_digest != first_digest
+
+
+def test_load_full_evidence_discovers_dated_strategic_overview_and_direct_file(tmp_path):
+    from primr.skill_pack.discovery import load_full_evidence
+
+    out_dir = tmp_path / "output"
+    out_dir.mkdir()
+    report = out_dir / "Acme_Strategic_Overview_12-07-2026.md"
+    report.write_text("## Executive Summary\n\nAcme builds database engines.", encoding="utf-8")
+
+    _, _, research_from_dir = load_full_evidence(out_dir)
+    assert "Acme builds database engines." in research_from_dir
+
+    _, _, research_from_file = load_full_evidence(report)
+    assert "Acme builds database engines." in research_from_file
+
+
+def test_persist_plan_writes_to_parent_when_working_dir_is_a_file(tmp_path):
+    from primr.skill_pack.plan_artifacts import persist_plan
+    from primr.skill_pack.schema import IndustryClassification, RolePlan
+
+    report = tmp_path / "Acme_Strategic_Overview_12-07-2026.md"
+    report.write_text("# Report", encoding="utf-8")
+    plan = RolePlan(industry=IndustryClassification(business_model="B2B SaaS"))
+
+    persist_plan(plan, report, "Acme", "2026-12-07T00:00:00Z", roles_count=2)
+
+    assert plan.plan_md_path == str(tmp_path / "role_plan.md")
+    assert plan.plan_json_path == str(tmp_path / "role_plan.json")
+    assert (tmp_path / "role_plan.md").exists()
+    assert (tmp_path / "role_plan.json").exists()

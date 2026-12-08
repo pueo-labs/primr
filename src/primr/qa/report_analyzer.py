@@ -579,10 +579,34 @@ class ReportAnalyzer:
         epistemic_rules.yaml.
         """
         label_counts = {
-            "confirmed": len(re.findall(r"\(Confirmed[^)]*\)", self.content, re.IGNORECASE)),
-            "reported": len(re.findall(r"\(Reported[^)]*\)", self.content, re.IGNORECASE)),
-            "estimated": len(re.findall(r"\(Estimated[^)]*\)", self.content, re.IGNORECASE)),
-            "hypothesis": len(re.findall(r"\(Hypothesis\)", self.content, re.IGNORECASE)),
+            "confirmed": len(
+                re.findall(
+                    r"\(Confirmed\b[^)]*\)|\*\*Confirmed(?:[^*\n]{0,40})?:\*\*|\*\*Confirmed:\s*[^*\n]{1,60}\*\*",
+                    self.content,
+                    re.IGNORECASE,
+                )
+            ),
+            "reported": len(
+                re.findall(
+                    r"\(Reported\b[^)]*\)|\*\*Reported(?:[^*\n]{0,40})?:\*\*|\*\*Reported:\s*[^*\n]{1,60}\*\*",
+                    self.content,
+                    re.IGNORECASE,
+                )
+            ),
+            "estimated": len(
+                re.findall(
+                    r"\(Estimated\b[^)]*\)|\*\*Estimated(?:[^*\n]{0,40})?:\*\*|\*\*Estimated:\s*[^*\n]{1,60}\*\*",
+                    self.content,
+                    re.IGNORECASE,
+                )
+            ),
+            "hypothesis": len(
+                re.findall(
+                    r"\(Hypothesis\b[^)]*\)|\*\*Hypothesis(?:[^*\n]{0,40})?:\*\*|\*\*Hypothesis:\s*[^*\n]{1,60}\*\*",
+                    self.content,
+                    re.IGNORECASE,
+                )
+            ),
         }
 
         total_labels = sum(label_counts.values())

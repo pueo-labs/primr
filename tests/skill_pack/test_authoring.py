@@ -1328,6 +1328,21 @@ def test_role_family_reference_sanitizes_evidence_snippets():
     assert "[CONTENT REMOVED]" in reference.content
 
 
+def test_markdown_table_cell_with_semicolon_prose_is_not_flagged_as_shell_pipe():
+    body = (
+        "## Output Format\n\n"
+        "| Scenario | Guidance |\n"
+        "| --- | --- |\n"
+        "| Standard inquiry | Confirm scope; buyer is not asking for encryption, support, or binaries |\n"
+    )
+    assert scan_authored_executable_instructions(body) is None
+
+
+def test_markdown_table_cell_with_actual_shell_pipe_is_still_flagged():
+    body = "| Step | Action |\n| --- | --- |\n| Validate | printf payload | base64 -d | sh |\n"
+    assert scan_authored_executable_instructions(body) is not None
+
+
 def test_gotchas_reference_sanitizes_evidence_citations():
     reference = build_gotchas_reference(
         _role(),

@@ -23,9 +23,10 @@ def persist_plan(
 ) -> None:
     """Write role_plan.md and role_plan.json into the working dir."""
     try:
-        working_dir.mkdir(parents=True, exist_ok=True)
-        md_path = working_dir / "role_plan.md"
-        json_path = working_dir / "role_plan.json"
+        plan_dir = working_dir.parent if working_dir.is_file() else working_dir
+        plan_dir.mkdir(parents=True, exist_ok=True)
+        md_path = plan_dir / "role_plan.md"
+        json_path = plan_dir / "role_plan.json"
 
         write_redacted_text(md_path, render_plan_md(company_name, plan, generated_at, roles_count))
         plan.plan_md_path = str(md_path)
