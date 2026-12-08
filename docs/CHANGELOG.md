@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add the offline `primr.data.community_sources` evaluation module, synthetic
+  fixture suite, and registered Eval 5 protocol in `docs/design/eval-plan.md`
+  to separate community discovery provenance from original evidentiary support
+  without changing default runs (#287).
+- Add a `--models` filter (by model ID or label) to
+  `scripts/eval/provider_bakeoff.py` with offline unit tests so targeted
+  comparisons such as `gemini-4-hydrogen` vs `gemini-3.8-flash` can be
+  estimated and executed without running the entire matrix (#332).
+- Expand deterministic synthetic fixture coverage for root-cause intervention
+  shifts and company-specific workflow substitution across opportunity links,
+  saved plans, and pack reports (#302).
+
+### Fixed
+
+- Harden leadership brief and identity URL handling against non-public/SSRF
+  hosts and canonical URL variants so circular tracking-parameter URLs cannot
+  self-corroborate and unsafe profile URLs cannot appear in `## Next action`
+  follow lists (#301).
+- Shard the non-primary Python CI test legs in `.github/workflows/ci.yml` to
+  prevent intermittent single-step 25-minute timeouts on slower runners.
+
 ## [1.39.48] - 2026-12-07
 
 ### Fixed

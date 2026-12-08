@@ -358,3 +358,29 @@ def test_leadership_request_without_a_report_file_writes_nothing(tmp_path) -> No
     _finalize(None, {"leadership": "requested"}, json_output=True)
 
     assert list(tmp_path.iterdir()) == []
+
+
+def test_unsafe_profile_urls_are_excluded_from_follow_next_action(tmp_path) -> None:
+    page = source(
+        "Ada Lovelace",
+        "Chief Engineer",
+        url=f"{WEBSITE}/leadership",
+        profile_urls=(
+            "http://127.0.0.1/admin",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://localhost:8080/internal",
+            "javascript:alert(1)",
+            "https://user:secret@profiles.example/ada",
+        ),
+    )
+
+    written = write_leadership_artifacts(tmp_path, COMPANY, WEBSITE, [page], enabled=True)
+
+    assert written is not None
+    assert written.next_action is NextAction.STOP
+    markdown = written.markdown_path.read_text(encoding="utf-8")
+    assert "127.0.0.1" not in markdown
+    assert "169.254.169.254" not in markdown
+    assert "localhost" not in markdown
+    assert "javascript:" not in markdown
+    assert "user:secret" not in markdown

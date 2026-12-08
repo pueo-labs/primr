@@ -16,6 +16,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+
+from primr.utils.security import non_public_host_block_reason
+
+_TRACKING_PARAMS = frozenset({"fbclid", "gclid", "mc_cid", "mc_eid", "ref", "source"})
 
 # The first slice studies at most three current leaders.
 DEFAULT_MAX_SUBJECTS = 3
@@ -215,13 +220,21 @@ def _attach_independent_sources(
     updated: list[LeadershipCandidate] = []
     for candidate in accepted:
         extra: list[LeadershipSource] = []
-        linked = {url for source in candidate.sources for url in source.profile_urls}
+        linked = {
+            canonical
+            for source in candidate.sources
+            for url in source.profile_urls
+            if (canonical := _canonical_public_url(url)) is not None
+        }
         for index, source in enumerate(sources):
             if index in attached or _is_first_party(source):
                 continue
             if not _same_person(candidate, source):
                 continue
-            if source.url in linked or _is_independent(source):
+            canonical_url = _canonical_public_url(source.url)
+            if canonical_url is None:
+                continue
+            if canonical_url in linked or _is_independent(source):
                 extra.append(source)
                 attached.add(index)
         updated.append(_with_sources(candidate, extra))
@@ -237,11 +250,20 @@ def _attach_independent_sources(
                     _candidate((source,), accepted=False, basis=None, rejection="self_claim_only")
                 )
             continue
+        if _canonical_public_url(source.url) is None:
+            rejected.append(
+                _candidate((source,), accepted=False, basis=None, rejection="unlinked_profile")
+            )
+            continue
         key = (_norm(source.subject_name), _norm(source.role))
         leftovers.setdefault(key, []).append(source)
 
     for group in leftovers.values():
-        urls = {source.url for source in group}
+        urls = {
+            canonical
+            for source in group
+            if (canonical := _canonical_public_url(source.url)) is not None
+        }
         if len(group) >= 2 and len(urls) >= 2:
             accepted.append(
                 _candidate(
@@ -414,6 +436,41 @@ def _with_sources(
 
 def _norm(value: str) -> str:
     return " ".join(value.casefold().replace(".", " ").split())
+
+
+def _canonical_public_url(raw_url: str) -> str | None:
+    """Return a canonical public HTTP(S) URL for identity deduplication."""
+    cleaned = "".join(raw_url.split())
+    if not cleaned:
+        return None
+    try:
+        parsed = urlparse(cleaned)
+    except ValueError:
+        return None
+    scheme = parsed.scheme.lower()
+    if scheme not in ("http", "https") or not parsed.hostname:
+        return None
+    if parsed.username or parsed.password:
+        return None
+    hostname = parsed.hostname.lower().rstrip(".")
+    if non_public_host_block_reason(hostname) is not None:
+        return None
+    try:
+        port = parsed.port
+    except ValueError:
+        return None
+    default_port = 443 if scheme == "https" else 80
+    netloc = hostname if (port is None or port == default_port) else f"{hostname}:{port}"
+    path = parsed.path or "/"
+    if path != "/":
+        path = path.rstrip("/")
+    kept_query = [
+        (key, value)
+        for key, value in parse_qsl(parsed.query, keep_blank_values=False)
+        if not key.lower().startswith("utm_") and key.lower() not in _TRACKING_PARAMS
+    ]
+    kept_query.sort()
+    return urlunparse((scheme, netloc, path, "", urlencode(kept_query), ""))[:500]
 
 
 def _date_key(value: str | None) -> str | None:

@@ -664,3 +664,105 @@ def test_pack_report_says_when_no_opportunity_is_linked() -> None:
     report = _build_pack_report_md(pack, SkillPackArtifacts(output_dir="out"), SkillPackConfig())
 
     assert "No strategy opportunity is linked." in report
+
+
+def test_root_cause_shift_changes_intervention_class_without_fabricating_details() -> None:
+    """Changing the root-cause hypothesis changes the recorded intervention (#302)."""
+    cases = (
+        (
+            "missing-inputs",
+            "reusable skill",
+            "Quote intake completeness check",
+            "Public turnaround friction linked to incomplete intake forms; baseline owner unknown.",
+        ),
+        (
+            "retrieval-bottleneck",
+            "bounded agent",
+            "Bounded quote document gatherer",
+            "Document lookup across contracts slows quoting; access permissions remain unknown.",
+        ),
+        (
+            "approval-policy",
+            "human-led change, defer, or no AI",
+            "Delegated quote approval threshold review",
+            "Sign-off policy drives delay; AI workflow deferred until stage times are measured.",
+        ),
+        (
+            "fixed-validation-rules",
+            "deterministic workflow or ordinary software",
+            "Deterministic quote field validator",
+            "Known field rules can be checked deterministically without agent autonomy.",
+        ),
+    )
+
+    classes_seen: list[str] = []
+    for opp_id, intervention_class, intervention_name, note in cases:
+        linkage = link_opportunities(
+            ROSTER,
+            (
+                _need(
+                    opp_id,
+                    ("quote-intake",),
+                    workflow="commercial quote preparation",
+                    intervention_class=intervention_class,
+                    intervention_name=intervention_name,
+                    evidence_note=note,
+                ),
+            ),
+        )
+        assert len(linkage.links) == 1
+        assert linkage.refusals == ()
+        assert linkage.links[0].intervention_class == intervention_class
+        assert linkage.links[0].evidence_note == note
+        classes_seen.append(linkage.links[0].intervention_class)
+
+    assert len(set(classes_seen)) == 4
+
+
+def test_company_substitution_preserves_distinct_workflows_in_plan_and_pack_report(
+    tmp_path: Path,
+) -> None:
+    """Two distinct companies carry distinct workflows through saved plan and pack report."""
+    alpha_plan = apply_opportunity_links(
+        RolePlan(),
+        ("quote-intake",),
+        (
+            _need(
+                "slow-quotes",
+                ("quote-intake",),
+                workflow="commercial HVAC quote intake",
+                intervention_class="reusable skill",
+                intervention_name="HVAC quote completeness check",
+                evidence_note="Distributor quote rework noted in annual letter; owner unknown.",
+            ),
+        ),
+    )
+    beta_plan = apply_opportunity_links(
+        RolePlan(),
+        ("dispatch-notes",),
+        (
+            _need(
+                "cold-chain-handoff",
+                ("dispatch-notes",),
+                workflow="cold-chain depot dispatch handoff",
+                intervention_class="bounded agent",
+                intervention_name="Bounded cold-chain exception packet builder",
+                evidence_note="Depot handoff discrepancies reported in Q3 update; permissions unknown.",
+            ),
+        ),
+    )
+
+    alpha_file = tmp_path / "alpha_plan.json"
+    beta_file = tmp_path / "beta_plan.json"
+    alpha_file.write_text(json.dumps(alpha_plan.to_dict()), encoding="utf-8")
+    beta_file.write_text(json.dumps(beta_plan.to_dict()), encoding="utf-8")
+
+    alpha_md = render_plan_md("ExampleCo", load_plan(alpha_file), "2026-12-07T00:00:00Z", 1)
+    beta_md = render_plan_md("Acme Corp", load_plan(beta_file), "2026-12-07T00:00:00Z", 1)
+
+    assert "commercial HVAC quote intake" in alpha_md
+    assert "cold-chain depot dispatch handoff" not in alpha_md
+    assert "owner unknown" in alpha_md
+    assert "cold-chain depot dispatch handoff" in beta_md
+    assert "commercial HVAC quote intake" not in beta_md
+    assert "permissions unknown" in beta_md

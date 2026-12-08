@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
+from urllib.parse import urlparse
 
 from primr.data.leadership_identity import (
     DEFAULT_MAX_SUBJECTS,
@@ -24,6 +25,7 @@ from primr.data.leadership_identity import (
 )
 from primr.output.markdown_converter import markdown_to_docx
 from primr.utils.atomic_io import atomic_write_text
+from primr.utils.security import non_public_host_block_reason
 from primr.utils.validators import sanitize_for_filename
 
 _INDEPENDENT_KINDS = frozenset({SourceKind.INTERVIEW, SourceKind.AUTHORED, SourceKind.FILING})
@@ -295,9 +297,23 @@ def _contained_file(directory: Path, filename: str) -> Path:
 
 def _public_url(value: str) -> str | None:
     text = "".join(value.split())
-    if text.casefold().startswith(("http://", "https://")):
-        return text[:500]
-    return None
+    if not text:
+        return None
+    try:
+        parsed = urlparse(text)
+    except ValueError:
+        return None
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+        return None
+    if parsed.username or parsed.password:
+        return None
+    if non_public_host_block_reason(parsed.hostname) is not None:
+        return None
+    try:
+        _ = parsed.port
+    except ValueError:
+        return None
+    return text[:500]
 
 
 def _one_line(value: str, *, limit: int) -> str:
