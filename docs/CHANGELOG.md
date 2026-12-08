@@ -55,6 +55,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fail closed on non-positive `max_estimated_cost_usd` in
   `strategy_tool_handler.py`, and harden `api/` key scope checks, exact/subdomain
   tenant domain matching, and `X-Request-ID` sanitization.
+- Isolate MCP `ResearchMemory` storage per HTTP tenant (`sha256(client_id)`),
+  cap hypothesis input sizes, replace predictable `.tmp` writes with atomic
+  link-checked writes, sanitize error responses in `agentic_tools.py` and
+  `agentic_resources.py`, enforce `READ_SCOPE` on MCP `resources/read` over
+  HTTP, add Host/Origin DNS-rebinding middleware, shared rate limiting, and
+  `allow_plaintext` opt-in to `PrimrA2AServer`, reject `admin-<12-hex>` JWT
+  subject collisions and invalid cloud `MCP_ADMIN_TOKEN_MAX_AGE_HOURS`, fence
+  `report.content` in `QAAnalyzer`, validate `vendor`/`month` in
+  `get_vendor_research_path` and links in `migrate_legacy_file`, strictly
+  validate PyPI/cache version strings in `version_check.py`, block backslash
+  and control-char open redirects in `validate_redirect_url`, harden
+  `chat_logger.py` session IDs and `0o600` writes, bound copy loops in
+  `trusted_report._create_stable_snapshot`, disable `trust_env` on MCP
+  control-plane clients, and add rate-limiter buckets and client-map caps.
 
 ### Fixed
 
@@ -98,6 +112,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   follow lists (#301).
 - Shard the non-primary Python CI test legs in `.github/workflows/ci.yml` to
   prevent intermittent single-step 25-minute timeouts on slower runners.
+- Fix host-boundary matching in `search_utils.py` (`EXCLUDED_SITES` no longer
+  drops domains ending in `x.com` such as `fedex.com` or `netflix.com`),
+  prevent `ModelCircuitBreaker.execute_with_fallback` `HALF_OPEN` deadlocks on
+  non-quota errors and clear quota/closed-failure state on `reset()`, wire HTTP
+  429 cooldown and `RateLimiter.backoff()` across all scraping tiers, catch
+  `ValueError`/`zlib.error` in `scrape_with_httpx`, avoid overwriting intact
+  `_run_state.json` after transient read `OSError`, only reuse HTML-containing
+  `corpus[careers_url]` in hiring discovery, route `primr --csv ... --enrich`
+  to enrichment, treat future-dated cache timestamps as expired, clamp
+  `RateLimiter` elapsed time against clock skew, strip HTML comments in
+  `extract_main_content`, handle non-JSON HTTP 400 in `primr doctor`, detect
+  cached PDFs in `ScrapeOrchestrator`, and fix DOCX pipe-less GFM separators,
+  escaped `\|` cells, `---`-prefixed prose, proportional table widths, and
+  case-insensitive/sorted-query URL deduplication in `CitationProcessor`.
 
 ## [1.39.48] - 2026-12-07
 

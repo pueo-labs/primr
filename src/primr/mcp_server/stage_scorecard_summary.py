@@ -120,7 +120,17 @@ def _eval_id_from_uri(uri: str) -> str | None:
 
 
 def _artifact_metadata(path: Path) -> dict[str, Any]:
-    exists = path.exists() and path.is_file()
+    from primr.utils.fs_safety import (
+        path_contains_link_or_reparse_point,
+        path_is_linked_or_nonregular_file,
+    )
+
+    exists = (
+        path.exists()
+        and path.is_file()
+        and not path_contains_link_or_reparse_point(path)
+        and not path_is_linked_or_nonregular_file(path)
+    )
     metadata: dict[str, Any] = {
         "artifact_type": "stage_eval_scorecard",
         "file_name": path.name,
@@ -141,6 +151,13 @@ def _artifact_metadata(path: Path) -> dict[str, Any]:
 
 
 def _read_json_object(path: Path) -> dict[str, Any] | None:
+    from primr.utils.fs_safety import (
+        path_contains_link_or_reparse_point,
+        path_is_linked_or_nonregular_file,
+    )
+
+    if path_contains_link_or_reparse_point(path) or path_is_linked_or_nonregular_file(path):
+        return None
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):

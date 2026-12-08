@@ -30,6 +30,19 @@ def get_log_file_path() -> Path:
     return CHAT_LOG_DIR / f"chat_log_{timestamp}.json"
 
 
+def _safe_session_log_path(session_id: str) -> Path:
+    import re
+
+    sid = str(session_id or "general").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", sid) or sid in {".", ".."}:
+        raise ValueError(f"Invalid chat log session_id: {session_id!r}")
+    root = CHAT_LOG_DIR.resolve()
+    candidate = (root / f"{sid}.json").resolve()
+    if candidate.parent != root:
+        raise ValueError(f"Chat log path escapes log directory: {session_id!r}")
+    return candidate
+
+
 def log_chat_interaction(prompt, response, session_id="general"):
     """
     Logs AI interactions (prompt and response) for debugging and explainability.
@@ -37,7 +50,25 @@ def log_chat_interaction(prompt, response, session_id="general"):
     - session_id: Identifies logs per company research session.
     - Stores conversations in JSON format for structured review.
     """
-    log_file_path = CHAT_LOG_DIR / f"{session_id}.json"
+    from primr.utils.fs_safety import (
+        path_contains_link_or_reparse_point,
+        path_is_linked_or_nonregular_file,
+        write_text_secure,
+    )
+
+    try:
+        log_file_path = _safe_session_log_path(session_id)
+    except ValueError as e:
+        logger.warning("Skipping chat log write: %s", e)
+        return
+
+    if path_contains_link_or_reparse_point(log_file_path) or path_is_linked_or_nonregular_file(
+        log_file_path
+    ):
+        logger.warning(
+            "Refusing to write chat log through link or reparse point: %s", log_file_path
+        )
+        return
 
     # Load existing logs if the file exists
     chat_history = []
@@ -59,16 +90,10 @@ def log_chat_interaction(prompt, response, session_id="general"):
         }
     )
 
-    # Atomic write: serialize to a PID-suffixed temp file, then atomically replace.
-    # A crash mid-write can't corrupt the existing log. atomic_replace retries the
-    # rename through transient Windows/OneDrive file locks; if it still fails, fall
-    # back to a direct overwrite so an interaction is never silently dropped. Chat
-    # logging must never abort the run, so any final failure is logged, not raised.
     tmp_path = log_file_path.with_suffix(f".{os.getpid()}.{time.time_ns()}.tmp")
     payload = json.dumps(chat_history, indent=4)
     try:
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            f.write(payload)
+        write_text_secure(tmp_path, payload, mode=0o600)
         try:
             atomic_replace(tmp_path, log_file_path)
         except PermissionError as e:
@@ -77,8 +102,7 @@ def log_chat_interaction(prompt, response, session_id="general"):
                 log_file_path,
                 e,
             )
-            with open(log_file_path, "w", encoding="utf-8") as f:
-                f.write(payload)
+            write_text_secure(log_file_path, payload, mode=0o600)
     except Exception as e:
         logger.error("Failed to save chat log %s: %s", log_file_path, e)
     finally:
@@ -89,7 +113,10 @@ def log_chat_interaction(prompt, response, session_id="general"):
 
 def read_chat_logs(session_id="general"):
     """Reads and returns chat logs for a given session."""
-    log_file_path = CHAT_LOG_DIR / f"{session_id}.json"
+    try:
+        log_file_path = _safe_session_log_path(session_id)
+    except ValueError:
+        return []
 
     if not log_file_path.exists():
         print(Fore.YELLOW + f"[WARNING] No logs found for session: {session_id}" + Style.RESET_ALL)

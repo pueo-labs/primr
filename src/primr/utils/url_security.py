@@ -435,6 +435,15 @@ def validate_redirect_url(url: str, allowed_hosts: set[str] | None = None) -> bo
     """
     from urllib.parse import urlparse
 
+    if (
+        not isinstance(url, str)
+        or not url
+        or url != url.strip()
+        or "\\" in url
+        or any(ord(c) < 32 or ord(c) == 127 for c in url)
+    ):
+        return False
+
     try:
         parsed = urlparse(url)
     except (ValueError, Exception) as e:
@@ -442,7 +451,7 @@ def validate_redirect_url(url: str, allowed_hosts: set[str] | None = None) -> bo
         return False
 
     if not parsed.scheme and not parsed.netloc:
-        return not url.startswith("//")
+        return url.startswith("/") and not url.startswith(("//", "/\\"))
 
     if parsed.scheme.lower() not in ("http", "https"):
         return False

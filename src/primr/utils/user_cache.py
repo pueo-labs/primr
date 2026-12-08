@@ -94,7 +94,19 @@ def migrate_legacy_file(legacy_path: Path, new_path: Path) -> bool:
     regenerated at the new location, never a crashed run.
     """
     try:
+        from primr.utils.fs_safety import (
+            path_contains_link_or_reparse_point,
+            path_is_linked_or_nonregular_file,
+        )
+
         if not legacy_path.exists() or new_path.exists():
+            return False
+        if (
+            path_contains_link_or_reparse_point(legacy_path)
+            or path_is_linked_or_nonregular_file(legacy_path)
+            or path_contains_link_or_reparse_point(new_path.parent)
+        ):
+            logger.warning("Refusing to migrate linked or non-regular cache file %s", legacy_path)
             return False
         new_path.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(legacy_path), str(new_path))

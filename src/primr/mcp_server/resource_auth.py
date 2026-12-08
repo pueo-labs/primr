@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from primr.mcp_server.auth import RESERVED_CLIENT_IDS
-from primr.mcp_server.tool_authz import ADMIN_SCOPE, REPORT_SCOPE, scope_granted
+from primr.mcp_server.tool_authz import ADMIN_SCOPE, READ_SCOPE, REPORT_SCOPE, scope_granted
 
 LOCAL_A2A_CLIENT_ID = "a2a"
 
@@ -77,6 +77,18 @@ def caller_granted_scopes(mcp_server: Any) -> tuple[str, ...]:
     ctx = getattr(mcp_server, "_auth_context", None)
     scopes = getattr(ctx, "scopes", []) if ctx is not None else []
     return tuple(str(scope) for scope in scopes)
+
+
+def caller_can_read_resources(mcp_server: Any) -> bool:
+    """Return whether a caller may read MCP resources (local stdio/A2A or READ_SCOPE)."""
+    if caller_is_local_stdio(mcp_server):
+        return True
+    if is_trusted_local_a2a_context(getattr(mcp_server, "_auth_context", None)):
+        return True
+    ctx = getattr(mcp_server, "_auth_context", None)
+    if ctx is None and getattr(mcp_server, "require_auth", True) is False:
+        return True
+    return scope_granted(READ_SCOPE, caller_granted_scopes(mcp_server))
 
 
 def caller_can_read_report(mcp_server: Any) -> bool:

@@ -26,7 +26,6 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from primr.utils.atomic_io import atomic_replace
 from primr.utils.logging_config import get_logger
 
 logger = get_logger("utils.version_check")
@@ -43,6 +42,10 @@ _CACHE_FILENAME = "update_check.json"
 
 # Matches a leading PEP 440-ish release segment: 1.31.0, 2.0, 1.31.0rc1, ...
 _VERSION_RE = re.compile(r"^\s*v?(\d+(?:\.\d+)*)")
+# Strict full-string PEP 440 validator for untrusted network/cache version strings
+# (blocks ANSI/OSC terminal escapes and arbitrary trailing payload injection).
+_SAFE_VERSION_RE = re.compile(r"^\d+(?:\.\d+){1,3}(?:(?:a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?$")
+_MAX_PYPI_RESPONSE_BYTES = 1_048_576
 
 
 def update_check_disabled() -> bool:
@@ -92,7 +95,10 @@ def _read_cache() -> dict | None:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
         if isinstance(data, dict):
-            return data
+            latest = data.get("latest_version")
+            if isinstance(latest, str) and _SAFE_VERSION_RE.fullmatch(latest.strip()):
+                data["latest_version"] = latest.strip()
+                return data
     except Exception as exc:  # pragma: no cover - defensive
         logger.debug("update-check cache read failed: %s", exc)
     return None
@@ -100,12 +106,13 @@ def _read_cache() -> dict | None:
 
 def _write_cache(latest: str) -> None:
     try:
-        payload = {"checked_at": time.time(), "latest_version": latest}
+        if not _SAFE_VERSION_RE.fullmatch(latest.strip()):
+            return
+        from primr.utils.atomic_io import atomic_write_text
+
+        payload = {"checked_at": time.time(), "latest_version": latest.strip()}
         path = _cache_path()
-        tmp = path.with_suffix(".tmp")
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump(payload, fh)
-        atomic_replace(tmp, path)
+        atomic_write_text(path, json.dumps(payload))
     except Exception as exc:  # pragma: no cover - defensive
         logger.debug("update-check cache write failed: %s", exc)
 
@@ -125,9 +132,12 @@ def fetch_latest_version(timeout: float = _NETWORK_TIMEOUT_SECONDS) -> str | Non
             timeout=timeout,
         )
         resp.raise_for_status()
+        if len(resp.content) > _MAX_PYPI_RESPONSE_BYTES:
+            logger.debug("PyPI version response exceeded size cap (%d bytes)", len(resp.content))
+            return None
         data = resp.json()
         version = data.get("info", {}).get("version")
-        if isinstance(version, str) and version.strip():
+        if isinstance(version, str) and _SAFE_VERSION_RE.fullmatch(version.strip()):
             return version.strip()
     except Exception as exc:
         logger.debug("PyPI version lookup failed: %s", exc)

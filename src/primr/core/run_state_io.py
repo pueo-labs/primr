@@ -137,6 +137,15 @@ def _mutate_run_state(
     """Apply one serialized read-modify-write transaction to run state."""
     with _run_state_lock(folder_path):
         state = _load_run_state(folder_path)
+        if state.get("_recovered_from_corruption") and str(
+            state.get("_corrupt_reason", "")
+        ).startswith("OSError:"):
+            logger.warning(
+                "Skipping run state mutation for %s to avoid overwriting unreadable state (%s)",
+                folder_path,
+                state.get("_corrupt_reason"),
+            )
+            return
         mutation(state)
         state["updated_at"] = datetime.now().isoformat()
         _save_run_state(folder_path, state)

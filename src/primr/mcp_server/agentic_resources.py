@@ -100,11 +100,11 @@ def _read_roadmap() -> list[ReadResourceContents]:
                 mime_type="application/json",
             )
         ]
-    except Exception as e:
+    except Exception:
         logger.exception("Failed to read roadmap")
         data = {
             "error": "roadmap_read_error",
-            "message": str(e),
+            "message": "Failed to read roadmap (see server logs)",
         }
         return [
             ReadResourceContents(
@@ -146,8 +146,9 @@ def _read_memory(uri: str, mcp_server: MCPServerContext) -> list[ReadResourceCon
     company = unquote(company)
 
     try:
-        memory_path = getattr(mcp_server, "_memory_path", None)
-        memory = ResearchMemory(storage_path=memory_path)
+        from primr.mcp_server.agentic_tools import _scoped_memory_path
+
+        memory = ResearchMemory(storage_path=_scoped_memory_path(mcp_server))
         memory_json = memory.to_json(company)
 
         return [
@@ -157,12 +158,12 @@ def _read_memory(uri: str, mcp_server: MCPServerContext) -> list[ReadResourceCon
             )
         ]
 
-    except Exception as e:
+    except Exception:
         logger.exception(f"Failed to read memory for {company}")
         data = {
             "error": "memory_read_error",
             "company": company,
-            "message": str(e),
+            "message": "Failed to read company memory (see server logs)",
         }
         return [
             ReadResourceContents(
@@ -214,11 +215,11 @@ def _read_context() -> list[ReadResourceContents]:
             )
         ]
 
-    except Exception as e:
+    except Exception:
         logger.exception("Failed to read context map")
         data = {
             "error": "context_read_error",
-            "message": str(e),
+            "message": "Failed to read context map (see server logs)",
         }
         return [
             ReadResourceContents(

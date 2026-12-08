@@ -1158,12 +1158,12 @@ def _discover_via_html(
     source: str | None = None
 
     for careers_url in _careers_url_candidates(website, corpus):
-        # Reuse corpus content if we already scraped this URL during the
-        # main pass — saves a redundant HTTP call.
+        # Reuse corpus only if it contains raw HTML (main scrape stores plain text).
         html_bytes: bytes | None = None
         final_url: str | None = None
-        if corpus and careers_url in corpus:
-            html_bytes = corpus[careers_url].encode("utf-8", errors="ignore")
+        cached_text = corpus.get(careers_url) if corpus else None
+        if cached_text and ("<a " in cached_text.lower() or "<html" in cached_text.lower()):
+            html_bytes = cached_text.encode("utf-8", errors="ignore")
             final_url = careers_url
         else:
             status, body, resolved = _http_get(careers_url, timeout=_HTML_LIST_TIMEOUT_S)

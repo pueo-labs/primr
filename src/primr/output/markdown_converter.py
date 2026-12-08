@@ -147,12 +147,10 @@ def render_table(doc: Document, table_lines: list[str]) -> None:
         return
     rows = []
     for line in table_lines:
-        # Skip separator lines (|---|---|). The character class must include
-        # `|` so multi-column separators (which carry internal pipes between
-        # columns) are matched and not rendered as a spurious data row.
-        if re.match(r"^\s*\|[\s\-:|]+\|\s*$", line):
+        # Skip separator lines (|---|---| or --- | ---) using the shared helper
+        if _is_table_separator(line):
             continue
-        cells = [cell.strip() for cell in line.split("|")]
+        cells = [cell.replace(r"\|", "|").strip() for cell in re.split(r"(?<!\\)\|", line)]
         if cells and not cells[0]:
             cells = cells[1:]
         if cells and not cells[-1]:
@@ -362,7 +360,7 @@ def _render_body_lines(doc: Document, lines: list[str], *, allow_h1: bool) -> No
             if match:
                 paragraph = doc.add_paragraph(style="List Number")
                 parse_inline_markdown(paragraph, match.group(1))
-        elif stripped.startswith("---"):
+        elif re.fullmatch(r"[-*_]{3,}", stripped.replace(" ", "")):
             pass
         elif stripped:
             paragraph = doc.add_paragraph()

@@ -204,13 +204,13 @@ class ScrapeCache:
                 with open(meta_file, encoding="utf-8") as f:
                     meta = json.load(f)
 
-                # Check TTL. Clamp the age to a non-negative range: a
-                # backward system-clock jump (NTP correction, manual reset)
-                # would otherwise make age_hours negative, which always
-                # passes the `< disk_ttl_hours` check and would resurrect
-                # already-expired cached entries.
+                # Check TTL. Treat future-dated entries (negative elapsed time
+                # from backward clock skew) as invalid/expired rather than fresh.
                 cached_time = datetime.fromisoformat(meta["timestamp"])
-                age_hours = max(0.0, (datetime.now() - cached_time).total_seconds() / 3600)
+                delta_seconds = (datetime.now() - cached_time).total_seconds()
+                if delta_seconds < 0:
+                    return None
+                age_hours = delta_seconds / 3600
 
                 if age_hours < self.disk_ttl_hours:
                     with open(raw_file, "rb") as f:
@@ -273,11 +273,13 @@ class ScrapeCache:
                 with open(meta_file, encoding="utf-8") as f:
                     meta = json.load(f)
 
-                # Check TTL. Same clock-skew clamp as get_raw above: a
-                # backward clock would otherwise let expired entries pass
-                # the freshness check.
+                # Check TTL. Same clock-skew guard as get_raw above: treat
+                # future-dated entries as expired rather than fresh.
                 cached_time = datetime.fromisoformat(meta["timestamp"])
-                age_hours = max(0.0, (datetime.now() - cached_time).total_seconds() / 3600)
+                delta_seconds = (datetime.now() - cached_time).total_seconds()
+                if delta_seconds < 0:
+                    return None
+                age_hours = delta_seconds / 3600
 
                 if age_hours < self.disk_ttl_hours:
                     with open(text_file, encoding="utf-8") as f:

@@ -822,7 +822,11 @@ async def _handle_show_usage(
     try:
         import httpx
 
-        async with httpx.AsyncClient(timeout=10.0) as http_client:
+        async with httpx.AsyncClient(
+            timeout=10.0,
+            trust_env=False,
+            follow_redirects=False,
+        ) as http_client:
             resp = await http_client.get(f"{control_plane_url}/usage/{api_key_hash}")
             resp.raise_for_status()
             usage_data = resp.json()

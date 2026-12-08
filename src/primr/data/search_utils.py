@@ -93,6 +93,20 @@ EXCLUDED_SITES = [
 ]
 
 
+def _is_excluded_search_url(url: str) -> bool:
+    """Return True when the URL's host matches an excluded domain or subdomain prefix."""
+    host = normalized_hostname(url, strip_www=True)
+    if not host:
+        return False
+    for site in EXCLUDED_SITES:
+        if site.endswith("."):
+            if host.startswith(site):
+                return True
+        elif host == site or host.endswith(f".{site}"):
+            return True
+    return False
+
+
 def generate_search_queries(company_name, website, section_name, context_snippet=None):
     """
     Uses LLM to generate search queries for business research.
@@ -267,8 +281,8 @@ def _search_ddg(query, company_name, website, num_results=NUM_SEARCH_RESULTS):
             url = item.get("href", "").strip()
             title = item.get("title", "No Title").strip()
 
-            # Exclude low-value sites
-            if any(site in url.lower() for site in EXCLUDED_SITES):
+            # Exclude low-value sites using host boundary matching (not raw substring)
+            if _is_excluded_search_url(url):
                 continue
 
             # Exclude company's own domain
@@ -358,7 +372,7 @@ def _search_google(query, company_name, website, num_results=NUM_SEARCH_RESULTS)
                 url = item.get("link", "").strip()
                 title = item.get("title", "No Title").strip()
 
-                if any(site in url.lower() for site in EXCLUDED_SITES):
+                if _is_excluded_search_url(url):
                     continue
 
                 structured_results.append({"title": title, "url": url})

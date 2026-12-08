@@ -629,6 +629,10 @@ class CircuitBreaker:
                 if old_state != CircuitState.CLOSED:
                     circuit.transition_to(CircuitState.CLOSED)
                     notify = (key, old_state, CircuitState.CLOSED, "manual_reset")
+                else:
+                    circuit.failure_count = 0
+                    circuit.success_count = 0
+                    circuit.half_open_calls = 0
         if notify is not None:
             self._notify_state_change(*notify)
 

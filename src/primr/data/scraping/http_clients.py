@@ -517,7 +517,7 @@ def scrape_with_httpx(
             attempts=[attempt],
         )
 
-    except httpx.HTTPError as e:
+    except (httpx.HTTPError, ValueError) as e:
         elapsed_ms = (time.time() - start_time) * 1000
 
         attempt = Attempt(
@@ -533,6 +533,28 @@ def scrape_with_httpx(
             success=False,
             error_type=ErrorType.NETWORK_ERROR,
             error=f"HTTP error: {e}",
+            tier=tier_name,
+            elapsed_ms=elapsed_ms,
+            attempts=[attempt],
+        )
+    except Exception as e:
+        import zlib
+
+        if not isinstance(e, zlib.error):
+            raise
+        elapsed_ms = (time.time() - start_time) * 1000
+        attempt = Attempt(
+            tier=tier_name,
+            success=False,
+            error_type=ErrorType.NETWORK_ERROR,
+            error=f"Decompression error: {e}",
+            elapsed_ms=elapsed_ms,
+        )
+        return ScrapeResult(
+            url=url,
+            success=False,
+            error_type=ErrorType.NETWORK_ERROR,
+            error=f"Decompression error: {e}",
             tier=tier_name,
             elapsed_ms=elapsed_ms,
             attempts=[attempt],
