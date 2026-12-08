@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ _SCRIPT_PATH = Path(__file__).resolve().parents[2] / "scripts" / "eval" / "provi
 _SPEC = importlib.util.spec_from_file_location("provider_bakeoff", _SCRIPT_PATH)
 assert _SPEC is not None and _SPEC.loader is not None
 _BAKEOFF = importlib.util.module_from_spec(_SPEC)
+sys.modules[_SPEC.name] = _BAKEOFF
 _SPEC.loader.exec_module(_BAKEOFF)
 
 
