@@ -30,8 +30,8 @@ because companies rarely publish their strategy.
 Run it two ways. In an agent host (Claude Code, Claude Cowork, Copilot Cowork,
 Codex, and others), a bare request defaults to **Primr Zero**: keyless evidence
 collection in Primr, with research and writing in the host plan instead of paid
-Primr API calls. In a terminal, the CLI runs the provider-backed pipeline after
-a fresh dry-run estimate and your approval.
+Primr API calls. Run directly in a terminal, the CLI uses the provider-backed
+pipeline after a fresh dry-run estimate and your approval.
 
 <p align="center">
   <img
@@ -98,12 +98,14 @@ draft from captured prep evidence, see
 ```bash
 primr "ExampleCo" https://example.co --dry-run --budget 10
 primr "ExampleCo" https://example.co                  # foreground, then approve
-primr "ExampleCo" https://example.co --skip-confirm   # automation, after approval
+primr "ExampleCo" https://example.co --skip-confirm   # background / automation, after approval
 ```
 
-`--skip-confirm` is the noninteractive approval signal after a person has
-reviewed the fresh quote. See [Run Modes and Costs](docs/RUN_MODES.md) for the
-full mode matrix, strategy options, `primr orchestrate`, and cost controls.
+`--skip-confirm` is the noninteractive approval signal for background or
+scripted launches after a person has reviewed the fresh quote. Use
+`primr orchestrate` with `--max-cost <usd>` for governed multi-step workflows.
+See [Run Modes and Costs](docs/RUN_MODES.md) for the full mode matrix, strategy
+options, and cost controls.
 
 ## Install
 
