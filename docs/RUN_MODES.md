@@ -24,17 +24,17 @@ selected strategy modules.
 | Profile | Command shape | Outcome and writing topology | Assurance | Typical time | Typical cost |
 |---------|---------------|------------------------------|-----------|--------------|--------------|
 | Primr Zero in an agent host | Ask the host: `primr "Company" url` | Keyless Primr evidence bundle; the host writes the dossier | Host-dependent synthesis; Primr collection remains model-free | 5-15 min collection, then host-dependent | $0.00 incremental model API spend when the host is plan-backed |
-| OpenRouter Standard | `primr "Company" url` with OpenRouter configured | Strategic Overview plus integrated AI Strategy via OpenRouter gateway (Gemini 3.5 Flash-Lite, GPT-6 Luna, DeepSeek V4.1 Flash) | Primr owns synthesis, artifact validation, usage, and recovery | 25-45 min | ~$0.68 |
+| OpenRouter Standard | `primr "Company" url` with OpenRouter configured | Strategic Overview plus integrated AI Strategy via OpenRouter gateway (Gemini 3.5 Flash-Lite, GPT-6 Luna, DeepSeek V4.1 Flash) | Primr owns synthesis, artifact validation, usage, and recovery | 34-53 min | ~$0.39 |
 | Provider-backed Standard | `primr "Company" url` in a terminal | Strategic Overview plus one integrated AI Strategy; planned section batches followed by cross-validation and a guarded whole-document coherence pass | Primr owns synthesis, artifact validation, usage, and recovery | 34-53 min | ~$1.26 |
 | Standard base report | `primr "Company" url --no-ai-strategy` | Strategic Overview through the same Standard report pipeline | Same report assurance, without strategy generation | 31-47 min | ~$1.08 |
-| XAI-only Standard fallback | `primr "Company" url` with only XAI configured | Standard topology using the xAI writing and utility path | Primr-owned, but materially more expensive than the measured two-provider recipe | 34-53 min | ~$5.99 |
-| XAI-only base fallback | `primr "Company" url --no-ai-strategy` with only XAI configured | Standard base report using the xAI path | Same fallback assurance, without strategy generation | 31-47 min | ~$5.24 |
-| Standard MAX opt-in | `primr "Company" url --grok-tier max` | Standard topology with Grok 4.7 used for all model stages | Explicit high-cost option; the base report is about $8.65 | 34-53 min | ~$10.05 with the default strategy |
-| Scrape | `primr "Company" url --mode scrape` | Site corpus plus provider-synthesized insights | Provider-backed and billable; this is not Primr Zero | 2-5 min | ~$0.10 |
-| Deep | `primr "Company" url --mode deep` | Hiring evidence plus Deep Research dossier, sequential section expansion, and one AI Strategy | Primr-owned Deep Research lifecycle and partial-result recovery | 32-62 min | ~$5.38 with the current static plan |
-| Deep base report | `primr "Company" url --mode deep --no-ai-strategy` | Deep Research dossier and sequential section expansion without strategy generation | Same Deep report path without the optional strategy task | 24-47 min | ~$2.88 with the current static plan |
-| Premium | `primr "Company" url --premium` | Structured evidence plus Deep Research dossier, sequential Flash section writing, assembly, and one AI Strategy | Maximum-depth provider-backed path; quality is evaluated separately from length | 74-132 min | ~$6.71 with the current static plan |
-| Premium lite | `primr "Company" url --premium --lite` | Premium company report with a lighter strategy-generation path | The report path remains Premium; the strategy stage uses the lite recipe | 68-120 min | ~$4.64 with the current static plan |
+| XAI-only Standard fallback | `primr "Company" url` with only XAI configured | Standard topology using the xAI writing and utility path | Primr-owned, but materially more expensive than the measured two-provider recipe | 34-53 min | ~$5.21 |
+| XAI-only base fallback | `primr "Company" url --no-ai-strategy` with only XAI configured | Standard base report using the xAI path | Same fallback assurance, without strategy generation | 31-47 min | ~$4.51 |
+| Standard MAX opt-in | `primr "Company" url --grok-tier max` | Standard topology with Grok 4.7 used for all model stages | Explicit high-cost option; the base report is about $4.51 | 34-53 min | ~$5.21 with the default strategy |
+| Scrape | `primr "Company" url --mode scrape` | Site corpus plus provider-synthesized insights | Provider-backed and billable; this is not Primr Zero | 2-5 min | ~$0.03 |
+| Deep | `primr "Company" url --mode deep` | Hiring evidence plus Deep Research dossier, sequential section expansion, and one AI Strategy | Primr-owned Deep Research lifecycle and partial-result recovery | 32-62 min | ~$5.54 with the current static plan |
+| Deep base report | `primr "Company" url --mode deep --no-ai-strategy` | Deep Research dossier and sequential section expansion without strategy generation | Same Deep report path without the optional strategy task | 24-47 min | ~$3.04 with the current static plan |
+| Premium | `primr "Company" url --premium` | Structured evidence plus Deep Research dossier, sequential Flash section writing, assembly, and one AI Strategy | Maximum-depth provider-backed path; quality is evaluated separately from length | 74-132 min | ~$6.69 with the current static plan |
+| Premium lite | `primr "Company" url --premium --lite` | Premium company report with a lighter strategy-generation path | The report path remains Premium; the strategy stage uses the lite recipe | 68-120 min | ~$4.91 with the current static plan |
 | Recon | `primr recon company.com` | DNS intelligence | Deterministic, keyless | 2-3 sec | $0.00 |
 | Render | `primr render <file>.md` | DOCX + TXT from existing Markdown | Deterministic rendering and structural validation | <5 sec | $0.00 |
 | Skill pack | `primr skills "Company" url` | Agent Skills tree plus Cowork zip | Separate role-and-skill workflow, not a report-length tier | ~3 min | ~$0.30 |
@@ -44,11 +44,10 @@ current Deep/Premium behavior. Do not infer that `--mode scrape` is free: only
 `primr prep` and `primr recon` are the keyless collection paths in this table.
 Deep and Premium both include one AI Strategy by default, just like Standard.
 Add `--no-ai-strategy` when comparing base-report prices. The OpenRouter
-Standard cost is the 2026-10-12 dry-run display of the estimator total
-$1.0655. It does not assume prompt-cache savings and does not include
-OpenRouter credit-purchase fees. The live dry-run can be higher than the
-static plan when sufficient historical usage establishes a higher
-authorization floor.
+Standard cost reflects the current static-plan dry-run (~$0.39). It does not
+assume prompt-cache savings and does not include OpenRouter credit-purchase
+fees. The live dry-run can be higher than the static plan when sufficient
+historical usage establishes a higher authorization floor.
 
 ## First useful output (while a long run is still going)
 
@@ -213,13 +212,14 @@ map to internal mode names.
 
 ### Dual-provider dry-run honesty
 
-OpenAI- or Anthropic-only keys, without xAI, Gemini, or an explicitly enabled
+OpenAI- or Anthropic-only keys, without xAI, Gemini, or an active
 OpenRouter route, can still produce a full-mode **planning** quote. That quote
 is the XAI/Gemini full-recipe floor, not OpenAI/Anthropic live rates. Dry-run
 labels say estimate-only / keys required; `--dry-run --json` sets
-`execution_ready: false` and next steps point at configuring xAI or Gemini, or
-explicitly enabling a configured OpenRouter key before launch. An enabled
-OpenRouter route prices its registered role models directly.
+`execution_ready: false` and next steps point at configuring xAI, Gemini, or
+OpenRouter before launch. When `OPENROUTER_API_KEY` is configured (and not
+disabled via `PRIMR_OPENROUTER_ENABLED=0`), OpenRouter prices its registered
+role models directly.
 
 ### Experimental `primr orchestrate`
 
@@ -424,7 +424,7 @@ Done: strategy generated
 
 Complete in 38m
 output/ExampleCo_Strategic_Overview_04-10-2026.docx
-PASS, 23 chapters, 48 citations, about $0.89
+PASS, 23 chapters, 48 citations, about $0.39-$1.26 depending on provider recipe
 ```
 
 ## Related Docs

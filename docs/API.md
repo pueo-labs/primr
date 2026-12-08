@@ -2777,6 +2777,18 @@ content.
 }
 ```
 
+#### primr://calibration/baseline/inspection?path=<baseline.json>
+
+Returns a structured calibration-baseline inspection summary for an authorized
+baseline JSON artifact path (validated through `validate_artifact_input`).
+
+```json
+{
+  "baseline_path": "output/calibration_baseline.json",
+  "status": "ready"
+}
+```
+
 #### primr://output/manifest/latest
 
 Run manifest for the most recent completed job. Provides audit trail for compliance and debugging.
@@ -3381,7 +3393,7 @@ New CLI commands for agentic workflows:
 primr memory "Acme Corp"              # View hypotheses for a company
 primr --memory-list                   # List all companies with memory
 
-# Orchestrated research (experimental; still billable — cost gate required)
+# Orchestrated research (experimental; still billable - cost gate required)
 primr orchestrate "Acme Corp" https://acme.example --dry-run
 primr orchestrate "Acme Corp" https://acme.example --max-cost 5.0
 

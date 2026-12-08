@@ -1,6 +1,6 @@
 # Primr Roadmap
 
-Current State: v1.39.48
+Current State: v1.39.49
 
 Primr takes a company name and website, researches the company, and produces
 evidence-grounded, long-form strategic reports as polished Word and Markdown
@@ -53,7 +53,7 @@ releases inside a band; only cut the major when its pillars hold together.
 
 | Band | Theme | Why this order |
 |------|--------|----------------|
-| **v1.39.x** (current) | Operator polish, security floors, routing honesty, maintainable stage ownership | Ship safe defaults and truthful CLI/MCP surfaces while quality instrumentation matures. The published tip is v1.39.48. The v1.40 gate is still the unread Overview comparison. |
+| **v1.39.x** (current) | Operator polish, security floors, routing honesty, maintainable stage ownership | Ship safe defaults and truthful CLI/MCP surfaces while quality instrumentation matures. The published tip is v1.39.49. The v1.40 gate is still the unread Overview comparison. |
 | **v1.40** | Strategic Overview depth and quality | The Overview is the primary product: a 50+ page consultant-prep document with clear sections where every section adds depth. Confirm each change by reading outputs side by side. |
 | **v1.41** | Strategy library quality | AI Strategy is the default of a YAML library. Every listed strategy is complete, role-agnostic, and 30+ pages; placeholders are finished or clearly marked. |
 | **v1.42** | Skill packs tied to roles and strategy | From the same research, especially hiring, identify the roles that matter and draft skills that accelerate their work and parts of the strategy. |
@@ -135,6 +135,12 @@ v1.39.47 fixes session spend double-counting, writing-stage routing,
 per-request dry-run pricing (#361), failover route anchoring, keyless link
 diversification, and renders Primr Zero host briefs directly from the YAML
 prompt library across all skill mirrors.
+v1.39.49 completes the #332 Gemini 4 Hydrogen vs 3.8 Flash bake-off and
+December 2026 OpenRouter flagship catalog refresh, hardens report
+canonicalization, bold-prefix label/citation QA, surgical JSON contradiction
+resolution, provider token/streaming usage accounting, skill-pack `--from-report`
+and `script_safety` seams, SSRF/egress, untrusted prompt fencing, filesystem
+safety, MCP/A2A/API authz, and updates README and linked operator guides.
 v1.39.48 fixes half-open circuit breaker admission (#363), scraping rate-limiter
 burst and backoff bounds (#369), fast-mode validation dead tracking (#366),
 whole-token link and decision-utility scoring (#367), BM25 knapsack context
@@ -165,7 +171,7 @@ v1.39.35. v1.40 is not cut until step 5 compares before and after reports for
 the same companies. Frozen evidence can skip a new collection. The rewrite
 still needs an approved, capped paid run. The AI Strategy card, the
 skill-pack link record, the v1.39.39 leadership brief, and the v1.39.41
-through v1.39.48 operator patches shipped as patches and do not finish that read.
+through v1.39.49 operator patches shipped as patches and do not finish that read.
 Open issues 302, 301, and 287 stay open and do not move ahead of it. A patch
 may still carry client-facing report polish, a model-catalog recheck before a
 release, or a reviewed dependency update. The ordered work and exit criteria
@@ -460,7 +466,7 @@ from run history.
 
 ### Providers & Routing
 
-- Eight providers wired: xAI (Grok), Google (Gemini), OpenAI, Anthropic, OpenRouter (explicitly enabled preview), Ollama (local), Microsoft Foundry (Azure OpenAI-compatible `/openai/v1/`), Amazon Bedrock (boto3 `converse`)
+- Eight providers wired: xAI (Grok), Google (Gemini), OpenAI, Anthropic, OpenRouter (routes by default when `OPENROUTER_API_KEY` is configured), Ollama (local), Microsoft Foundry (Azure OpenAI-compatible `/openai/v1/`), Amazon Bedrock (boto3 `converse`)
 - Provider abstraction at `src/primr/ai/providers/` - `Provider` ABC, `OpenAICompatibleProvider` (xAI/OpenAI/OpenRouter/Ollama/vLLM), `GeminiProvider`, `AnthropicProvider`, `AzureFoundryProvider`, `BedrockProvider`
 - `pick_model_for_role` chooses the best model from configured providers; `primr doctor` shows what each key unlocks; `primr keys test` does live auth-only validation through each provider's free metadata endpoint, with no model generation or token spend, via `Provider.validate_credentials()`
 - Pure capability router foundation shipped in `src/primr/ai/capability_routing.py`: `StageRequirements`, backend capability rows, cloud/agent/hybrid/local profiles, billing-mode guards, ordered route plans, explicit rejection reasons, and pure availability-to-backend annotation. Runtime consumption is now wired for `fast.scrape_summary`, `fast.source_relevance`, and `fast.hiring_signals` behind `--inference cloud|hybrid`, with an explicitly acknowledged, single-company Codex experiment for `fast.source_relevance` and capped body-free route usage records persisted to `_run_state.json`. Codex route metadata reports potentially metered billing and pending-eval status; it does not prove whether authentication is plan-backed or API-key billed.
@@ -471,12 +477,13 @@ from run history.
 - Continuous reasoning is the default: workbook generation and cross-validation share one session on the tier's reasoning model (Grok 4.7 by default) so the validator inherits the corpus and workbook reasoning. The n=3 pilot, run on Grok 4.3, measured about 81 percent fewer leaked-instruction lines at about 12 percent higher cost. Escape hatch: `--no-continuous-reasoning` or `PRIMR_CONTINUOUS_REASONING=0`.
 - Known runtime gap: provider/routing and dry-run estimates cover OpenAI-only and Anthropic-only configurations, but the main full-report preflight and continuous-reasoning session still assume the xAI/Gemini-era execution path. Full no-xAI report execution remains in backlog item #26 / Backend Freedom rather than being claimed as shipped.
 - **Planned, not urgent: broad model coverage + estimate-vs-actual evals.** The
-  seven-provider transport can *reach* any of these services; filling in the model
-  catalog and validating each is deliberately deferred. Grok 4.6 and OpenAI
-  GPT-5.6 are now registered as *available-but-never-default* candidates. Future
-  work: (1) register only still-relevant deployment-surface models (Foundry Phi-4;
-  Bedrock Nova 2, Gemma 4, DeepSeek R1/V3, Llama 4) and remaining flagships such
-  as Claude Fable 5 after verifying each id and price against official docs;
+  eight-provider transport can *reach* any of these services; filling in the
+  remaining cloud deployment-surface catalog and validating each is deliberately
+  deferred. Current December 2026 direct and OpenRouter flagships (Gemini 4
+  Carbon/Neon/Hydrogen, GPT-6.2 Sol/Astra, Claude Sonnet/Haiku 5.5, Grok 4.7)
+  are registered. Future work: (1) register remaining cloud deployment-surface
+  models (Foundry Phi-4; Bedrock Nova 2, Gemma 4, DeepSeek V3/V4, Llama 4) after
+  verifying each id and price against official docs;
   (2) do **not** eval every model now; when models are evaluated, extend
   the eval-slot registry so each run records the pre-run **cost estimate and the
   actual metered cost and compares them**, per provider × model × role, so routing
@@ -2309,6 +2316,7 @@ live in [the changelog](docs/CHANGELOG.md) and
 |---------|------|------------|
 | 1.39.46 | Dec 2026 | **CLI, MCP, and skills polish.** Keyless dry-run hints echo the parsed company and URL (#354); all 17 MCP tools declare titles and behavioral annotations (#355); repo `skills/` frontmatter moves custom keys under `metadata` (#356); `AGENTS.md` adopts the shared baseline v1 (#357); `provider_bakeoff.py` refreshes to active catalog IDs including `gemini-4-hydrogen` (#332). v1.40 still waits on the Overview side-by-side read. |
 | 1.39.47 | Dec 2026 | **Cost/routing accuracy and Primr Zero YAML host briefs.** Removes session spend double-counting, wires `"writing"` to `Role.WRITING`, prices writing per section request (#361), anchors failover to the configured route, caps keyless link-selection siblings at 2 per directory, and generates Primr Zero Overview and AI Strategy host briefs directly from the YAML prompt library across all skill mirrors. v1.40 still waits on the Overview side-by-side read. |
+| 1.39.49 | Dec 2026 | **Bake-off, report/skill-pack/provider fixes, security hardening, and docs refresh.** Closes #332 (Gemini 4 Hydrogen vs 3.8 Flash OpenRouter bake-off + Dec 2026 flagship catalog), runs unconditional `canonicalize_final_markdown`, adds surgical JSON contradiction resolution, fixes bold-prefix label/citation QA and Gemini/Anthropic usage accounting, fixes skill-pack `--from-report` direct files and pipe-table `script_safety`, hardens SSRF/egress, prompt fencing, filesystem safety, and MCP/A2A/API authz, and refreshes README and linked operator docs. v1.40 still waits on the Overview side-by-side read. |
 | 1.39.48 | Dec 2026 | **Pipeline, scraping, scoring, and calibration honesty.** Enforces half-open circuit breaker admission (#363), bounds scraping burst and backoff jitter (#369), removes dead fast-mode diminishing-returns tracking (#366), replaces substring matching in link scoring and decision utility with whole-token/sequence scoring (#367), switches context curation to BM25 knapsack packing (#368), splits body vs bibliography citation coverage with dangling warnings (#362), adds Student-t quantiles plus `k`/`design_effect` to clustered Wilson bounds (#364), replaces `FAIL_CALIBRATION` with a soft informational signal (#365), and shows Cohen's kappa beside raw judge agreement (#370). v1.40 still waits on the Overview side-by-side read. |
 | 1.39.45 | Dec 2026 | **Security and dependency refresh.** Raises the `filelock` security floor to 4.3.0 (locked at 4.3.3), refreshes 17 compatible Python dependencies, and regenerates both container lock exports. v1.40 still waits on the Overview side-by-side read. |
 | 1.39.44 | Dec 2026 | **Local answers.** Ollama chats request a visible answer unless the caller sets another reasoning effort. v1.40 still waits on the Overview side-by-side read. |

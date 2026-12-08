@@ -1,6 +1,6 @@
 # Next Steps
 
-Released baseline: **v1.39.48**
+Released baseline: **v1.39.49**
 
 Next implementation candidate: **v1.40.0**
 
@@ -40,6 +40,17 @@ product.
 
 ## Current executable card
 
+v1.39.49 completes the #332 Gemini 4 Hydrogen vs 3.8 Flash OpenRouter bake-off
+and December 2026 OpenRouter flagship catalog refresh, runs unconditional
+`canonicalize_final_markdown`, adds surgical JSON contradiction resolution,
+fixes bold-prefix label/citation QA and Gemini/Anthropic usage accounting,
+hardens skill-pack `--from-report` and pipe-table `script_safety`, fixes
+host-boundary search filtering, circuit-breaker recovery, scraping 429
+backoff/resume safety, and DOCX table/citation parsing, hardens SSRF/egress,
+untrusted prompt fencing, filesystem safety, MCP/A2A/API authz, per-tenant
+memory isolation, and A2A DNS-rebinding/rate-limit controls, and refreshes
+`README.md` and linked operator guides. That patch does not finish the Overview
+read.
 v1.39.48 fixes half-open circuit breaker admission (#363), removes dead
 diminishing-returns tracking from fast-mode cross-validation (#366), replaces
 substring keyword matching in link scoring and model-eval decision utility with
@@ -303,7 +314,7 @@ support. Use the [compatibility review](ROADMAP_REVIEW.md) as a dated evidence
 snapshot, then recheck primary sources when upgrading. Keep transport and
 installed-layout regressions in the normal free release gate.
 
-## Version gates after v1.39.48
+## Version gates after v1.39.49
 
 Later bands advance in dependency order. A version is cut when its exit criteria
 hold, not because a date or effort estimate was written down.

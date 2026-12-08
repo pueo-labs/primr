@@ -352,22 +352,22 @@ primr "Company Name" https://company.com --dry-run --json
 
 Dry-run and `--budget` use `max(planning, historical)` so cheap past runs
 cannot understate the approval floor. Full-mode quotes with only direct OpenAI
-or Anthropic keys, and without xAI, Gemini, or an explicitly enabled
-OpenRouter route, are **planning-only**. The dollars are the XAI/Gemini
-full-recipe floor, JSON sets `execution_ready: false`, and launch remains
-disabled. An enabled OpenRouter route instead prices its registered model
-recipe directly.
+or Anthropic keys, and without xAI, Gemini, or an active OpenRouter route, are
+**planning-only**. The dollars are the XAI/Gemini full-recipe floor, JSON sets
+`execution_ready: false`, and launch remains disabled. When `OPENROUTER_API_KEY`
+is configured (and not disabled with `PRIMR_OPENROUTER_ENABLED=0`), OpenRouter
+routes by default and prices its registered model recipe directly.
 
 ### Typical Costs
 
 | Mode | Tokens | Deep Research | Search | Total |
 |------|--------|---------------|--------|-------|
-| scrape | ~$0.05 | -- | ~$0.04 | ~$0.10 |
-| deep | Sequential Flash writing and strategy included | ~$2.50 planning point | -- | ~$5.38 with one integrated AI Strategy; ~$2.88 base |
+| scrape | ~$0.03 | -- | DuckDuckGo default | ~$0.03 |
+| deep | Sequential Flash writing and strategy included | ~$2.50 planning point | -- | ~$5.54 with one integrated AI Strategy; ~$3.04 base |
 | full, xAI plus Gemini | provider-token based | -- | DuckDuckGo default | ~$1.26 with one integrated AI Strategy |
 | full, xAI only | provider-token based | -- | DuckDuckGo default | ~$5.21 with one integrated AI Strategy |
-| full, OpenRouter preview | provider-token based | -- | DuckDuckGo default | ~$0.39 with one integrated AI Strategy on the current static plan; cache savings and credit-purchase fees excluded |
-| premium | Structured collection, sequential Flash writing, and strategy included | ~$2.50 planning point | DuckDuckGo default | ~$6.71 with one integrated AI Strategy |
+| full, OpenRouter default | provider-token based | -- | DuckDuckGo default | ~$0.39 with one integrated AI Strategy on the current static plan; cache savings and credit-purchase fees excluded |
+| premium | Structured collection, sequential Flash writing, and strategy included | ~$2.50 planning point | DuckDuckGo default | ~$6.69 with one integrated AI Strategy |
 
 Gemini Deep Research is billed from the underlying model tokens and tools, so
 the final charge varies by task. Google currently describes a typical standard
