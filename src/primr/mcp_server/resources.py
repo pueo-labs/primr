@@ -849,11 +849,26 @@ def _read_manifest_latest(mcp_server: MCPServerContext) -> list[ReadResourceCont
         owned = mcp_server.job_store.get_latest_terminal()
         if owned is None or not caller_owns_job_resource(mcp_server, owned, client_id):
             return _json_contents({"error": "no_manifest", "message": "No manifests available"})
-        # Limit the glob to directories that belong to the owned job.
+        # Only inspect explicit run_manifest.json paths owned by this job, or
+        # a job-scoped subdirectory (never glob the shared output/ root across tenants).
+        resolved_output_root = output_dir.resolve()
         manifest_files: list[Path] = []
+        seen_manifests: set[Path] = set()
         for output_path in owned.output_paths or []:
-            parent = Path(output_path).parent
-            manifest_files.extend(parent.glob("**/run_manifest.json"))
+            candidate = Path(output_path)
+            if candidate.name == "run_manifest.json" and candidate.is_file():
+                resolved_candidate = candidate.resolve()
+                if resolved_candidate not in seen_manifests:
+                    seen_manifests.add(resolved_candidate)
+                    manifest_files.append(resolved_candidate)
+                continue
+            parent = candidate.parent.resolve()
+            if parent != resolved_output_root and parent.is_dir():
+                for mf in parent.glob("**/run_manifest.json"):
+                    resolved_mf = mf.resolve()
+                    if resolved_mf not in seen_manifests:
+                        seen_manifests.add(resolved_mf)
+                        manifest_files.append(resolved_mf)
     else:
         # stdio: legacy behavior, full scan.
         manifest_files = list(output_dir.glob("**/run_manifest.json"))
@@ -875,7 +890,7 @@ def _read_manifest_latest(mcp_server: MCPServerContext) -> list[ReadResourceCont
         logger.warning(f"Failed to read manifest: {e}")
         data = {
             "error": "read_error",
-            "message": f"Failed to read manifest: {e}",
+            "message": "Failed to read manifest (see server logs)",
         }
         return _json_contents(data)
 

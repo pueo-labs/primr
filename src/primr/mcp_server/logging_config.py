@@ -57,9 +57,12 @@ def configure_stdio_logging(level: str = "INFO") -> None:
     for handler in root_logger.handlers[:]:
         root_logger.removeHandler(handler)
 
-    # Add stderr handler
+    # Add stderr handler with secret masking filter
+    from primr.utils.logging_config import SecretMaskingFilter
+
     handler = StdioSafeHandler(sys.stderr)
     handler.setLevel(numeric_level)
+    handler.addFilter(SecretMaskingFilter())
     formatter = logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
     handler.setFormatter(formatter)
     root_logger.addHandler(handler)
@@ -95,13 +98,16 @@ def configure_http_logging(level: str = "INFO", log_file: str | None = None) -> 
     for handler in root_logger.handlers[:]:
         root_logger.removeHandler(handler)
 
-    # Create handler
+    # Create handler with secret masking filter
+    from primr.utils.logging_config import SecretMaskingFilter
+
     if log_file:
         handler = logging.FileHandler(log_file)
     else:
         handler = logging.StreamHandler(sys.stderr)
 
     handler.setLevel(numeric_level)
+    handler.addFilter(SecretMaskingFilter())
     formatter = logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
     handler.setFormatter(formatter)
     root_logger.addHandler(handler)

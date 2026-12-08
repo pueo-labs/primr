@@ -56,6 +56,7 @@ from primr.skill_pack.schema import (
     RolePlan,
     RoleProvenance,
 )
+from primr.utils.content_sanitizer import fence_untrusted
 
 logger = logging.getLogger(__name__)
 
@@ -403,7 +404,7 @@ def plan_roles(
             company_url=company_url or "(not provided)",
             max_roles=roles_count,
             archetype_slugs=archetype_slugs,
-            hiring_evidence=hiring,
+            hiring_evidence=fence_untrusted("HIRING_EVIDENCE", hiring),
         )
         try:
             raw_observed = _call_llm(
@@ -447,8 +448,8 @@ def plan_roles(
             employee_estimate=industry.employee_estimate,
             classification_confidence=industry.confidence,
             observed_roles_block=observed_block,
-            recon_evidence=recon,
-            research_evidence=research,
+            recon_evidence=fence_untrusted("RECON_EVIDENCE", recon),
+            research_evidence=fence_untrusted("RESEARCH_EVIDENCE", research),
             archetype_slugs=archetype_slugs,
         )
         try:

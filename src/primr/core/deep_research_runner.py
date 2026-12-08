@@ -322,12 +322,10 @@ def validate_preflight(config: DeepResearchConfig) -> PreflightResult:
         )
 
     # Check 4: Output directory writable
-    try:
-        os.makedirs(OUTPUT_DIR, exist_ok=True)
-        test_file = os.path.join(OUTPUT_DIR, ".write_test")
-        with open(test_file, "w", encoding="utf-8") as f:
-            f.write("test")
-        os.remove(test_file)
+    from primr.utils.fs_safety import check_dir_writable
+
+    writable, write_err = check_dir_writable(Path(OUTPUT_DIR))
+    if writable:
         result.add(
             PreflightCheck(
                 name="output_dir",
@@ -335,12 +333,12 @@ def validate_preflight(config: DeepResearchConfig) -> PreflightResult:
                 message="Output directory writable",
             )
         )
-    except Exception as e:
+    else:
         result.add(
             PreflightCheck(
                 name="output_dir",
                 status=PreflightStatus.FAILED,
-                message=f"Output directory not writable: {e}",
+                message=f"Output directory not writable: {write_err}",
                 guidance=f"Check permissions on {OUTPUT_DIR}",
             )
         )

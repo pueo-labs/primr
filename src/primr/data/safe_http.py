@@ -110,12 +110,30 @@ def safe_http_get(
         logger.debug("%s: httpx unavailable: %s", log_prefix, exc)
         return None, None, None
 
+    def _origin(target: str) -> tuple[str, str, int | None]:
+        from urllib.parse import urlsplit
+
+        parts = urlsplit(target)
+        scheme = parts.scheme.lower()
+        default_port = 443 if scheme == "https" else 80
+        return (scheme, (parts.hostname or "").lower(), parts.port or default_port)
+
+    def _hop_headers(target: str, initial_origin: tuple[str, str, int | None]) -> dict[str, str]:
+        if _origin(target) == initial_origin:
+            return base_headers
+        return {
+            k: v
+            for k, v in base_headers.items()
+            if k.lower() not in {"authorization", "cookie", "proxy-authorization"}
+        }
+
     current = url
+    initial_origin = _origin(url)
     try:
         with httpx.Client(
             timeout=timeout,
             follow_redirects=False,
-            headers=base_headers,
+            trust_env=False,
             transport=transport,
         ) as client:
             for _hop in range(max_redirects + 1):
@@ -138,7 +156,7 @@ def safe_http_get(
                     "GET",
                     resolution.request_url,
                     params=params if current == url else None,
-                    headers=_request_headers(base_headers, resolution),
+                    headers=_request_headers(_hop_headers(current, initial_origin), resolution),
                     extensions=_request_extensions(resolution),
                     timeout=max(0.001, deadline - time.monotonic()),
                 ) as resp:
@@ -186,22 +204,47 @@ async def async_safe_http_head(
         logger.debug("%s: httpx unavailable: %s", log_prefix, exc)
         return None, None, False
 
+    def _head_origin(target: str) -> tuple[str, str, int | None]:
+        from urllib.parse import urlsplit
+
+        parts = urlsplit(target)
+        scheme = parts.scheme.lower()
+        default_port = 443 if scheme == "https" else 80
+        return (scheme, (parts.hostname or "").lower(), parts.port or default_port)
+
     current = url
+    initial_origin = _head_origin(url)
     async with httpx.AsyncClient(
         timeout=timeout,
         follow_redirects=False,
-        headers=base_headers,
+        trust_env=False,
         transport=transport,
     ) as client:
         for _hop in range(max_redirects + 1):
             resolution, reason = resolve_safe_url_for_connect(current)
             if resolution is None:
-                logger.info("%s: blocked outbound HEAD to %s (%s)", log_prefix, current, reason)
+                from primr.utils.security import redact_url_for_log
+
+                logger.info(
+                    "%s: blocked outbound HEAD to %s (%s)",
+                    log_prefix,
+                    redact_url_for_log(current),
+                    reason,
+                )
                 return None, None, True
 
+            hop_headers = (
+                base_headers
+                if _head_origin(current) == initial_origin
+                else {
+                    k: v
+                    for k, v in base_headers.items()
+                    if k.lower() not in {"authorization", "cookie", "proxy-authorization"}
+                }
+            )
             response = await client.head(
                 resolution.request_url,
-                headers=_request_headers(base_headers, resolution),
+                headers=_request_headers(hop_headers, resolution),
                 extensions=_request_extensions(resolution),
             )
             location = _redirect_location(response)

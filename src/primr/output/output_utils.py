@@ -213,10 +213,14 @@ def save_report_as_txt(section_results, company_name, output_dir: str | Path | N
     - Consistent bullet formatting
     """
     date_str = datetime.now().strftime("%m-%d-%Y")
-    file_name = f"{company_name}_Company_Overview_{date_str}.txt"
+    safe_company = sanitize_for_filename(company_name, 200)
+    file_name = f"{safe_company}_Company_Overview_{date_str}.txt"
     destination_dir = Path(output_dir) if output_dir is not None else Path(OUTPUT_DIR)
     destination_dir.mkdir(parents=True, exist_ok=True)
-    txt_path = destination_dir / file_name
+    resolved_dest = destination_dir.resolve()
+    txt_path = (resolved_dest / file_name).resolve()
+    if txt_path.parent != resolved_dest:
+        raise ValueError(f"Output path escapes destination directory: {file_name}")
 
     try:
         with open(txt_path, "w", encoding="utf-8") as f:
@@ -329,10 +333,14 @@ def save_report_as_docx_premium(
     from primr.output.citation_processor import CitationProcessor, CitationStyle
 
     date_str = datetime.now().strftime("%m-%d-%Y")
-    file_name = f"{company_name}_Strategic_Overview_{date_str}.docx"
+    safe_company = sanitize_for_filename(company_name, 200)
+    file_name = f"{safe_company}_Strategic_Overview_{date_str}.docx"
     destination_dir = Path(output_dir) if output_dir is not None else Path(OUTPUT_DIR)
     destination_dir.mkdir(parents=True, exist_ok=True)
-    docx_path = destination_dir / file_name
+    resolved_dest = destination_dir.resolve()
+    docx_path = (resolved_dest / file_name).resolve()
+    if docx_path.parent != resolved_dest:
+        raise ValueError(f"Output path escapes destination directory: {file_name}")
 
     try:
         # Map string to enum
@@ -391,10 +399,14 @@ def save_report_as_docx(
     For premium reports, use save_report_as_docx_premium() instead.
     """
     date_str = datetime.now().strftime("%m-%d-%Y")
-    file_name = f"{company_name}_Company_Overview_{date_str}.docx"
+    safe_company = sanitize_for_filename(company_name, 200)
+    file_name = f"{safe_company}_Company_Overview_{date_str}.docx"
     destination_dir = Path(output_dir) if output_dir is not None else Path(OUTPUT_DIR)
     destination_dir.mkdir(parents=True, exist_ok=True)
-    docx_path = destination_dir / file_name
+    resolved_dest = destination_dir.resolve()
+    docx_path = (resolved_dest / file_name).resolve()
+    if docx_path.parent != resolved_dest:
+        raise ValueError(f"Output path escapes destination directory: {file_name}")
 
     try:
         document = Document()
@@ -550,10 +562,25 @@ def zip_research_files(company_name):
 
         company_folder = str(_safe_working_subdir(company_name))
         if os.path.exists(company_folder):
+            from primr.utils.fs_safety import (
+                path_contains_link_or_reparse_point,
+                path_is_linked_or_nonregular_file,
+            )
+
             with zipfile.ZipFile(zip_filepath, "w", zipfile.ZIP_DEFLATED) as zipf:
-                for root, _, files in os.walk(company_folder):
+                for root, dirnames, files in os.walk(company_folder, followlinks=False):
+                    dirnames[:] = [
+                        d
+                        for d in dirnames
+                        if not path_contains_link_or_reparse_point(Path(root) / d)
+                    ]
                     for file in files:
                         file_path = os.path.join(root, file)
+                        candidate = Path(file_path)
+                        if path_contains_link_or_reparse_point(
+                            candidate
+                        ) or path_is_linked_or_nonregular_file(candidate):
+                            continue
                         archive_name = os.path.relpath(file_path, WORKING_DIR)
                         zipf.write(file_path, archive_name)
 

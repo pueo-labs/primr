@@ -441,14 +441,11 @@ def _validate_preflight(config: AIStrategyConfig) -> list[str]:
 
     # Check the actual output destination before any paid provider call.
     destination_dir = Path(config.output_dir) if config.output_dir is not None else Path(OUTPUT_DIR)
-    try:
-        destination_dir.mkdir(parents=True, exist_ok=True)
-        test_file = destination_dir / ".write_test"
-        with test_file.open("w", encoding="utf-8") as f:
-            f.write("test")
-        test_file.unlink()
-    except Exception as e:
-        errors.append(f"Output directory not writable: {destination_dir} ({e})")
+    from primr.utils.fs_safety import check_dir_writable
+
+    writable, write_err = check_dir_writable(destination_dir)
+    if not writable:
+        errors.append(f"Output directory not writable: {destination_dir} ({write_err})")
 
     return errors
 

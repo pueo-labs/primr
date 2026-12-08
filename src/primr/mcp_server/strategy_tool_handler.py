@@ -98,10 +98,18 @@ async def handle_generate_strategy(
         coerce_budget_usd(arguments.get("max_estimated_cost_usd")),
         arguments.get("approval_token"),
     )
+    if budget_usd is not None and budget_usd <= 0:
+        return _text(
+            {
+                "error": True,
+                "error_type": "invalid_budget",
+                "message": "max_estimated_cost_usd must be a positive number.",
+            }
+        )
     budget_active = False
     clear_run_budget()
     try:
-        if budget_usd is not None and budget_usd > 0:
+        if budget_usd is not None:
             set_run_budget(budget_usd)
             budget_active = True
         response = await run_strategy_tool(

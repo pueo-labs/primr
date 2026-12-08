@@ -30,6 +30,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shifts and company-specific workflow substitution across opportunity links,
   saved plans, and pack reports (#302).
 
+### Security
+
+- Unify `validate_url_for_request(..., allow_private_ips=False)` with
+  `url_security.is_safe_url` (blocking CGNAT, obfuscated numeric IPv4,
+  NAT64/IPv4-compat IPv6, metadata hostnames, and `.internal`/`.local`), enforce
+  URL/SSRF validation in MCP `generate_skill_pack` and recon domain helpers,
+  disable ambient proxy inheritance (`trust_env=False`) and strip
+  `Authorization`/`Cookie` headers on cross-origin redirects in `A2AClient` and
+  `safe_http.py`, connect-pin and redact logs in `hiring_redirects.py`, and fail
+  closed plus re-validate `page.url` after JS wait in `stealth_browser.py`.
+- Fence untrusted external evidence and search/scrape text with `fence_untrusted`
+  across `skill_pack` (`planner.py`, `discovery.py`, `industry.py`),
+  `agentic/subagents/verifier.py`, `core/structured_research.py`,
+  `core/strategy_context.py`, and `ai/summarize.py`.
+- Replace predictable `.write_test` probes with `fs_safety.check_dir_writable`,
+  sanitize `company_name` with parent containment checks in output and strategy
+  writers, skip symlinks/reparse points in `zip_research_files` and
+  `leadership_brief._contained_file`, and pass `O_NOFOLLOW` in
+  `write_redacted_text` and `write_bytes_secure`.
+- Attach `SecretMaskingFilter` in MCP stdio/HTTP logging, expand Bearer token
+  masking to Base64 characters, scope HTTP `_read_manifest_latest` and
+  `calibration_resources` to caller-owned artifacts with generic error messages,
+  fail closed on non-positive `max_estimated_cost_usd` in
+  `strategy_tool_handler.py`, and harden `api/` key scope checks, exact/subdomain
+  tenant domain matching, and `X-Request-ID` sanitization.
+
 ### Fixed
 
 - Run `canonicalize_final_markdown` unconditionally in

@@ -288,8 +288,13 @@ def _artifact_stem(company: str) -> str:
 
 
 def _contained_file(directory: Path, filename: str) -> Path:
+    from primr.utils.fs_safety import path_contains_link_or_reparse_point
+
     root = directory.resolve()
-    path = (root / filename).resolve()
+    raw_path = root / filename
+    if path_contains_link_or_reparse_point(raw_path):
+        raise ValueError(f"leadership artifact path cannot be a link or reparse point: {filename}")
+    path = raw_path.resolve()
     if path.parent != root:
         raise ValueError(f"leadership artifact name escapes the output directory: {filename}")
     return path

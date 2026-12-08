@@ -27,11 +27,16 @@ __all__ = [
 
 
 def validated_recon_domain(url: str) -> str | None:
-    """Return the normalized domain accepted by the recon resolver."""
+    """Return the normalized public domain accepted by the recon resolver."""
     try:
         from recon_tool.validator import validate_domain
 
-        return validate_domain(normalized_hostname(url))
+        from primr.utils.url_security import non_public_host_block_reason
+
+        host = normalized_hostname(url)
+        if not host or non_public_host_block_reason(host) is not None:
+            return None
+        return validate_domain(host)
     except Exception:
         return None
 

@@ -292,7 +292,6 @@ def validate_url_for_request(
         (False, 'http://192.168.1.1', 'Private IP addresses not allowed')
     """
     import ipaddress
-    import socket
 
     # First validate and normalize
     is_valid, normalized, error = validate_and_normalize_url(url)
@@ -363,33 +362,14 @@ def validate_url_for_request(
         if blocked:
             return (False, url, blocked)
     except ValueError:
-        # Not an IP address, it's a hostname. Resolve DNS and fail closed
-        # if resolution doesn't succeed — the previous fail-open behavior
-        # meant a malformed/unresolvable host string slipped through and
-        # the underlying HTTP client was free to resolve the real authority.
-        if not allow_private_ips:
-            try:
-                resolved_ips = socket.getaddrinfo(host, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
-            except (OSError, socket.gaierror):
-                return (False, url, "Hostname could not be resolved (SSRF guard)")
+        pass
 
-            for _family, _socktype, _proto, _canonname, sockaddr in resolved_ips:
-                resolved_ip = sockaddr[0]
-                try:
-                    ip = ipaddress.ip_address(resolved_ip)
-                except ValueError:
-                    return (
-                        False,
-                        url,
-                        f"Hostname resolved to an unparseable address ({resolved_ip})",
-                    )
-                blocked = _ip_is_blocked(ip)
-                if blocked:
-                    return (
-                        False,
-                        url,
-                        f"Hostname resolves to blocked address ({resolved_ip}): {blocked}",
-                    )
+    if not allow_private_ips:
+        from primr.utils.url_security import is_safe_url
+
+        safe, reason = is_safe_url(normalized)
+        if not safe:
+            return (False, url, reason or "URL blocked by SSRF guard")
 
     return (True, normalized, None)
 

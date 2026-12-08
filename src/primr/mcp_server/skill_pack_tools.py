@@ -384,6 +384,42 @@ async def _handle_estimate_skill_pack(
     return [TextContent(type="text", text=json.dumps(payload, indent=2))]
 
 
+def _validate_skill_pack_inputs(
+    mcp_server: MCPServerContext,
+    *,
+    company_name: str,
+    company_url: str | None,
+    report_path: str | None,
+    from_jd_path: str | None,
+    career_urls: list[str],
+) -> TextContent | None:
+    """Validate required inputs and SSRF-check URLs before consuming approvals."""
+    if not company_name:
+        return _error_response("company_name is required")
+    if company_url:
+        url_result = mcp_server.url_validator.validate(company_url)
+        if not url_result.valid:
+            return _error_response(
+                f"Invalid company_url: {url_result.error_message or 'URL blocked by SSRF guard'}"
+            )
+    for career_url in career_urls:
+        career_result = mcp_server.url_validator.validate(career_url)
+        if not career_result.valid:
+            return _error_response(
+                f"Invalid career_urls entry: {career_result.error_message or 'URL blocked by SSRF guard'}"
+            )
+    if not company_url and not report_path and not from_jd_path and not career_urls:
+        return _error_response(
+            "Either company_url, report_path, from_jd_path, or career_urls must be provided "
+            "(company_url runs a standalone evidence collection; "
+            "report_path reuses an existing primr run's evidence; "
+            "from_jd_path adds a local job description / role brief as "
+            "the evidence source; career_urls provide exact hiring boards "
+            "for segmented career sites)."
+        )
+    return None
+
+
 async def _handle_generate_skill_pack(
     arguments: dict[str, Any],
     mcp_server: MCPServerContext,
@@ -401,19 +437,15 @@ async def _handle_generate_skill_pack(
     except ValueError as exc:
         return [_error_response(f"Invalid career_urls: {exc}")]
 
-    if not company_name:
-        return [_error_response("company_name is required")]
-    if not company_url and not report_path and not from_jd_path and not career_urls:
-        return [
-            _error_response(
-                "Either company_url, report_path, from_jd_path, or career_urls must be provided "
-                "(company_url runs a standalone evidence collection; "
-                "report_path reuses an existing primr run's evidence; "
-                "from_jd_path adds a local job description / role brief as "
-                "the evidence source; career_urls provide exact hiring boards "
-                "for segmented career sites)."
-            )
-        ]
+    if input_error := _validate_skill_pack_inputs(
+        mcp_server,
+        company_name=company_name,
+        company_url=company_url,
+        report_path=report_path,
+        from_jd_path=from_jd_path,
+        career_urls=career_urls,
+    ):
+        return [input_error]
 
     try:
         roles_count = _integer_argument(arguments, "roles_count", DEFAULT_ROLES)

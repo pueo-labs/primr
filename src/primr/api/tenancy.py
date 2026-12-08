@@ -156,16 +156,22 @@ class Tenant:
 
     def can_access_domain(self, domain: str) -> bool:
         """Check if tenant can access a domain."""
-        domain = domain.lower()
+        domain = domain.lower().strip().rstrip(".")
+
+        def _matches_domain(candidate: str, rule: str) -> bool:
+            normalized_rule = rule.lower().strip().lstrip(".").rstrip(".")
+            if not normalized_rule:
+                return False
+            return candidate == normalized_rule or candidate.endswith(f".{normalized_rule}")
 
         # Check blocked domains first
         for blocked in self.config.blocked_domains:
-            if domain.endswith(blocked.lower()):
+            if _matches_domain(domain, blocked):
                 return False
 
         # If allowed_domains is set, check whitelist
         if self.config.allowed_domains:
-            return any(domain.endswith(allowed.lower()) for allowed in self.config.allowed_domains)
+            return any(_matches_domain(domain, allowed) for allowed in self.config.allowed_domains)
 
         return True
 

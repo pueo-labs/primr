@@ -136,12 +136,14 @@ def classify_via_llm(
     except Exception:
         return None
 
+    from primr.utils.content_sanitizer import fence_untrusted
+
     inputs_present = [
-        ("Recon evidence", recon_text.strip()),
-        ("Hiring evidence", hiring_text.strip()),
-        ("Research evidence", research_text.strip()),
+        ("RECON_EVIDENCE", recon_text.strip()),
+        ("HIRING_EVIDENCE", hiring_text.strip()),
+        ("RESEARCH_EVIDENCE", research_text.strip()),
     ]
-    blocks = [f"{label}:\n{text[:3000]}" for label, text in inputs_present if text]
+    blocks = [fence_untrusted(label, text[:3000]) for label, text in inputs_present if text]
     if not blocks:
         return None
     inputs_blob = "\n\n".join(blocks)

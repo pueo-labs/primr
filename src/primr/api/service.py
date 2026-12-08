@@ -89,8 +89,15 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
     """
 
     async def dispatch(self, request: Request, call_next):
-        # Use provided request ID or generate new one
-        request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+        import re
+
+        # Accept safe caller-supplied request IDs only; reject CR/LF or
+        # oversized values to prevent log/header injection.
+        raw_request_id = (request.headers.get("X-Request-ID") or "").strip()
+        if raw_request_id and re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", raw_request_id):
+            request_id = raw_request_id
+        else:
+            request_id = str(uuid.uuid4())
 
         # Store in request state for access in handlers
         request.state.request_id = request_id

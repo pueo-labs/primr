@@ -269,14 +269,16 @@ def discover_roles(
         )
     archetype_slugs = sorted(load_archetypes().keys())
 
+    from primr.utils.content_sanitizer import fence_untrusted
+
     prompt = load_skill_pack_prompt("discover_roles")
     user_msg = prompt.render(
         company_name=company_name,
         company_url=company_url or "(not provided)",
         roles_count=roles_count,
         archetype_slugs=", ".join(archetype_slugs) or "(none bundled)",
-        recon_evidence=recon,
-        hiring_evidence=hiring,
+        recon_evidence=fence_untrusted("RECON_EVIDENCE", recon),
+        hiring_evidence=fence_untrusted("HIRING_EVIDENCE", hiring),
     )
 
     response_text = _call_llm(prompt.system_prompt, user_msg, reasoning_session)

@@ -124,7 +124,7 @@ SENSITIVE_PATTERNS = [
     (re.compile(r'(token\s*[=:]\s*)["\']?([a-zA-Z0-9_.-]{20,})["\']?', re.I), r"\1[REDACTED]"),
     (re.compile(r'(password\s*[=:]\s*)["\']?([^\s"\']+)["\']?', re.I), r"\1[REDACTED]"),
     (re.compile(r'(secret\s*[=:]\s*)["\']?([^\s"\']+)["\']?', re.I), r"\1[REDACTED]"),
-    (re.compile(r"(bearer\s+)([a-zA-Z0-9_.-]+)", re.I), r"\1[REDACTED]"),
+    (re.compile(r"(bearer\s+)([a-zA-Z0-9_.+/=-]+)", re.I), r"\1[REDACTED]"),
     (re.compile(r'(authorization\s*[=:]\s*)["\']?([^\s"\']+)["\']?', re.I), r"\1[REDACTED]"),
     # API key patterns
     (re.compile(r"\b(AIza[a-zA-Z0-9_-]{35})\b"), "[GOOGLE_API_KEY]"),
@@ -176,7 +176,7 @@ def write_redacted_text(path: Path, text: str, *, encoding: str = "utf-8") -> No
     """Write an artifact after applying Primr's standard secret redaction."""
     path.parent.mkdir(parents=True, exist_ok=True)
     data = mask_sensitive_data(text).encode(encoding)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
     if hasattr(os, "O_BINARY"):
         flags |= os.O_BINARY
     fd = os.open(str(path), flags, 0o600)

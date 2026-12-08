@@ -516,6 +516,7 @@ class VerifierSubagent(Subagent[VerificationResult]):
         independent verification.
         """
         from primr.ai.llm import llm
+        from primr.utils.content_sanitizer import fence_untrusted
 
         prompt_template = self._load_prompt("classification")
         all_verifications: list[ClaimVerification] = []
@@ -528,10 +529,14 @@ class VerifierSubagent(Subagent[VerificationResult]):
             for claim in batch:
                 hit_summaries = [
                     {
-                        "title": e["title"],
+                        "title": fence_untrusted("SEARCH_TITLE", e["title"]) if e["title"] else "",
                         "url": e["url"],
                         "provenance": e["provenance"],
-                        "evidence": e["snippet"] or "(content not retrievable — title only)",
+                        "evidence": (
+                            fence_untrusted("FETCHED_EVIDENCE", e["snippet"])
+                            if e["snippet"]
+                            else "(content not retrievable - title only)"
+                        ),
                     }
                     for e in evidence_by_claim.get(claim.claim_text, [])
                 ]
