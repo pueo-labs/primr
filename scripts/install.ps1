@@ -30,7 +30,7 @@ if (Get-Command uv -ErrorAction SilentlyContinue) {
         throw "UV 0.13.4 or newer is required to repair its TLS trust store."
     }
 }
-$patchedPipUrl = "https://files.pythonhosted.org/packages/07/25/ee8c38ae72d66b844ce8eb9711ba905dba21ca1a8a0c960057c41cd23337/pip-26.3-py3-none-any.whl#sha256=f3b60b20ffaadd4415ed7957212a38ac63fa4c5fa375bd0f4a797777940fad13"
+$patchedPipUrl = "https://files.pythonhosted.org/packages/81/58/267b69da183283de67d6f1567dca30b7725f556a5a96451a096e426097e4/pip-26.3.1-py3-none-any.whl#sha256=5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb"
 
 # Keep an existing pipx install with its manager; prefer uv for fresh installs.
 $pipxInstalled = $false
