@@ -189,7 +189,7 @@ class TestSSRFProtection:
             assert not is_valid, f"Should block link-local: {url}"
             assert error is not None
 
-    def test_ssrf_allows_public_urls(self) -> None:
+    def test_ssrf_allows_public_urls(self, public_dns) -> None:
         """SSRF protection allows public URLs."""
         from primr.utils.validators import validate_url_for_request
 

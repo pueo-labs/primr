@@ -15,22 +15,6 @@ from primr.data.scraping.net import head_exists, make_request
 from primr.utils.validators import validate_url_for_request
 
 
-@pytest.fixture
-def public_dns(monkeypatch):
-    import socket
-
-    # Stub DNS resolution to a deterministic public IPv4 so unit tests do
-    # not depend on live runner DNS (which can resolve api.github.com to a
-    # local proxy address such as 127.0.0.2).
-    monkeypatch.setattr(
-        socket,
-        "getaddrinfo",
-        lambda host, port, *args, **kwargs: [
-            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port or 443))
-        ],
-    )
-
-
 class TestURLValidation:
     """Test URL validation for SSRF protection."""
 
