@@ -138,6 +138,9 @@ uv run --no-sync pytest tests/test_supply_chain_pins.py -q
 
 Commit `pyproject.toml`, `uv.lock`, and any changed exports together. A lockfile
 update alone can leave the container build on older dependencies and fail CI.
+For a grouped dependency update, review the runtime and build diffs separately.
+A dependency used only by the documentation can change neither export. Verify
+both with `uv run --no-sync pytest tests/test_supply_chain_pins.py -k container_requirement_exports_match_uv_lock`.
 
 ### Installer trust-store remediation (2026-10-22)
 
