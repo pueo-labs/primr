@@ -296,5 +296,5 @@ def test_shared_installer_repair_is_verified_before_package_install(installer):
     assert result.returncode != 0
     repair = next(call for call in calls if call[:2] == ["pipx", "upgrade-shared"])
     assert "--no-index --no-deps https://files.pythonhosted.org/" in repair[-1]
-    assert "#sha256=f3b60b20ffaadd4415ed7957212a38ac63fa4c5fa375bd0f4a797777940fad13" in repair[-1]
+    assert "#sha256=5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb" in repair[-1]
     assert not any(call[:2] == ["pipx", "install"] for call in calls)

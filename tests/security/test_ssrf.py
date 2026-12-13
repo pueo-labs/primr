@@ -15,6 +15,22 @@ from primr.data.scraping.net import head_exists, make_request
 from primr.utils.validators import validate_url_for_request
 
 
+@pytest.fixture
+def public_dns(monkeypatch):
+    import socket
+
+    # Stub DNS resolution to a deterministic public IPv4 so unit tests do
+    # not depend on live runner DNS (which can resolve api.github.com to a
+    # local proxy address such as 127.0.0.2).
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda host, port, *args, **kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port or 443))
+        ],
+    )
+
+
 class TestURLValidation:
     """Test URL validation for SSRF protection."""
 
@@ -86,20 +102,8 @@ class TestURLValidation:
                 or "suspicious" in error_msg.lower()
             ), f"Error message should indicate URL is not allowed: {error_msg}"
 
-    def test_validate_url_valid_public(self, monkeypatch):
+    def test_validate_url_valid_public(self, public_dns):
         """Test that valid public URLs are allowed."""
-        import socket
-
-        # Stub DNS resolution to a deterministic public IPv4 so unit tests do
-        # not depend on live runner DNS (which can resolve api.github.com to a
-        # local proxy address such as 127.0.0.2).
-        monkeypatch.setattr(
-            socket,
-            "getaddrinfo",
-            lambda host, port, *args, **kwargs: [
-                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port or 443))
-            ],
-        )
         test_cases = [
             "https://example.com",
             "http://example.com/path",
@@ -196,6 +200,23 @@ class TestRedirectSSRFProtection:
             assert not is_safe, f"Should block private IP in final URL: {url}"
             assert error is not None, f"Should have error message for: {url}"
 
+    def test_redirect_rejects_private_dns_answer(self, monkeypatch):
+        import socket
+
+        from primr.utils.security import validate_final_url_after_redirect
+
+        monkeypatch.setattr(
+            socket,
+            "getaddrinfo",
+            lambda host, port, *args, **kwargs: [
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.2", port or 443))
+            ],
+        )
+        safe, error = validate_final_url_after_redirect("https://redirect.example/path")
+        assert not safe
+        assert error
+        assert "private" in error.lower()
+
     def test_validate_final_url_after_redirect_blocks_metadata(self):
         """Test that validate_final_url_after_redirect blocks cloud metadata endpoints."""
         from primr.utils.security import validate_final_url_after_redirect
@@ -206,7 +227,7 @@ class TestRedirectSSRFProtection:
         assert not is_safe, "Should block metadata endpoint in final URL"
         assert error is not None
 
-    def test_validate_final_url_after_redirect_allows_public(self):
+    def test_validate_final_url_after_redirect_allows_public(self, public_dns):
         """Test that validate_final_url_after_redirect allows public URLs."""
         from primr.utils.security import validate_final_url_after_redirect
 
@@ -221,7 +242,7 @@ class TestRedirectSSRFProtection:
             assert is_safe, f"Should allow public URL: {url}, error: {error}"
             assert error is None, f"Should not have error for valid URL: {url}"
 
-    def test_security_module_exports_redirect_validator(self):
+    def test_security_module_exports_redirect_validator(self, public_dns):
         """Test that the security module exports validate_final_url_after_redirect."""
         from primr.utils.security import validate_final_url_after_redirect
 

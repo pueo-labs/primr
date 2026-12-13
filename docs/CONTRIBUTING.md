@@ -59,7 +59,7 @@ Source: `docs/images/primr-demo-terminal.html`. Requires Playwright Chromium
    python -m venv .venv
    .venv\Scripts\activate  # Windows
    # or: source .venv/bin/activate  # macOS/Linux
-   python -m pip install --no-deps "https://files.pythonhosted.org/packages/07/25/ee8c38ae72d66b844ce8eb9711ba905dba21ca1a8a0c960057c41cd23337/pip-26.3-py3-none-any.whl#sha256=f3b60b20ffaadd4415ed7957212a38ac63fa4c5fa375bd0f4a797777940fad13"
+   python -m pip install --no-deps "https://files.pythonhosted.org/packages/81/58/267b69da183283de67d6f1567dca30b7725f556a5a96451a096e426097e4/pip-26.3.1-py3-none-any.whl#sha256=5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb"
    pip install -e ".[dev]"
    playwright install chromium
    patchright install chromium
