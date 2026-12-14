@@ -989,6 +989,15 @@ wheels = [
 ]
 
 [[package]]
+name = "deal"
+version = "4.24.6"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/c1/da/76d4c3898ed8901116c8ad9dc1e5babd466e50289ce3808de55f72760d0f/deal-4.24.6.tar.gz", hash = "sha256:1cf4d4bbcb2e84767535e066d3888d2809662d7356dee420331380ff94210a1d", size = 723315, upload-time = "2025-11-30T10:55:43.765Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/71/4d/2a940ef9caa02bb3d6ca2a78ecbcaf158e98da972a54bc3fd8f29f7d86a9/deal-4.24.6-py3-none-any.whl", hash = "sha256:44afc0b11df6be5a4edd81409c7cd02ab0188ad9e90e93a71b4ef3d46d04c546", size = 204440, upload-time = "2025-11-30T10:55:40.954Z" },
+]
+
+[[package]]
 name = "defusedxml"
 version = "0.7.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1022,6 +1031,13 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/76/49/900383b471c645a3c397f47b3211d1fcecb3a540c98f683494cdf86b33de/dnspython-2.9.2.tar.gz", hash = "sha256:8d4d39a513e649d634004ce4d39ade2352efcea472a0247535a5c2d18a9d7ba9", size = 455484, upload-time = "2026-11-03T23:56:53.601Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/1e/0c/5346358b3a20275d256978c35203ddc2c8617f78c1b23795b79ba22ced6d/dnspython-2.9.2-py3-none-any.whl", hash = "sha256:af15f7d385a6ae2fb35a796fde2138004c8c42c7389090e2addc83e3b3340fd8", size = 360455, upload-time = "2026-11-03T23:56:52.088Z" },
+]
+
+[package.optional-dependencies]
+doh = [
+    { name = "h2" },
+    { name = "httpcore2" },
+    { name = "httpx2" },
 ]
 
 [[package]]
@@ -1352,6 +1368,12 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/06/94/82699a10bca87a5556c9c59b5963f2d039dbd239f25bc2a63907a05a14cb/httpcore-1.0.9.tar.gz", hash = "sha256:6e34463af53fd2ab5d807f399a9b45ea31c3dfa2276f15a2c3f00afff6e176e8", size = 85484, upload-time = "2025-04-24T22:06:22.219Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/7e/f5/f66802a942d491edb555dd61e3a9961140fd64c90bce1eafd741609d334d/httpcore-1.0.9-py3-none-any.whl", hash = "sha256:2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55", size = 78784, upload-time = "2025-04-24T22:06:20.566Z" },
+]
+
+[package.optional-dependencies]
+asyncio = [
+    { name = "anyio", version = "4.14.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.15' and sys_platform != 'emscripten'" },
+    { name = "anyio", version = "4.15.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.15' or sys_platform == 'emscripten'" },
 ]
 
 [[package]]
@@ -3442,6 +3464,15 @@ wheels = [
 ]
 
 [[package]]
+name = "publicsuffixlist"
+version = "1.1.2.20261214"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/b5/57/e4415599f94b0c753ebf27e5c37b7c49ec5f6f164352e8f377babc622f18/publicsuffixlist-1.1.2.20261214.tar.gz", hash = "sha256:8bfc4e85868b943f532436fbcd75001c4814d3c05392222a25c18f0a118a28c6", size = 110799, upload-time = "2026-12-14T18:57:58.088Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/af/df/9373e22948a608e82cf5b527173480e1b88b2976519ae03a4c7e005aa258/publicsuffixlist-1.1.2.20261214-py3-none-any.whl", hash = "sha256:92455761f1b7acf1eef6aed9403b97285c5f27f0dba678fa0caf18aad2ab4ca7", size = 113643, upload-time = "2026-12-14T18:57:56.849Z" },
+]
+
+[[package]]
 name = "py-serializable"
 version = "2.1.0"
 source = { registry = "https://pypi.org/simple" }
@@ -3988,22 +4019,33 @@ wheels = [
 
 [[package]]
 name = "recon-tool"
-version = "1.9.26"
+version = "2.27.10"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
+    { name = "anyio", version = "4.14.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.15' and sys_platform != 'emscripten'" },
+    { name = "anyio", version = "4.15.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.15' or sys_platform == 'emscripten'" },
+    { name = "certifi" },
+    { name = "deal" },
     { name = "defusedxml" },
-    { name = "dnspython" },
+    { name = "dnspython", extra = ["doh"] },
+    { name = "httpcore", extra = ["asyncio"] },
+    { name = "httpcore2" },
     { name = "httpx" },
+    { name = "httpx2" },
+    { name = "jsonschema" },
     { name = "mcp" },
     { name = "networkx" },
+    { name = "opentelemetry-api" },
+    { name = "publicsuffixlist" },
+    { name = "pyjwt" },
     { name = "python-multipart" },
     { name = "pyyaml" },
     { name = "rich" },
     { name = "typer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/83/77/8491686bdbe4aac29337568375b889953ad0536adf06934c0bf9c25e1237/recon_tool-1.9.26.tar.gz", hash = "sha256:1b579968d99696fbc596f01b12e9f566f368f877e8b06a8a0e3b4f6caf28acfb", size = 1405880, upload-time = "2026-05-29T14:13:15.137Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b6/6c/041b45f8dc1058a240101da351d76c2046ac65352dda9abb259fae30da16/recon_tool-2.27.10.tar.gz", hash = "sha256:8c1987b36e034809c110e13fc130cb1860ceea71122b9f0fe3a15f474a4f0875", size = 5218626, upload-time = "2026-12-08T00:59:18.446Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d1/fc/986d775ff3d2fb5d6eb26dac6a487e3797cacc89893a89d1418c6502045b/recon_tool-1.9.26-py3-none-any.whl", hash = "sha256:914bd2226c8725dde210017800cf453814bc2b4eec464e448307a445d1dd88a3", size = 461066, upload-time = "2026-05-29T14:13:13.333Z" },
+    { url = "https://files.pythonhosted.org/packages/9e/c1/34ed7538c257fb5d16a045a6ca53adb4f2ab3c757260bb0745b8c565d1d0/recon_tool-2.27.10-py3-none-any.whl", hash = "sha256:d12279626846b51ae2212de120e5fb5fd62b39b34e0ae26fec3368fadf8706d8", size = 970392, upload-time = "2026-12-08T00:59:16.538Z" },
 ]
 
 [[package]]
