@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.39.50] - 2026-12-15
+
 ### Added
 
 - Register OpenAI `gpt-6.3-astra` ($8/$40 <=272K, $16/$60 >272K, 2.5x paid cache
@@ -23,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Refresh compatible Python and Actions dependencies (`recon-tool 2.32.0`,
+  `anthropic 2.21.0`, `boto3`/`botocore 1.45.1`, `fastapi 0.168.1`,
+  `playwright 1.66.0`, `hypothesis 6.175.0`, `idna 3.22`, and
+  `codeql-action v4.39.6`) and regenerate pinned deployment requirement exports.
 - Align vendor research refresh pricing, runtime budgets, summaries, and
   `--deep-research` flag forwarding across `primr --generate-vendor-research`,
   fast mode, standard mode, and non-fast Deep Research runs so grounded-lite
