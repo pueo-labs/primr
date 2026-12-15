@@ -280,6 +280,62 @@ def _check_openai_shutdowns(warnings_count: int) -> int:
     return warnings_count
 
 
+def _configured_lifecycle_providers() -> set[str]:
+    """Return registry provider names whose cloud API keys are configured."""
+    env_to_provider = {
+        "GEMINI_API_KEY": "google",
+        "XAI_API_KEY": "xai",
+        "OPENAI_API_KEY": "openai",
+        "ANTHROPIC_API_KEY": "anthropic",
+        "OPENROUTER_API_KEY": "openrouter",
+        "AWS_BEARER_TOKEN_BEDROCK": "bedrock",
+    }
+    return {
+        provider for env_var, provider in env_to_provider.items() if os.environ.get(env_var, "")
+    }
+
+
+def _check_model_lifecycle(
+    warnings_count: int,
+    *,
+    providers: set[str] | None = None,
+) -> int:
+    """Surface offline registry notices for upcoming rate steps and expirations."""
+    from primr.ai.model_shutdowns import upcoming_registry_lifecycle_notices
+
+    notices = upcoming_registry_lifecycle_notices(providers=providers)
+    if not notices:
+        console.ok("No upcoming scheduled rate changes or expirations in active models")
+        return warnings_count
+
+    for notice in notices:
+        replacement = (
+            f"; replacement {notice.replacement_model}" if notice.replacement_model else ""
+        )
+        if notice.kind == "price_change":
+            msg = (
+                f"Default model {notice.model} changes rates on "
+                f"{notice.effective_date.isoformat()} ({notice.days_until}d): "
+                f"{notice.detail}{replacement}"
+            )
+            console.warn(msg)
+            warnings_count += 1
+        elif notice.is_active_default:
+            verb = "expired on" if notice.days_until <= 0 else "expires on"
+            msg = (
+                f"Default model {notice.model} {verb} "
+                f"{notice.effective_date.isoformat()}{replacement}"
+            )
+            console.warn(msg)
+            warnings_count += 1
+        else:
+            console.info(
+                f"Registered model {notice.model} expires on "
+                f"{notice.effective_date.isoformat()} ({notice.days_until}d){replacement}"
+            )
+    return warnings_count
+
+
 def _provider_availability_status(snapshot: ProviderQuotaSnapshot) -> tuple[str, str]:
     """Return sanitized state and detail; never expose local hosts or models."""
     decision = availability_decision(snapshot)
@@ -577,6 +633,11 @@ def run_doctor(*, fix: bool = False) -> int:
     if os.environ.get("OPENAI_API_KEY"):
         console.step("OpenAI Model Lifecycle")
         warnings_count = _check_openai_shutdowns(warnings_count)
+
+    lifecycle_providers = _configured_lifecycle_providers()
+    if lifecycle_providers:
+        console.step("Model Lifecycle")
+        warnings_count = _check_model_lifecycle(warnings_count, providers=lifecycle_providers)
 
     console.step("Dependencies")
     all_passed, warnings_count = _check_dependencies(all_passed, warnings_count)

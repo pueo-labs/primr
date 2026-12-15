@@ -96,9 +96,11 @@ def finalize_fast_run(
     # Cost summary from Grok session usage (per-model, cache-aware pricing)
     grok_usage = get_grok_session_usage()
     pipeline_cost = observed_session_spend()
-    from primr.core.deep_budget import deep_research_flat_cost
+    from primr.utils.cost_estimate_policy import lite_vendor_refresh_unit_cost
 
-    vendor_refresh_cost = deep_research_flat_cost(vendor_refresh_tasks_started)
+    vendor_refresh_cost = round(
+        max(0, vendor_refresh_tasks_started) * lite_vendor_refresh_unit_cost(), 6
+    )
     actual_cost = pipeline_cost + vendor_refresh_cost
 
     date_str = datetime.now().strftime("%m-%d-%Y")

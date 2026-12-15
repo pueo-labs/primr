@@ -165,9 +165,9 @@ def run_strategy_phase(
             refresh_outcome,
         )
 
-    from primr.config.models import DEEP_RESEARCH_COST
+    from primr.utils.cost_estimate_policy import lite_vendor_refresh_unit_cost
 
-    vendor_refresh_cost = DEEP_RESEARCH_COST.standard_task_cost
+    vendor_refresh_cost = lite_vendor_refresh_unit_cost()
 
     def observed_fast_spend() -> float:
         refresh_tasks_started = refresh_tracker.snapshot().started_count

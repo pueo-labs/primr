@@ -7,9 +7,74 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class InteractionUsage:
+    """Normalized token and grounding usage from a completed Interaction."""
+
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cached_tokens: int = 0
+    thought_tokens: int = 0
+    tool_use_tokens: int = 0
+    total_tokens: int = 0
+    google_search_calls: int = 0
+
+    @property
+    def has_usage(self) -> bool:
+        """Return True when any non-zero usage counter was reported."""
+        return any(
+            value > 0
+            for value in (
+                self.input_tokens,
+                self.output_tokens,
+                self.cached_tokens,
+                self.thought_tokens,
+                self.tool_use_tokens,
+                self.total_tokens,
+                self.google_search_calls,
+            )
+        )
+
+
+def _nonneg_int(value: Any) -> int:
+    """Return a non-negative integer, rejecting booleans, negatives, and mocks."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return 0
+    return value if value > 0 else 0
+
+
+def extract_interaction_usage(interaction: Any) -> InteractionUsage:
+    """Extract normalized token and grounding-tool counts from ``interaction.usage``."""
+    raw = _field(interaction, "usage")
+    if raw is None:
+        return InteractionUsage()
+
+    google_search_calls = 0
+    for entry in _items(_field(raw, "grounding_tool_count")):
+        tool_type = str(_field(entry, "type", "") or "").lower()
+        if tool_type == "google_search":
+            google_search_calls += _nonneg_int(_field(entry, "count", 0))
+
+    return InteractionUsage(
+        input_tokens=_nonneg_int(_field(raw, "total_input_tokens", 0)),
+        output_tokens=_nonneg_int(_field(raw, "total_output_tokens", 0)),
+        cached_tokens=_nonneg_int(_field(raw, "total_cached_tokens", 0)),
+        thought_tokens=_nonneg_int(_field(raw, "total_thought_tokens", 0)),
+        tool_use_tokens=_nonneg_int(_field(raw, "total_tool_use_tokens", 0)),
+        total_tokens=_nonneg_int(_field(raw, "total_tokens", 0)),
+        google_search_calls=google_search_calls,
+    )
+
+
+def format_usage_log_suffix(usage: InteractionUsage) -> str:
+    """Return a concise token suffix for completion logs when usage is present."""
+    return f", {usage.total_tokens:,} tokens" if usage.total_tokens else ""
 
 
 def _field(value: Any, name: str, default: Any = None) -> Any:
@@ -179,6 +244,10 @@ def extract_search_queries_count(interaction: Any) -> int:
             query_count += len(_items(queries))
         if query_count:
             return query_count
+
+        usage = extract_interaction_usage(interaction)
+        if usage.google_search_calls:
+            return usage.google_search_calls
 
         outputs = _items(_field(interaction, "outputs"))
         if outputs:

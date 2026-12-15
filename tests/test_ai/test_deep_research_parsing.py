@@ -4,9 +4,11 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from primr.ai.deep_research_parsing import (
+    InteractionUsage,
     extract_citations_from_content,
     extract_interaction_citations,
     extract_interaction_content,
+    extract_interaction_usage,
     extract_search_queries_count,
 )
 
@@ -116,3 +118,50 @@ def test_extract_citations_from_content_all_sections_dedupes_urls():
         "https://example.com/b",
         "https://example.com/c",
     ]
+
+
+def test_extract_interaction_usage_reads_sdk_and_mapping_shapes():
+    sdk_interaction = SimpleNamespace(
+        usage=SimpleNamespace(
+            total_input_tokens=12_000,
+            total_output_tokens=4_500,
+            total_cached_tokens=3_000,
+            total_thought_tokens=2_100,
+            total_tool_use_tokens=900,
+            total_tokens=19_500,
+            grounding_tool_count=[
+                SimpleNamespace(type="google_search", count=14),
+                SimpleNamespace(type="google_maps", count=2),
+            ],
+        )
+    )
+    usage = extract_interaction_usage(sdk_interaction)
+    assert usage == InteractionUsage(
+        input_tokens=12_000,
+        output_tokens=4_500,
+        cached_tokens=3_000,
+        thought_tokens=2_100,
+        tool_use_tokens=900,
+        total_tokens=19_500,
+        google_search_calls=14,
+    )
+    assert usage.has_usage is True
+    assert extract_search_queries_count(sdk_interaction) == 14
+
+
+def test_extract_interaction_usage_ignores_booleans_negatives_and_mocks():
+    malformed = {
+        "usage": {
+            "total_input_tokens": True,
+            "total_output_tokens": -50,
+            "total_tokens": "not-an-int",
+            "grounding_tool_count": [
+                {"type": "google_search", "count": True},
+                {"type": "google_search", "count": -3},
+            ],
+        }
+    }
+    usage = extract_interaction_usage(malformed)
+    assert usage == InteractionUsage()
+    assert usage.has_usage is False
+    assert extract_search_queries_count(malformed) == 0

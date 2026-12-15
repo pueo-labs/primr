@@ -9,13 +9,31 @@ routing, or any configuration.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any, Literal
 
 ShutdownStatus = Literal["unrecorded", "date_mismatch"]
+LifecycleNoticeKind = Literal["price_change", "expiration"]
 LOOKUP_TIMEOUT_SECONDS = 10.0
+DEFAULT_PRICE_NOTICE_HORIZON_DAYS = 30
+DEFAULT_EXPIRATION_NOTICE_HORIZON_DAYS = 60
+
+
+@dataclass(frozen=True)
+class RegistryLifecycleNotice:
+    """One offline lifecycle advisory derived from the local model registry."""
+
+    model: str
+    display_name: str
+    provider: str
+    kind: LifecycleNoticeKind
+    effective_date: date
+    days_until: int
+    is_active_default: bool
+    detail: str
+    replacement_model: str | None = None
 
 
 class ShutdownLookupError(RuntimeError):
@@ -184,3 +202,131 @@ def check_openai_shutdowns(
         parse_live_shutdowns(rows),
         today or datetime.now(UTC).date(),
     )
+
+
+def _active_default_model_names() -> set[str]:
+    """Return primary default model IDs that routine runs depend on."""
+    import os
+
+    from primr.config.models import ModelRegistry, PrimrModels
+
+    active: set[str] = {
+        PrimrModels.FLASH_MODEL,
+        PrimrModels.PRO_MODEL,
+        PrimrModels.GROK_MODEL,
+        PrimrModels.GROK_MODEL_WRITING,
+        ModelRegistry.OPENROUTER_GEMINI_3_5_FLASH_LITE.name,
+        ModelRegistry.OPENROUTER_GPT_6_LUNA.name,
+        ModelRegistry.OPENROUTER_DEEPSEEK_V4_1_FLASH_1017.name,
+    }
+    try:
+        active.add(PrimrModels.get_active_pro_model().name)
+    except Exception:
+        pass  # Keep registry defaults when settings cannot be loaded.
+    for env_name in (
+        "PRIMR_OPENROUTER_MODEL",
+        "PRIMR_OPENROUTER_UTILITY_MODEL",
+        "PRIMR_OPENROUTER_WRITING_MODEL",
+        "PRIMR_OPENROUTER_REASONING_MODEL",
+    ):
+        override = os.environ.get(env_name, "").strip()
+        if override:
+            active.add(override)
+    return active
+
+
+def upcoming_registry_lifecycle_notices(
+    *,
+    today: date | None = None,
+    price_horizon_days: int = DEFAULT_PRICE_NOTICE_HORIZON_DAYS,
+    expiration_horizon_days: int = DEFAULT_EXPIRATION_NOTICE_HORIZON_DAYS,
+    providers: Collection[str] | None = None,
+) -> tuple[RegistryLifecycleNotice, ...]:
+    """Return offline notices for upcoming price steps and expirations.
+
+    Checks active default models for scheduled price changes within
+    ``price_horizon_days`` and expirations within ``expiration_horizon_days``
+    (including already-expired active defaults). Non-default registered models
+    report only future expirations within ``expiration_horizon_days`` so
+    historical retired entries do not create noise. When ``providers`` is
+    supplied, only models matching those provider identifiers are included.
+    """
+    from primr.config.models import PrimrModels
+
+    effective = today or datetime.now(UTC).date()
+    active_defaults = _active_default_model_names()
+    allowed_providers = {p.lower() for p in providers} if providers is not None else None
+    notices: list[RegistryLifecycleNotice] = []
+    seen_models: set[str] = set()
+
+    for name, cfg in sorted(PrimrModels.ALL_MODELS.items()):
+        if name in seen_models:
+            continue
+        seen_models.add(name)
+        if allowed_providers is not None and cfg.provider.lower() not in allowed_providers:
+            continue
+        is_default = name in active_defaults
+
+        if (
+            is_default
+            and cfg.price_change_date is not None
+            and cfg.cost_per_1m_input_tokens_after is not None
+            and cfg.cost_per_1m_output_tokens_after is not None
+        ):
+            days_until = (cfg.price_change_date - effective).days
+            if 0 < days_until <= price_horizon_days:
+                before_in = cfg.cost_per_1m_input_tokens
+                before_out = cfg.cost_per_1m_output_tokens
+                after_in = cfg.cost_per_1m_input_tokens_after
+                after_out = cfg.cost_per_1m_output_tokens_after
+                notices.append(
+                    RegistryLifecycleNotice(
+                        model=name,
+                        display_name=cfg.display_name,
+                        provider=cfg.provider,
+                        kind="price_change",
+                        effective_date=cfg.price_change_date,
+                        days_until=days_until,
+                        is_active_default=True,
+                        detail=(
+                            f"${before_in:g}/${before_out:g} -> "
+                            f"${after_in:g}/${after_out:g} per 1M tokens"
+                        ),
+                        replacement_model=cfg.replacement_model,
+                    )
+                )
+
+        if cfg.expiration_date is not None:
+            days_until = (cfg.expiration_date - effective).days
+            if is_default and days_until <= expiration_horizon_days:
+                detail = "expired" if days_until <= 0 else f"expires in {days_until}d"
+                notices.append(
+                    RegistryLifecycleNotice(
+                        model=name,
+                        display_name=cfg.display_name,
+                        provider=cfg.provider,
+                        kind="expiration",
+                        effective_date=cfg.expiration_date,
+                        days_until=days_until,
+                        is_active_default=True,
+                        detail=detail,
+                        replacement_model=cfg.replacement_model,
+                    )
+                )
+            elif not is_default and 0 < days_until <= expiration_horizon_days:
+                notices.append(
+                    RegistryLifecycleNotice(
+                        model=name,
+                        display_name=cfg.display_name,
+                        provider=cfg.provider,
+                        kind="expiration",
+                        effective_date=cfg.expiration_date,
+                        days_until=days_until,
+                        is_active_default=False,
+                        detail=f"expires in {days_until}d",
+                        replacement_model=cfg.replacement_model,
+                    )
+                )
+
+    notices.sort(key=lambda n: (not n.is_active_default, n.effective_date, n.model))
+    return tuple(notices)

@@ -72,6 +72,7 @@ def test_budget_skip_starts_no_second_provider_task(seams, monkeypatch):
     assert call.args == ("azure",)
     assert call.kwargs["force_refresh"] is True
     assert call.kwargs["allow_auto_refresh"] is False
+    assert call.kwargs["lite"] is False
     assert callable(call.kwargs["task_observer"])
     assert result.outcome.status == "partial"
     assert result.outcome.skipped_vendors == ("aws",)

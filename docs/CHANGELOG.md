@@ -15,8 +15,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   surcharges.
 - Add `observed_session_usage()` to aggregate spend, tokens, and API call counts
   across `AIClient`, direct Gemini usage ledgers, and xAI/cross-provider sessions.
+- Add offline `Model Lifecycle` advisories to `primr doctor` so scheduled rate
+  steps on active defaults and upcoming registered model expirations surface
+  without network calls.
+- Extract `Interaction.usage` token and Google Search grounding counters from
+  completed Deep Research interactions onto `ResearchResult.usage`.
 
 ### Changed
+
+- Align vendor research refresh pricing, runtime budgets, summaries, and
+  `--deep-research` flag forwarding across `primr --generate-vendor-research`,
+  fast mode, standard mode, and non-fast Deep Research runs so grounded-lite
+  refreshes price at metered Pro + grounding rates instead of flat $2.50 Deep
+  Research tasks.
 
 - Update December 2026 model lifecycle and OpenRouter catalog entries: remove
   retired `gemini-4-argon` and unavailable `gemini-3-pro-image-preview` from

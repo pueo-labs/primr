@@ -3,6 +3,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
+
 from primr.core.standard_run_summary import finalize_standard_run
 from primr.core.standard_strategy import StandardStrategyResult
 from primr.core.strategy_outcome import StrategyOutcomeTracker
@@ -88,3 +90,57 @@ def test_fulfillment_fails_when_result_path_is_missing(tmp_path):
     assert _fulfillment_status(None, state_available=True, incomplete=False) == "failed"
     assert _fulfillment_status(str(missing), state_available=True, incomplete=False) == "failed"
     assert _fulfillment_status(str(present), state_available=True, incomplete=False) == "completed"
+
+
+def test_standard_summary_uses_lite_refresh_cost_when_lite_strategy_ran(
+    monkeypatch,
+    tmp_path,
+):
+    from primr.utils.cost_estimate_policy import lite_vendor_refresh_unit_cost
+
+    monkeypatch.setattr(
+        "primr.utils.run_budget.observed_session_usage",
+        lambda: {
+            "total_cost": 0.50,
+            "total_input_tokens": 1000,
+            "total_output_tokens": 200,
+            "api_calls": 4,
+        },
+    )
+    tracker = MagicMock()
+    monkeypatch.setattr("primr.utils.usage_tracker.get_usage_tracker", lambda: tracker)
+    console = MagicMock()
+    monkeypatch.setattr("primr.core.standard_run_summary.console", console)
+    monkeypatch.setattr("primr.core.run_state_io._update_run_state", MagicMock())
+    monkeypatch.setattr("primr.core.run_state_io._append_run_event", MagicMock())
+    monkeypatch.setattr("primr.core.standard_run_summary.log_job_summary", MagicMock())
+
+    strategy_tracker = StrategyOutcomeTracker(("ai:azure",))
+    strategy_tracker.mark_completed("ai:azure")
+    refresh_tracker = VendorRefreshTracker(("azure",))
+    refresh_tracker.observe("azure", "started")
+    refresh_tracker.observe("azure", "completed")
+    strategy = StandardStrategyResult(
+        output_path="/out/strategy.docx",
+        outcome=strategy_tracker.snapshot(),
+        deep_research_tasks_started=0,
+        vendor_refresh_tasks_started=1,
+        vendor_refresh_lite=True,
+        vendor_refresh_outcome=refresh_tracker.snapshot(),
+    )
+
+    report = tmp_path / "report.docx"
+    report.write_bytes(b"PK")
+    actual = finalize_standard_run(
+        mode="structured",
+        display_name="ExampleCo",
+        folder_path="working/example",
+        elapsed=42.0,
+        time_str="42s",
+        sections_generated=18,
+        docx_path=str(report),
+        strategy=strategy,
+    )
+
+    expected = round(0.50 + lite_vendor_refresh_unit_cost(), 6)
+    assert actual == pytest.approx(expected)

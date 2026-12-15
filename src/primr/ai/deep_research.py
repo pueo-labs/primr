@@ -64,10 +64,13 @@ from primr.ai.deep_research_execution import (
     run_resilient_without_duplicate,
 )
 from primr.ai.deep_research_parsing import (
+    InteractionUsage,
     extract_citations_from_content,
     extract_interaction_citations,
     extract_interaction_content,
+    extract_interaction_usage,
     extract_search_queries_count,
+    format_usage_log_suffix,
 )
 from primr.ai.deep_research_polling import (
     phase_name_for_elapsed,
@@ -187,7 +190,8 @@ class ResearchResult:
     status: ResearchStatus = ResearchStatus.COMPLETED
     error: str | None = None
     thinking_log: ThinkingLog | None = None
-    search_queries_count: int = 0  # Actual count from groundingMetadata.webSearchQueries
+    search_queries_count: int = 0  # Actual count from groundingMetadata/usage
+    usage: InteractionUsage | None = None
 
     @property
     def success(self) -> bool:
@@ -526,21 +530,9 @@ class DeepResearchClient:
                 status = str(getattr(interaction, "status", "") or "").lower()
 
                 if status == "completed":
-                    content = self._extract_content(interaction)
-                    citations = self._extract_citations(interaction)
-                    search_count = self._extract_search_queries_count(interaction)
-                    result = ResearchResult(
-                        content=content,
-                        citations=citations,
-                        interaction_id=interaction_id,
-                        duration_seconds=time.time() - start_time,
-                        status=ResearchStatus.COMPLETED,
-                        search_queries_count=search_count,
+                    return self._build_completed_result(
+                        interaction, interaction_id, time.time() - start_time
                     )
-                    logger.info(
-                        f"Research completed in {result.duration_seconds:.0f}s, {search_count} searches"
-                    )
-                    return result
 
                 elif status in TERMINAL_STATUSES:
                     error_msg = extract_interaction_error(interaction)
@@ -988,26 +980,33 @@ Frame everything as hypotheses to explore, not conclusions."""
         return extract_interaction_citations(interaction)
 
     def _extract_search_queries_count(self, interaction: Any) -> int:
-        """
-        Extract the count of actual search queries from groundingMetadata.
-
-        The Gemini API exposes billable search queries in the response via
-        groundingMetadata.webSearchQueries. This is the actual count of
-        external search calls, NOT the number of "thinking steps".
-
-        Typical reports use 10-30 searches. After Jan 5, 2026, each search
-        costs $0.035 ($35/1000 queries).
-
-        Args:
-            interaction: The completed interaction object
-
-        Returns:
-            Count of search queries, or 0 if not available
-        """
+        """Extract actual search query count from interaction steps, usage, or metadata."""
         count = extract_search_queries_count(interaction)
         if count == 0:
             logger.debug("No grounding metadata found in interaction response")
         return count
+
+    def _build_completed_result(
+        self, interaction: Any, interaction_id: str, duration_seconds: float
+    ) -> ResearchResult:
+        """Assemble a completed ResearchResult with normalized usage telemetry."""
+        usage = extract_interaction_usage(interaction)
+        search_count = self._extract_search_queries_count(interaction)
+        logger.info(
+            "Research completed in %.0fs, %d searches%s",
+            duration_seconds,
+            search_count,
+            format_usage_log_suffix(usage),
+        )
+        return ResearchResult(
+            content=self._extract_content(interaction),
+            citations=self._extract_citations(interaction),
+            interaction_id=interaction_id,
+            duration_seconds=duration_seconds,
+            status=ResearchStatus.COMPLETED,
+            search_queries_count=search_count,
+            usage=usage if usage.has_usage else None,
+        )
 
     def _get_poll_interval(self, elapsed_seconds: float) -> float:
         """
@@ -1256,20 +1255,7 @@ Frame everything as hypotheses to explore, not conclusions."""
                 )
 
             if str(getattr(interaction, "status", "") or "").lower() == "completed":
-                content = self._extract_content(interaction)
-                citations = self._extract_citations(interaction)
-                search_count = self._extract_search_queries_count(interaction)
-                logger.info(
-                    f"Research completed in {time.time() - start_time:.0f}s, {search_count} searches"
-                )
-                return ResearchResult(
-                    content=content,
-                    citations=citations,
-                    interaction_id=interaction_id,
-                    duration_seconds=elapsed,
-                    status=ResearchStatus.COMPLETED,
-                    search_queries_count=search_count,
-                )
+                return self._build_completed_result(interaction, interaction_id, elapsed)
 
             error_msg = extract_interaction_error(interaction)
             logger.error(f"Research failed: {error_msg}")
@@ -2161,17 +2147,18 @@ class DeepResearchOrchestrator:
 
         status = str(getattr(interaction, "status", "") or "").lower()
         if status == "completed":
-            content = self._extract_content(interaction)
-            citations = self._extract_citations(interaction)
-            search_queries_count = self._extract_search_queries_count(interaction)
-            logger.info(f"Deep Research completed in {elapsed:.0f}s")
+            usage = extract_interaction_usage(interaction)
+            logger.info(
+                "Deep Research completed in %.0fs%s", elapsed, format_usage_log_suffix(usage)
+            )
             return ResearchResult(
-                content=content,
-                citations=citations,
+                content=self._extract_content(interaction),
+                citations=self._extract_citations(interaction),
                 interaction_id=interaction_id,
                 duration_seconds=elapsed,
                 status=ResearchStatus.COMPLETED,
-                search_queries_count=search_queries_count,
+                search_queries_count=self._extract_search_queries_count(interaction),
+                usage=usage if usage.has_usage else None,
             )
 
         error_msg = extract_interaction_error(interaction)
