@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import math
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -314,6 +315,8 @@ def _estimate(
         cost += 0.04
         minutes += 1.0
     cost += 0.02  # discovery
+    if config.plan_only:
+        return cost, max(1, math.ceil(minutes))
     cost += 0.03 * roles_count  # authoring
     # Cost approval must reserve every reachable refinement call.
     cost += 0.015 * roles_count * config.skills_per_role * config.max_refine_iterations
@@ -367,9 +370,15 @@ def run_skills_cli(args: list[str] | None) -> int:
     from_jd = parsed.from_jd
     career_urls = parsed.career_url or []
 
-    if not from_report and not company_url and not from_jd and not career_urls:
+    if (
+        not from_report
+        and not company_url
+        and not from_jd
+        and not career_urls
+        and not parsed.from_plan
+    ):
         print(
-            "Error: company_url is required unless --from-report, --from-jd, "
+            "Error: company_url is required unless --from-report, --from-plan, --from-jd, "
             "or --career-url is provided.",
             file=sys.stderr,
         )
@@ -395,7 +404,7 @@ def run_skills_cli(args: list[str] | None) -> int:
 
     from_plan_path: str | None = parsed.from_plan
     if from_plan_path:
-        plan_path_obj = Path(from_plan_path).expanduser().resolve()
+        plan_path_obj = Path(from_plan_path).expanduser().absolute()
         if not plan_path_obj.is_file():
             print(
                 f"Error: --from-plan path does not exist: {plan_path_obj}",
@@ -406,7 +415,7 @@ def run_skills_cli(args: list[str] | None) -> int:
 
     from_jd_path: str | None = from_jd
     if from_jd_path:
-        jd_path_obj = Path(from_jd_path).expanduser().resolve()
+        jd_path_obj = Path(from_jd_path).expanduser().absolute()
         if not jd_path_obj.is_file():
             print(
                 f"Error: --from-jd path does not exist or is not a file: {jd_path_obj}",
@@ -500,60 +509,74 @@ def run_skills_cli(args: list[str] | None) -> int:
     output_dir = Path(parsed.output_dir).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Working directory: either the supplied --from-report path, or a fresh
-    # temp dir that we fill with recon + hiring before the pipeline runs.
-    if from_report:
-        working_dir = Path(from_report).resolve()
-        if not working_dir.exists():
-            print(f"Error: --from-report path does not exist: {working_dir}", file=sys.stderr)
-            return 2
-        print(f"Using existing evidence from {working_dir}")
-    else:
-        # Standalone: create a temp working dir and collect evidence when a
-        # URL is available. A role brief can also be the sole evidence source.
-        tmp = Path(tempfile.mkdtemp(prefix="primr-skill-pack-"))
-        working_dir = tmp
-        if company_url or config.career_urls:
-            print(f"Collecting recon + hiring evidence for {company_name}...")
-            outcome = collect_evidence(
+    # Working directory: either --from-report, the parent directory of
+    # --from-plan when reusing plan-only evidence, or a fresh temp dir.
+    created_temp_dir: Path | None = None
+    keep_temp_dir = False
+    try:
+        if from_report:
+            working_dir = Path(from_report).expanduser().absolute()
+            if not working_dir.exists():
+                print(
+                    f"Error: --from-report path does not exist: {working_dir}",
+                    file=sys.stderr,
+                )
+                return 2
+            print(f"Using existing evidence from {working_dir}")
+        elif from_plan_path and not company_url and not config.career_urls:
+            working_dir = Path(from_plan_path).parent
+            print(f"Using existing evidence from {working_dir}")
+        else:
+            # Standalone: create a temp working dir and collect evidence when a
+            # URL is available. A role brief can also be the sole evidence source.
+            created_temp_dir = Path(tempfile.mkdtemp(prefix="primr-skill-pack-"))
+            working_dir = created_temp_dir
+            if company_url or config.career_urls:
+                print(f"Collecting recon + hiring evidence for {company_name}...")
+                outcome = collect_evidence(
+                    company_name=company_name,
+                    company_url=company_url,
+                    working_dir=working_dir,
+                    career_urls=config.career_urls,
+                )
+                recon_path = outcome.get("recon")
+                hiring_path = outcome.get("hiring")
+                if not recon_path and not hiring_path and not config.from_jd_path:
+                    print(
+                        "Error: Could not collect any evidence (recon and hiring both "
+                        "failed). Try --from-report against an existing primr run, "
+                        "supply --from-jd with a job description / role brief, "
+                        "or add exact --career-url values for segmented career sites.",
+                        file=sys.stderr,
+                    )
+                    return 1
+
+        try:
+            pack, artifacts = run_skill_pack_pipeline(
                 company_name=company_name,
                 company_url=company_url,
                 working_dir=working_dir,
-                career_urls=config.career_urls,
+                config=config,
+                output_dir=output_dir,
+                prepared_plan=prepared_plan,
             )
-            recon_path = outcome.get("recon")
-            hiring_path = outcome.get("hiring")
-            if not recon_path and not hiring_path and not config.from_jd_path:
-                print(
-                    "Error: Could not collect any evidence (recon and hiring both "
-                    "failed). Try --from-report against an existing primr run, "
-                    "supply --from-jd with a job description / role brief, "
-                    "or add exact --career-url values for segmented career sites.",
-                    file=sys.stderr,
-                )
-                return 1
-
-    try:
-        pack, artifacts = run_skill_pack_pipeline(
-            company_name=company_name,
-            company_url=company_url,
-            working_dir=working_dir,
-            config=config,
-            output_dir=output_dir,
-            prepared_plan=prepared_plan,
-        )
-    except FileNotFoundError as exc:
-        print(f"Evidence missing: {exc}", file=sys.stderr)
-        return 1
-    except ValueError as exc:
-        print(f"Input invalid: {exc}", file=sys.stderr)
-        return 2
-    except RuntimeError as exc:
-        print(f"Pipeline failed: {exc}", file=sys.stderr)
-        return 1
-    except OSError as exc:
-        print(f"Evidence IO failed: {exc}", file=sys.stderr)
-        return 1
+        except FileNotFoundError as exc:
+            print(f"Evidence missing: {exc}", file=sys.stderr)
+            return 1
+        except ValueError as exc:
+            print(f"Input invalid: {exc}", file=sys.stderr)
+            return 2
+        except RuntimeError as exc:
+            print(f"Pipeline failed: {exc}", file=sys.stderr)
+            return 1
+        except OSError as exc:
+            print(f"Evidence IO failed: {exc}", file=sys.stderr)
+            return 1
+        if config.plan_only:
+            keep_temp_dir = True
+    finally:
+        if created_temp_dir is not None and not keep_temp_dir:
+            shutil.rmtree(created_temp_dir, ignore_errors=True)
 
     print()
 

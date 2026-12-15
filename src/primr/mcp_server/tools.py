@@ -652,8 +652,28 @@ async def _handle_clear_jobs(
     Requirements: 18.6, 18.7
     """
     import json
+    import math
 
     older_than_hours = arguments.get("older_than_hours", 24)
+    if (
+        isinstance(older_than_hours, bool)
+        or not isinstance(older_than_hours, (int, float))
+        or not math.isfinite(older_than_hours)
+        or older_than_hours < 0
+        or older_than_hours > 24 * 3650
+    ):
+        return [
+            TextContent(
+                type="text",
+                text=json.dumps(
+                    {
+                        "error": True,
+                        "error_type": "invalid_parameter",
+                        "message": "older_than_hours must be a finite number between 0 and 87600.",
+                    }
+                ),
+            )
+        ]
     cutoff = datetime.now(timezone.utc) - timedelta(hours=older_than_hours)
 
     cleared_count = 0
@@ -695,9 +715,29 @@ async def _handle_wait_for_status_change(
     leaked progress, output_path, and error_message) return 404.
     """
     import json
+    import math
 
     job_id = arguments.get("job_id")
-    timeout_seconds = min(arguments.get("timeout_seconds", 60), 300)  # Cap at 5 minutes
+    raw_timeout = arguments.get("timeout_seconds", 60)
+    if (
+        isinstance(raw_timeout, bool)
+        or not isinstance(raw_timeout, (int, float))
+        or not math.isfinite(raw_timeout)
+        or raw_timeout <= 0
+    ):
+        return [
+            TextContent(
+                type="text",
+                text=json.dumps(
+                    {
+                        "error": True,
+                        "error_type": "invalid_parameter",
+                        "message": "timeout_seconds must be a finite positive number.",
+                    }
+                ),
+            )
+        ]
+    timeout_seconds = min(float(raw_timeout), 300.0)  # Cap at 5 minutes
 
     # Get current job state. Return 404 whether the job is missing OR owned
     # by someone else, so an attacker can't probe for live job IDs.

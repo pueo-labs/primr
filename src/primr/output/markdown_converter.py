@@ -47,16 +47,35 @@ def sanitize_text(text: str) -> str:
     return re.sub(r"[\x00-\x08\x0B\x0C\x0E-\x1F]", "", text)
 
 
+def _safe_hyperlink_url(url: str) -> str | None:
+    """Allow only public http/https URLs or well-formed mailto links in DOCX."""
+    cleaned = url.strip()
+    if not cleaned:
+        return None
+    if cleaned.lower().startswith("mailto:"):
+        address = cleaned[7:].strip()
+        if "@" in address and not any(ch.isspace() for ch in address):
+            return cleaned
+        return None
+    from primr.utils.url_helpers import public_web_url
+
+    return public_web_url(cleaned)
+
+
 def add_hyperlink(paragraph: Any, text: str, url: str) -> None:
-    """Add a hyperlink to a paragraph."""
+    """Add a hyperlink to a paragraph (falling back to plain text if URL is unsafe)."""
     # Sanitize text and URL
     text = sanitize_text(text)
     url = sanitize_text(url)
     if not text or not url:
         return
+    safe_url = _safe_hyperlink_url(url)
+    if not safe_url:
+        paragraph.add_run(text)
+        return
     part = paragraph.part
     r_id = part.relate_to(
-        url,
+        safe_url,
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink",
         is_external=True,
     )

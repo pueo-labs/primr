@@ -149,23 +149,37 @@ def generate_skill_md(role: dict[str, str]) -> str:
     that loads this file does not silently treat LLM-synthesized text as
     authoritative instructions.
     """
-    name = role["name"][:_MAX_NAME_LEN]
-    confidence = role["confidence"]
+    import json
+
+    import yaml
+
+    def _clean_frontmatter_value(raw: str) -> str:
+        # Strip ASCII control characters and line breaks so YAML frontmatter cannot be broken.
+        cleaned = re.sub(r"[\x00-\x1f\x7f\r\n\u2028\u2029]+", " ", raw)
+        return " ".join(cleaned.split()).strip()
+
+    name = _clean_frontmatter_value(role["name"][:_MAX_NAME_LEN])
+    confidence = _clean_frontmatter_value(role["confidence"])
     evidence = role["evidence"][:_MAX_EVIDENCE_LEN]
     skills_text = role["skills_text"][:_MAX_SKILLS_LEN]
 
     description = f"{name} ({confidence})"
     if evidence:
-        description += f" — {evidence}"
+        description += f" - {_clean_frontmatter_value(evidence)}"
 
-    # Escape double quotes for valid YAML frontmatter
-    safe_name = name.replace('"', '\\"')
-    safe_description = description.replace('"', '\\"')
+    # JSON double-quoted strings are valid YAML 1.2 scalars and escape quotes,
+    # backslashes, and control sequences unambiguously.
+    yaml_name = json.dumps(name, ensure_ascii=True)
+    yaml_description = json.dumps(description, ensure_ascii=True)
+    frontmatter_block = f"name: {yaml_name}\ndescription: {yaml_description}"
+    parsed_fm = yaml.safe_load(frontmatter_block)
+    if not isinstance(parsed_fm, dict) or parsed_fm.get("name") != name:
+        raise ValueError("Generated skill frontmatter failed YAML validation")
 
     lines = [
         "---",
-        f'name: "{safe_name}"',
-        f'description: "{safe_description}"',
+        f"name: {yaml_name}",
+        f"description: {yaml_description}",
         "---",
         "",
         _UNTRUSTED_BANNER,

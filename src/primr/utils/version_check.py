@@ -126,16 +126,25 @@ def fetch_latest_version(timeout: float = _NETWORK_TIMEOUT_SECONDS) -> str | Non
     import requests
 
     try:
-        resp = requests.get(
+        with requests.get(
             PYPI_JSON_URL,
             headers={"Accept": "application/json", "User-Agent": "primr-update-check"},
             timeout=timeout,
-        )
-        resp.raise_for_status()
-        if len(resp.content) > _MAX_PYPI_RESPONSE_BYTES:
-            logger.debug("PyPI version response exceeded size cap (%d bytes)", len(resp.content))
-            return None
-        data = resp.json()
+            stream=True,
+        ) as resp:
+            resp.raise_for_status()
+            buf = bytearray()
+            for chunk in resp.iter_content(chunk_size=16_384):
+                if not chunk:
+                    continue
+                buf.extend(chunk)
+                if len(buf) > _MAX_PYPI_RESPONSE_BYTES:
+                    logger.debug(
+                        "PyPI version response exceeded size cap (>%d bytes)",
+                        _MAX_PYPI_RESPONSE_BYTES,
+                    )
+                    return None
+        data = json.loads(buf.decode("utf-8"))
         version = data.get("info", {}).get("version")
         if isinstance(version, str) and _SAFE_VERSION_RE.fullmatch(version.strip()):
             return version.strip()

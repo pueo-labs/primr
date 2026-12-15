@@ -861,10 +861,19 @@ class SingleJobStore(JobStore):
         Returns:
             Tuple of (changed, new_status). If changed is False, timeout occurred.
         """
+        import math
+
+        if (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, (int, float))
+            or not math.isfinite(timeout_seconds)
+            or timeout_seconds <= 0
+        ):
+            raise ValueError("timeout_seconds must be a finite positive number")
         event = self._get_or_create_event()
         event.clear()
 
-        deadline = asyncio.get_running_loop().time() + timeout_seconds
+        deadline = asyncio.get_running_loop().time() + float(timeout_seconds)
 
         while True:
             # Check current status

@@ -10,6 +10,9 @@ This module provides:
 - Request ID tracking for audit trails
 """
 
+import hashlib
+import hmac
+import secrets
 import threading
 import uuid
 from dataclasses import dataclass, field
@@ -22,7 +25,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from primr.api.auth import verify_api_key
+from primr.api.auth import get_auth, verify_api_key
 from primr.api.rate_limit import check_rate_limit, get_rate_limiter
 from primr.utils.logging_config import get_logger
 
@@ -198,6 +201,27 @@ class ResearchJob:
     api_key: str = ""
 
 
+_OWNER_KEY_SALT = secrets.token_bytes(32)
+_OWNER_KEY_ITERATIONS = 50_000
+
+
+def _hash_owner_key(api_key: str) -> str:
+    """Return a non-plaintext owner digest for in-memory job ownership checks."""
+    return hashlib.pbkdf2_hmac(
+        "sha256",
+        api_key.encode("utf-8"),
+        _OWNER_KEY_SALT,
+        _OWNER_KEY_ITERATIONS,
+    ).hex()
+
+
+def _matches_owner_key(stored_owner: str, api_key: str) -> bool:
+    """Constant-time ownership check supporting hashed owner digests."""
+    return hmac.compare_digest(stored_owner, _hash_owner_key(api_key)) or hmac.compare_digest(
+        stored_owner, api_key
+    )
+
+
 class JobManager:
     """
     Manages research jobs.
@@ -237,7 +261,7 @@ class JobManager:
             output_format=request.output_format,
             webhook_url=request.webhook_url,
             priority=request.priority,
-            api_key=api_key,
+            api_key=_hash_owner_key(api_key),
         )
 
         with self._lock:
@@ -305,7 +329,7 @@ class JobManager:
     def list_jobs(self, api_key: str, limit: int = 100) -> list[ResearchJob]:
         """List jobs for an API key."""
         with self._lock:
-            jobs = [j for j in self._jobs.values() if j.api_key == api_key]
+            jobs = [j for j in self._jobs.values() if _matches_owner_key(j.api_key, api_key)]
             jobs.sort(key=lambda j: j.created_at, reverse=True)
             return jobs[:limit]
 
@@ -421,6 +445,20 @@ def create_app(
 
         return x_api_key
 
+    def _require_scope(required_scope: str):
+        async def _check_scope(api_key: str = Depends(verify_key)) -> str:
+            if not get_auth().has_scope(api_key, required_scope):
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"API key lacks required '{required_scope}' scope",
+                )
+            return api_key
+
+        return _check_scope
+
+    require_read = _require_scope("read")
+    require_write = _require_scope("write")
+
     @app.get("/health", response_model=HealthResponse)
     async def health_check():
         """Health check endpoint."""
@@ -437,7 +475,7 @@ def create_app(
     async def create_research(
         request: ResearchRequest,
         response: Response,
-        api_key: str = Depends(verify_key),
+        api_key: str = Depends(require_write),
     ) -> ResearchResponse:
         """
         Start a new research job.
@@ -485,14 +523,14 @@ def create_app(
         )
 
     @app.get("/research/{job_id}", response_model=ResearchResponse)
-    async def get_research(job_id: str, api_key: str = Depends(verify_key)) -> ResearchResponse:
+    async def get_research(job_id: str, api_key: str = Depends(require_read)) -> ResearchResponse:
         """Get research job status and results."""
         job = app.state.job_manager.get_job(job_id)
 
         if job is None:
             raise HTTPException(status_code=404, detail="Job not found")
 
-        if job.api_key != api_key:
+        if not _matches_owner_key(job.api_key, api_key):
             raise HTTPException(status_code=403, detail="Access denied")
 
         return ResearchResponse(
@@ -507,14 +545,14 @@ def create_app(
         )
 
     @app.delete("/research/{job_id}")
-    async def cancel_research(job_id: str, api_key: str = Depends(verify_key)) -> dict[str, str]:
+    async def cancel_research(job_id: str, api_key: str = Depends(require_write)) -> dict[str, str]:
         """Cancel a research job."""
         job = app.state.job_manager.get_job(job_id)
 
         if job is None:
             raise HTTPException(status_code=404, detail="Job not found")
 
-        if job.api_key != api_key:
+        if not _matches_owner_key(job.api_key, api_key):
             raise HTTPException(status_code=403, detail="Access denied")
 
         if app.state.job_manager.cancel_job(job_id):
@@ -524,7 +562,7 @@ def create_app(
 
     @app.get("/research", response_model=list[JobStatus])
     async def list_research(
-        api_key: str = Depends(verify_key), limit: int = 100
+        api_key: str = Depends(require_read), limit: int = 100
     ) -> list[JobStatus]:
         """List research jobs for the authenticated user."""
         from primr.job_status import build_job_status

@@ -58,18 +58,17 @@ def refresh_deep_strategy_vendors(
 ) -> DeepVendorRefreshResult:
     """Refresh each unique AI vendor only when the run budget covers the next task."""
 
-    from primr.ai.client import get_client
     from primr.core.deep_budget import deep_research_spend
     from primr.core.run_state_io import _append_run_event
     from primr.core.vendor_research import get_or_generate_vendor_research_sync
-    from primr.utils.run_budget import skip_stage_if_cost_would_exceed
+    from primr.utils.run_budget import observed_session_spend, skip_stage_if_cost_would_exceed
 
     selected = tuple(dict.fromkeys(vendors))
     tracker = VendorRefreshTracker(selected)
     skipped = 0
     for vendor in selected:
         started = tracker.snapshot().started_count
-        pipeline_cost = get_client().get_usage_summary().get("total_cost", 0.0)
+        pipeline_cost = observed_session_spend()
         observed_spend = deep_research_spend(
             mode=mode,
             pipeline_cost=pipeline_cost,

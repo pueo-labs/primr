@@ -111,15 +111,13 @@ PROVIDER_API_KEY_ENV: dict[str, str] = {
     "anthropic": "ANTHROPIC_API_KEY",
     "ollama": "OLLAMA_API_KEY",
     "openrouter": "OPENROUTER_API_KEY",
+    "bedrock": "AWS_BEARER_TOKEN_BEDROCK",
+    "foundry": "AZURE_OPENAI_API_KEY",
 }
 
 
 def _has_api_key(provider: str) -> bool:
-    """Check if the API key for a provider is configured.
-
-    Also returns True for providers with a configured default key
-    (e.g. Ollama, which doesn't need a real API key).
-    """
+    """Check if the API key or credential alternative for a provider is configured."""
     from primr.ai.providers.registry import KNOWN_PROVIDERS
 
     if provider == "openrouter":
@@ -128,13 +126,15 @@ def _has_api_key(provider: str) -> bool:
         if not openrouter_routing_enabled():
             return False
     env_var = PROVIDER_API_KEY_ENV.get(provider)
-    if env_var is None:
-        return False
-    if os.getenv(env_var):
+    if env_var is not None and os.getenv(env_var):
         return True
-    # Check if the provider has a default key configured (e.g. Ollama)
+    registry_name = "gemini" if provider == "google" else provider
     for entry in KNOWN_PROVIDERS:
-        if entry.name == provider and entry.api_key_default is not None:
+        if entry.name != registry_name:
+            continue
+        if entry.api_key_default is not None:
+            return True
+        if any(os.getenv(alt) for alt in entry.env_alternatives):
             return True
     return False
 

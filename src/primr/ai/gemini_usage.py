@@ -20,11 +20,12 @@ def record_usage(
     with _lock:
         bucket = _usage_by_model.setdefault(
             model,
-            {"input_tokens": 0, "output_tokens": 0, "cached_input_tokens": 0},
+            {"input_tokens": 0, "output_tokens": 0, "cached_input_tokens": 0, "call_count": 0},
         )
         bucket["input_tokens"] += max(0, int(input_tokens))
         bucket["output_tokens"] += max(0, int(output_tokens))
         bucket["cached_input_tokens"] += max(0, int(cached_input_tokens))
+        bucket["call_count"] += 1
 
 
 def record_response(model: str, response: Any) -> None:

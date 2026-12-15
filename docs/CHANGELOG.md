@@ -7,6 +7,68 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Register OpenAI `gpt-6.3-astra` ($8/$40 <=272K, $16/$60 >272K, 2.5x paid cache
+  write) in both the direct OpenAI and OpenRouter registries, and protect it with
+  explicit prompt-cache opt-out so routine runs never incur unapproved write
+  surcharges.
+- Add `observed_session_usage()` to aggregate spend, tokens, and API call counts
+  across `AIClient`, direct Gemini usage ledgers, and xAI/cross-provider sessions.
+
+### Changed
+
+- Update December 2026 model lifecycle and OpenRouter catalog entries: remove
+  retired `gemini-4-argon` and unavailable `gemini-3-pro-image-preview` from
+  `is_latest_model()`, record the `2027-01-01` price step on
+  `google/gemini-3.8-flash` and `2027-01-28` expiration on
+  `google/gemini-3.7-flash`, add write ceilings and inclusive tier thresholds on
+  `openai/gpt-6.2-sol` and `openai/gpt-6.2-astra`, align `docs/OPENROUTER.md`
+  pricing tables, and use UTC dates across model pricing and expiration checks.
+- Harden AI provider transport and error handling: default direct OpenAI routing
+  to the Responses API with `prompt_cache_options={"mode": "explicit"}`, support
+  RFC 7231 HTTP-date `Retry-After` headers, treat Anthropic `402`/`spend limit`
+  as quota exhaustion and `408`/`529` as retryable, include Bedrock cache read
+  and write tokens in total input tokens, handle Deep Research plural `.errors`
+  and non-duplicate poll retries, and ignore Gemini `part.thought` blocks in
+  fallback text extraction.
+- Fix core pipeline, scraping, and artifact bugs: reset per-company usage
+  accounting in batch and `perform_research()`, notify vendor refresh
+  completion when reusing a fresh cache, skip gzip decoding on bodiless
+  3xx/204/304 responses, isolate adaptive browser overrides via `ContextVar`
+  instead of mutating `os.environ`, defer raw scrape caching until content
+  quality passes, detach hung DrissionPage workers on timeout, recognize
+  numbered `[N]` citations and titled Markdown references in calibration and run
+  summaries, fix `CitationStyle.SIDECAR` DOCX appendix omission, and fix
+  `primr skills --plan-only` to `--from-plan` handoff and temp-dir cleanup.
+
+### Security
+
+- Harden `.github/workflows/scorecard.yml` with minimal read permissions and
+  15-minute job timeout, and update remaining repository links in
+  `docs/SECURITY.md` to `pueo-labs/primr`.
+- Fix ReDoS in HTML comment sanitization and strip Unicode `Cf` format/Tag
+  characters in `content_sanitizer.py`.
+- Strip `Connection`/`Keep-Alive` headers and force `Connection: close` with
+  half-close relay handling in `BrowserEgressProxy`, and drop
+  `Authorization`/`Cookie`/`Proxy-Authorization` headers and cookies on
+  cross-origin redirects in `http_client.py` and `scraping/http_clients.py`.
+- Tighten A2A and MCP server controls: remove `"testserver"` from production A2A
+  Host/Origin allowlists, reject missing/duplicate `Host` and duplicate `Origin`
+  headers, enforce `read_resource` and `cancel_job` rate limits, bound A2A/PyPI
+  and hiring-redirect HTTP response and SSE frame sizes, reject `NaN`/`inf` in
+  `CostGuardHook` and MCP tools, sanitize MCP skill-pack errors and remote
+  scorecard paths, enforce REST API key scopes and hashed owner keys, block
+  tenant/QA/orchestrator path traversal, and prevent YAML frontmatter injection
+  in `skills_generator.py`, unsafe DOCX hyperlink schemes in
+  `markdown_converter.py`, and DOCX zip-bombs in `ReportLoader`.
+- Expand untrusted-content fencing (`fence_untrusted`) across source relevance,
+  external article validation, search query/website lookup prompts (with SSRF
+  validation on LLM-returned URLs), calibration judges, claim extraction, QA
+  analysis, strategy discovery notes, insights extraction, and skill-pack
+  planning/refinement, and harden secret masking for `Authorization: Basic`,
+  query parameters, nested lists, and log `extra` payloads.
+
 ## [1.39.49] - 2026-12-08
 
 ### Added

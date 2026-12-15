@@ -22,7 +22,7 @@ import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 
 import requests
 from urllib3.util.retry import Retry
@@ -35,6 +35,22 @@ logger = get_logger("http_client")
 
 _REDIRECT_STATUSES = {301, 302, 303, 307, 308}
 _MAX_REDIRECTS = 10
+_SENSITIVE_REDIRECT_HEADERS = frozenset({"authorization", "cookie", "proxy-authorization"})
+
+
+def _url_origin(target_url: str) -> tuple[str, str, int]:
+    """Return normalized (scheme, hostname, port) for cross-origin checks."""
+    parsed = urlparse(target_url)
+    scheme = (parsed.scheme or "").lower()
+    host = (parsed.hostname or "").lower()
+    port = parsed.port or (443 if scheme == "https" else 80)
+    return (scheme, host, port)
+
+
+def _strip_sensitive_headers(headers: Mapping[str, str] | None) -> dict[str, str] | None:
+    if headers is None:
+        return None
+    return {k: v for k, v in headers.items() if k.lower() not in _SENSITIVE_REDIRECT_HEADERS}
 
 
 # =============================================================================
@@ -186,6 +202,7 @@ class HTTPClient:
         """Request a URL, validating every redirect hop before connecting."""
         request_func = self._session.get if method == "GET" else self._session.head
         current_url = url
+        initial_origin = _url_origin(url)
         deadline = time.monotonic() + timeout
 
         for redirect_count in range(_MAX_REDIRECTS + 1):
@@ -200,11 +217,17 @@ class HTTPClient:
                 is_valid, request_url, error = request_url_for_validated_target(current_url)
                 if not is_valid:
                     raise ValueError(f"SSRF protection: {error}")
+            cross_origin = redirect_count > 0 and _url_origin(request_url) != initial_origin
             request_kwargs = dict(kwargs)
             if current_url != url:
                 request_kwargs.pop("params", None)
+            if cross_origin:
+                request_kwargs.pop("cookies", None)
+                request_kwargs.pop("auth", None)
             if headers is not None:
-                request_kwargs["headers"] = headers
+                request_kwargs["headers"] = (
+                    _strip_sensitive_headers(headers) if cross_origin else headers
+                )
 
             remaining = deadline - time.monotonic()
             if remaining <= 0:

@@ -53,6 +53,8 @@ def _configured_credential_source(
 ) -> str | None:
     if _env_value(entry.api_key_env, env):
         return "env"
+    if any(_env_value(alt, env) for alt in entry.env_alternatives):
+        return "env"
     if entry.api_key_default is not None:
         return "provider_default"
     return None

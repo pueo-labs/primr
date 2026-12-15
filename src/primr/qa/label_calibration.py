@@ -54,12 +54,13 @@ _REVIEW_ALLOWED_VALUES = {
 _LABEL_RE = re.compile(
     r"\((Confirmed|Reported|Estimated|Hypothesis)\b[^)]*\)",
 )
-_CITE_RE = re.compile(r"\[cite:\s*(\d+(?:\s*,\s*\d+)*)\]")
+_CITE_RE = re.compile(r"(?<!\[)\[(?:cite:\s*)?(\d+(?:\s*,\s*\d+)*)\](?!\()")
 _SECTION_RE = re.compile(r"^## (.+)$", re.MULTILINE)
-# Sources appendix entry formats: "[cite: 1] https://..." (the current
-# artifact contract), "1. https://...", or "[1] https://...".
+# Sources appendix entry formats: "[cite: 1] https://...", "1. https://...",
+# "[1] https://...", or titled/Markdown entries like "1. [Title](https://...)".
 _SOURCE_ENTRY_RE = re.compile(
-    r"^\s*(?:\[cite:\s*(\d+)\]|\[(\d+)\]|(\d+)\.)\s+(https?://\S+)", re.MULTILINE
+    r"^\s*(?:\[cite:\s*(\d+)\]|\[(\d+)\]|(\d+)\.)\s+[^\n]*?(https?://[^\s)\]>]+)",
+    re.MULTILINE,
 )
 
 # A label alone on its line - the current writer renders block-scoped labels
@@ -451,16 +452,19 @@ def build_judge_prompt(claim_sentence: str, source_text: str) -> str:
     """The traceability-judge prompt, shared by the cloud and local judges
     so a verdict never depends on which backend produced it."""
     from primr.qa.calibration_measurement import claim_text_for_judge, relevant_passage
+    from primr.utils.content_sanitizer import fence_untrusted
 
     claim = claim_text_for_judge(claim_sentence)[:600]
     source = relevant_passage(claim, source_text)[:4000]
+    fenced_claim = fence_untrusted("CLAIM", claim)
+    fenced_source = fence_untrusted("SOURCE_TEXT", source)
     return (
         "You are auditing a research report's citation. Does the SOURCE TEXT "
         "substantively support the CLAIM? Supporting means the source contains "
         "the claim's substance (figures, named facts, events) - topical "
         "relatedness is not support.\n\n"
-        f"CLAIM:\n{claim}\n\n"
-        f"SOURCE TEXT:\n{source}\n\n"
+        f"CLAIM:\n{fenced_claim}\n\n"
+        f"SOURCE TEXT:\n{fenced_source}\n\n"
         'Answer with exactly one word: "yes", "no", or "abstain". '
         "Abstain when the source text is not enough to decide."
     )
@@ -469,9 +473,12 @@ def build_judge_prompt(claim_sentence: str, source_text: str) -> str:
 def build_evidence_review_prompt(claim_sentence: str, source_text: str) -> str:
     """Prompt for a richer evidence review over one claim/source pair."""
     from primr.qa.calibration_measurement import claim_text_for_judge, relevant_passage
+    from primr.utils.content_sanitizer import fence_untrusted
 
     claim = claim_text_for_judge(claim_sentence)[:600]
     source = relevant_passage(claim, source_text)[:4000]
+    fenced_claim = fence_untrusted("CLAIM", claim)
+    fenced_source = fence_untrusted("SOURCE_TEXT", source)
     schema = {
         "supported": "true | false | abstain",
         "contradiction": "none | partial | direct | unknown",
@@ -488,8 +495,8 @@ def build_evidence_review_prompt(claim_sentence: str, source_text: str) -> str:
         "knowledge. Topical relatedness is not support. Direct contradiction "
         "means the source says the claim is false or materially different. "
         "Set supported to abstain when the source text is not enough to decide.\n\n"
-        f"CLAIM:\n{claim}\n\n"
-        f"SOURCE TEXT:\n{source}\n\n"
+        f"CLAIM:\n{fenced_claim}\n\n"
+        f"SOURCE TEXT:\n{fenced_source}\n\n"
         "Return JSON only with this schema and allowed values:\n"
         f"{json.dumps(schema, indent=2)}"
     )

@@ -511,30 +511,49 @@ def test_score_extracted_text_monotonic_in_length(status):
 
 class TestBrowserExecutionEnv:
     def test_non_browser_tier_is_passthrough(self):
+        from primr.data.scraping.playwright_compat import (
+            resolve_browser_headless,
+            resolve_browser_session_mode,
+        )
+
         orch = build([make_tier("requests")])
         state = orch._get_host_state("example.com")
-        before = os.environ.get("PRIMR_BROWSER_SESSION_MODE")
-        # Non-adaptive tier: context manager yields without touching env.
-        with orch._browser_execution_env(state, "requests"):
-            assert os.environ.get("PRIMR_BROWSER_SESSION_MODE") == before
+        before_mode = resolve_browser_session_mode()
+        before_headless = resolve_browser_headless(True)
+        with orch._browser_execution_env(state, "requests", headed=True):
+            assert resolve_browser_session_mode() == before_mode
+            assert resolve_browser_headless(True) == before_headless
 
     def test_browser_tier_sets_and_restores_session_mode(self):
+        from primr.data.scraping.playwright_compat import resolve_browser_session_mode
+
         orch = build([make_tier("playwright")])
         state = orch._get_host_state("example.com")
-        before = os.environ.get("PRIMR_BROWSER_SESSION_MODE")
-        with orch._browser_execution_env(state, "playwright"):
-            assert os.environ["PRIMR_BROWSER_SESSION_MODE"] == "persistent"
-        # Restored to prior value (or removed if previously unset).
-        assert os.environ.get("PRIMR_BROWSER_SESSION_MODE") == before
+        prev = os.environ.get("PRIMR_BROWSER_SESSION_MODE")
+        os.environ["PRIMR_BROWSER_SESSION_MODE"] = "isolated"
+        try:
+            with orch._browser_execution_env(state, "playwright"):
+                assert resolve_browser_session_mode() == "persistent"
+                # Process-wide os.environ is never mutated across threads.
+                assert os.environ["PRIMR_BROWSER_SESSION_MODE"] == "isolated"
+            assert resolve_browser_session_mode() == "isolated"
+        finally:
+            if prev is None:
+                os.environ.pop("PRIMR_BROWSER_SESSION_MODE", None)
+            else:
+                os.environ["PRIMR_BROWSER_SESSION_MODE"] = prev
 
     def test_browser_tier_headed_sets_headed_flag(self):
+        from primr.data.scraping.playwright_compat import resolve_browser_headless
+
         orch = build([make_tier("playwright")])
         state = orch._get_host_state("example.com")
         prev = os.environ.pop("PRIMR_BROWSER_HEADED", None)
         try:
             with orch._browser_execution_env(state, "playwright", headed=True):
-                assert os.environ["PRIMR_BROWSER_HEADED"] == "1"
-            assert "PRIMR_BROWSER_HEADED" not in os.environ
+                assert resolve_browser_headless(True) is False
+                assert "PRIMR_BROWSER_HEADED" not in os.environ
+            assert resolve_browser_headless(True) is True
         finally:
             if prev is not None:
                 os.environ["PRIMR_BROWSER_HEADED"] = prev

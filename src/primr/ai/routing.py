@@ -271,11 +271,16 @@ def pick_model_for_role(role: Role | str) -> str:
         or os.getenv("PRIMR_OPENROUTER_PREFERRED", "").strip().lower() in {"1", "true", "yes", "on"}
         or (
             provider_env
-            not in {"gemini", "xai", "openai", "anthropic", "ollama", "bedrock", "azure"}
+            not in {"gemini", "xai", "openai", "anthropic", "ollama", "bedrock", "azure", "foundry"}
             and os.getenv("PRIMR_OPENROUTER_PREFERRED", "").strip().lower() not in _FALSE_VALUES
             and os.getenv("PRIMR_OPENROUTER_ENABLED", "").strip().lower() not in _FALSE_VALUES
         )
     )
+
+    if provider_env in {"gemini", "xai", "openai", "anthropic"}:
+        explicit = _pick_explicit_provider_model(provider_env, role)
+        if explicit is not None:
+            return PrimrModels.require_model_available(explicit)
 
     if role is Role.UTILITY:
         selected = _pick_utility_model(has_openrouter, prefer_openrouter)
@@ -284,6 +289,35 @@ def pick_model_for_role(role: Role | str) -> str:
     else:
         selected = _pick_reasoning_model(has_openrouter, prefer_openrouter)
     return PrimrModels.require_model_available(selected)
+
+
+def _pick_explicit_provider_model(provider_env: str, role: Role) -> str | None:
+    """Honor an explicit ``PRIMR_PROVIDER`` selection when its key is configured."""
+    if provider_env == "gemini" and os.getenv("GEMINI_API_KEY"):
+        if role is Role.UTILITY:
+            return os.getenv(
+                "PRIMR_GEMINI_UTILITY_MODEL", os.getenv("AI_FAST_MODEL", PrimrModels.FLASH_MODEL)
+            )
+        if role is Role.WRITING:
+            return os.getenv("PRIMR_GEMINI_WRITING_MODEL", ModelRegistry.GEMINI_3_5_FLASH_LITE.name)
+        return os.getenv(
+            "PRIMR_GEMINI_REASONING_MODEL", os.getenv("AI_REASONING_MODEL", PrimrModels.PRO_MODEL)
+        )
+    if provider_env == "xai" and os.getenv("XAI_API_KEY"):
+        return PrimrModels.GROK_MODEL if role is Role.REASONING else PrimrModels.GROK_MODEL_WRITING
+    if provider_env == "openai" and os.getenv("OPENAI_API_KEY"):
+        return (
+            ModelRegistry.OPENAI_GPT_6_1_TERRA.name
+            if role is Role.REASONING
+            else ModelRegistry.OPENAI_GPT_6_LUNA.name
+        )
+    if provider_env == "anthropic" and os.getenv("ANTHROPIC_API_KEY"):
+        return (
+            ModelRegistry.ANTHROPIC_SONNET_5_5.name
+            if role is Role.REASONING
+            else ModelRegistry.ANTHROPIC_HAIKU_5_5.name
+        )
+    return None
 
 
 def _pick_utility_model(has_openrouter: bool, prefer_openrouter: bool) -> str:
@@ -372,6 +406,8 @@ def _get_openai_provider() -> Provider:
             name="openai",
             base_url="https://api.openai.com/v1",
             api_key_env="OPENAI_API_KEY",
+            billing_help_url="https://platform.openai.com/account/billing",
+            api_style="responses",
         )
     return _openai_provider
 

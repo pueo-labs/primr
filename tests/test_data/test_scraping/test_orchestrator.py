@@ -181,10 +181,12 @@ class TestScrapeOrchestrator:
 
     def test_adaptive_browser_retry_recovers_soft_block(self):
         """Should use one headed recovery without pinning the host to headed mode."""
+        from primr.data.scraping.playwright_compat import resolve_browser_headless
+
         call_modes = []
 
         def playwright_fn(url: str, timeout: int) -> ScrapeResult:
-            headed = os.environ.get("PRIMR_BROWSER_HEADED") == "1"
+            headed = not resolve_browser_headless(True)
             call_modes.append(headed)
             content = (
                 DEFAULT_MOCK_CONTENT
@@ -242,10 +244,12 @@ class TestScrapeOrchestrator:
 
     def test_adaptive_browser_retry_respects_global_popup_budget(self):
         """Should not open more visible browser retries than the run budget allows."""
+        from primr.data.scraping.playwright_compat import resolve_browser_headless
+
         headed_urls = []
 
         def playwright_fn(url: str, timeout: int) -> ScrapeResult:
-            headed = os.environ.get("PRIMR_BROWSER_HEADED") == "1"
+            headed = not resolve_browser_headless(True)
             if headed:
                 headed_urls.append(url)
                 content = DEFAULT_MOCK_CONTENT
@@ -532,8 +536,8 @@ class TestCaching:
 <body>
 <main>
 <h1>Test Content</h1>
-<p>This is test content that should be cached.</p>
-<p>It includes additional explanatory text so the classifier can distinguish a real page from a thin shell.</p>
+<p>This is test content that should be cached. It contains multiple complete sentences describing ExampleCo's cloud platform, enterprise reliability guarantees, and customer onboarding processes so it passes content quality validation.</p>
+<p>It includes additional explanatory text so the classifier can distinguish a real page from a thin shell and confirm that only validated pages enter the raw scrape cache.</p>
 </main>
 </body>
 </html>"""

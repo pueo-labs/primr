@@ -79,8 +79,9 @@ def _provider_policy(model: str) -> dict[str, Any]:
     # A cap is the highest declared rate, not a flat-price quote. The estimator
     # applies the prompt tier and runtime budgets account for native billing.
     if config.has_tiered_pricing:
-        input_rate = max(input_rate, config.cost_per_1m_input_tokens_high or input_rate)
-        output_rate = max(output_rate, config.cost_per_1m_output_tokens_high or output_rate)
+        long_in, long_out, _long_cached = config.long_context_rates()
+        input_rate = max(input_rate, long_in or input_rate)
+        output_rate = max(output_rate, long_out or output_rate)
     policy: dict[str, Any] = {
         "allow_fallbacks": True,
         "require_parameters": openrouter_require_parameters(),
@@ -167,6 +168,7 @@ class OpenRouterProvider(OpenAICompatibleProvider):
         # The caller may add unrelated OpenRouter fields, but cannot weaken the
         # price or privacy policy owned by this provider.
         extra_body["provider"] = _provider_policy(model)
+        extra_body.setdefault("usage", {"include": True})
         return super().chat(
             messages,
             model=model,

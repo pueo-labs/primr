@@ -146,7 +146,9 @@ def _check_search_connectivity(all_passed: bool, warnings_count: int) -> tuple[b
         except Exception as exc:
             if _is_offline_error(exc):
                 return all_passed, _report_offline_search(warnings_count)
-            console.error(f"Google Search API check failed: {exc}")
+            from primr.utils.security import mask_sensitive_data
+
+            console.error(f"Google Search API check failed: {mask_sensitive_data(str(exc))}")
             return False, warnings_count
         if response.status_code == 200:
             console.ok("Google Search API working")

@@ -239,6 +239,17 @@ class SecretMaskingFilter(logging.Filter):
             except Exception:
                 # Masking the traceback must never break logging.
                 pass
+
+        # Also redact structured extra payload fields attached via logger.*(..., extra=...).
+        extra_payload = getattr(record, "extra", None)
+        if isinstance(extra_payload, dict):
+            try:
+                from primr.utils.security import mask_dict_values
+
+                record.extra = mask_dict_values(extra_payload)
+            except Exception:
+                # Masking structured extra fields must never break logging.
+                pass
         return True
 
 

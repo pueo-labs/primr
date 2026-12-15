@@ -2,10 +2,20 @@
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import os
 import sys
+from collections.abc import Iterator
 
 from .models import Attempt, ErrorType, ScrapeResult
+
+_BROWSER_HEADED_OVERRIDE: contextvars.ContextVar[bool | None] = contextvars.ContextVar(
+    "primr_browser_headed_override", default=None
+)
+_BROWSER_SESSION_MODE_OVERRIDE: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "primr_browser_session_mode_override", default=None
+)
 
 SYNC_BROWSER_UNAVAILABLE_REASON = (
     "Playwright and Patchright sync browser tiers require Python 3.11 through 3.15; "
@@ -76,9 +86,42 @@ def chromium_readiness_probe() -> str:
     )
 
 
-def resolve_browser_headless(headless: bool | None) -> bool:
-    """Allow CLI or environment policy to force headed browser recovery."""
+@contextlib.contextmanager
+def browser_execution_overrides(
+    *,
+    headed: bool | None = None,
+    session_mode: str | None = None,
+) -> Iterator[None]:
+    """Apply thread/context-local browser execution overrides without mutating os.environ."""
+    headed_token = _BROWSER_HEADED_OVERRIDE.set(headed) if headed is not None else None
+    session_token = (
+        _BROWSER_SESSION_MODE_OVERRIDE.set(session_mode) if session_mode is not None else None
+    )
+    try:
+        yield
+    finally:
+        if session_token is not None:
+            _BROWSER_SESSION_MODE_OVERRIDE.reset(session_token)
+        if headed_token is not None:
+            _BROWSER_HEADED_OVERRIDE.reset(headed_token)
 
+
+def resolve_browser_session_mode() -> str:
+    """Return effective Playwright session mode (context override, then env)."""
+    override = _BROWSER_SESSION_MODE_OVERRIDE.get()
+    if override in {"isolated", "persistent"}:
+        return override
+    mode = os.getenv("PRIMR_BROWSER_SESSION_MODE", "persistent").strip().lower()
+    return mode if mode in {"isolated", "persistent"} else "persistent"
+
+
+def resolve_browser_headless(headless: bool | None) -> bool:
+    """Allow context override, CLI, or environment policy to force headed recovery."""
+    override = _BROWSER_HEADED_OVERRIDE.get()
+    if override is True:
+        return False
+    if override is False:
+        return True if headless is None else headless
     if os.getenv("PRIMR_BROWSER_HEADED", "").strip().lower() in {"1", "true", "yes"}:
         return False
     return True if headless is None else headless
@@ -109,9 +152,11 @@ def sync_browser_unavailable_result(url: str, tier: str) -> ScrapeResult:
 __all__ = [
     "PLAYWRIGHT_BROWSERS_MISSING",
     "SYNC_BROWSER_UNAVAILABLE_REASON",
+    "browser_execution_overrides",
     "chromium_launch_status",
     "chromium_readiness_probe",
     "resolve_browser_headless",
+    "resolve_browser_session_mode",
     "sync_browser_runtime_supported",
     "sync_browser_unavailable_result",
 ]

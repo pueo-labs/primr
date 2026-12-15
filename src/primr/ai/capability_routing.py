@@ -238,7 +238,17 @@ class BackendCapabilities:
     ) -> BackendCapabilities:
         """Build a capability row from the existing model registry metadata."""
 
-        kind = BackendKind.LOCAL if model.provider == "ollama" else BackendKind.CLOUD_API
+        if model.provider == "ollama":
+            kind = BackendKind.LOCAL
+        elif model.provider == "openrouter":
+            kind = BackendKind.GATEWAY
+        else:
+            kind = BackendKind.CLOUD_API
+        from datetime import UTC, datetime
+
+        expired = (
+            model.expiration_date is not None and datetime.now(UTC).date() >= model.expiration_date
+        )
         input_rate, output_rate, _ = model.standard_rates()
         return cls(
             backend_id=model.name,
@@ -253,7 +263,7 @@ class BackendCapabilities:
             latency_class=latency_class,
             input_cost_per_million=input_rate,
             output_cost_per_million=output_rate,
-            available=available and not model.deprecated,
+            available=available and model.available and not model.deprecated and not expired,
             metadata={"provider": model.provider, "display_name": model.display_name},
         )
 

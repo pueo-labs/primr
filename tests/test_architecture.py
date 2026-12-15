@@ -58,17 +58,17 @@ FILE_LINE_CEILINGS: dict[str, int] = {
     # These ceilings track the current measured sizes and may only shrink.
     "core/research_agent.py": 3968,
     "core/cli.py": 2437,
-    "ai/deep_research.py": 3812,
-    "data/scraping/browsers.py": 1833,
+    "ai/deep_research.py": 3810,
+    "data/scraping/browsers.py": 1825,
     "data/hiring_signals.py": 1571,
     "core/model_eval.py": 1587,
-    "data/scrape.py": 1776,
+    "data/scrape.py": 1775,
     "data/fallback_sources.py": 1026,
     # cli_batch_runtime.py received extracted batch-runtime code during the
     # cli.py decomposition; pinned here now that it exceeds the new-file cap.
-    "core/cli_batch_runtime.py": 1042,
+    "core/cli_batch_runtime.py": 1040,
     "agentic/hooks.py": 1010,
-    "data/scraping/orchestrator.py": 1058,
+    "data/scraping/orchestrator.py": 1051,
     "data/scraping/structured_content.py": 1023,
 }
 

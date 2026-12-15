@@ -287,7 +287,7 @@ This assessment does not claim that the project has completed or passed it.
 
 
 Scorecard's CI/SAST history check has a verified false positive for
-[PR #211](https://github.com/blisspixel/primr/pull/211), recorded on 2026-10-20.
+[PR #211](https://github.com/pueo-labs/primr/pull/211), recorded on 2026-10-20.
 GitHub reports that merged PR's base, head, and merge commit as
 `6287b3e2c8f8aaab3dfb5b5472d34156b3504b2d`, with zero PR commits. Its commit has
 successful CI and CodeQL checks, but the GraphQL PR `commits(last: 1)` connection

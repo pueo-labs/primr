@@ -8,9 +8,14 @@ instructions for parallel Deep Research execution.
 The Master Architect uses Flash model for fast, cost-effective planning.
 """
 
+from __future__ import annotations
+
 import json
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from google.genai import types
 
 from primr.ai.genai_factory import default_genai_http_options
 
@@ -234,14 +239,21 @@ class MasterArchitect:
         prompt = self._build_planning_prompt(company_name, context_summary)
 
         try:
+            from primr.ai.genai_factory import accepts_sampling_parameters
+            from primr.utils.model_policy import require_model_calls_allowed
+
+            require_model_calls_allowed("report architect planning")
+            PrimrModels.require_model_available(self.PLANNING_MODEL)
+            plan_config: types.GenerateContentConfigDict = {
+                "response_mime_type": "application/json"
+            }
+            if accepts_sampling_parameters(self.PLANNING_MODEL):
+                plan_config["temperature"] = 0.3
             # Call fast model for planning
             response = self._client.models.generate_content(
                 model=self.PLANNING_MODEL,
                 contents=prompt,
-                config={
-                    "response_mime_type": "application/json",
-                    "temperature": 0.3,  # Lower temperature for consistent structure
-                },
+                config=plan_config,
             )
 
             # Parse the JSON response

@@ -234,7 +234,9 @@ def _check_google_search(errors: list[str]) -> None:
     except requests.exceptions.Timeout:
         errors.append("Google Search API timeout - check your internet connection")
     except Exception as e:
-        errors.append(f"Google Search API check failed: {e}")
+        from primr.utils.security import mask_sensitive_data
+
+        errors.append(f"Google Search API check failed: {mask_sensitive_data(str(e))}")
 
 
 def _run_preflight_checks(

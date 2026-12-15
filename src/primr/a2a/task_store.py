@@ -188,10 +188,29 @@ class PrimrTaskStore(TaskStore):
     Thread-safe via lock.
     """
 
-    def __init__(self, job_store: SingleJobStore):
+    def __init__(self, job_store: SingleJobStore, mcp_server: object | None = None):
         self._job_store = job_store
+        self._mcp_server = mcp_server
         self._mappings: dict[str, A2ATaskMapping] = {}
         self._lock = threading.Lock()
+
+    def _check_read_access(self, context: ServerCallContext, *, consume_rate: bool = True) -> bool:
+        """Enforce read scope and rate limits when backed by an MCP server context."""
+        if self._mcp_server is None:
+            return True
+        from primr.mcp_server.resource_auth import caller_can_read_resources
+
+        if not caller_can_read_resources(self._mcp_server):
+            return False
+        if consume_rate:
+            rate_limiter = getattr(self._mcp_server, "rate_limiter", None)
+            if rate_limiter is not None and hasattr(rate_limiter, "check_and_record"):
+                client_id = context_client_id(context) or "anonymous"
+                rate_result = rate_limiter.check_and_record(client_id, "read_resource")
+                if not getattr(rate_result, "allowed", True):
+                    retry_after = getattr(rate_result, "retry_after_seconds", 60)
+                    raise InvalidParamsError(f"Rate limit exceeded. Retry after {retry_after}s.")
+        return True
 
     def register_mapping(self, mapping: A2ATaskMapping) -> None:
         """Register a task-to-job mapping."""
@@ -213,8 +232,16 @@ class PrimrTaskStore(TaskStore):
         mapping = self.get_mapping(task_id)
         return mapping.job_id if mapping else None
 
-    async def get(self, task_id: str, context: ServerCallContext) -> Task | None:
+    async def get(
+        self,
+        task_id: str,
+        context: ServerCallContext,
+        *,
+        _skip_access_check: bool = False,
+    ) -> Task | None:
         """Get a task by ID, translating from Primr job state."""
+        if not _skip_access_check and not self._check_read_access(context):
+            return None
         mapping = self.get_mapping(task_id)
         if not mapping:
             return None
@@ -233,11 +260,18 @@ class PrimrTaskStore(TaskStore):
         context: ServerCallContext,
     ) -> ListTasksResponse:
         """List tasks the caller owns, using the SDK page-token format."""
+        if not self._check_read_access(context):
+            return ListTasksResponse(
+                next_page_token="",
+                tasks=[],
+                total_size=0,
+                page_size=params.page_size or DEFAULT_LIST_TASKS_PAGE_SIZE,
+            )
         with self._lock:
             task_ids = list(self._mappings)
         tasks: list[Task] = []
         for task_id in task_ids:
-            task = await self.get(task_id, context)
+            task = await self.get(task_id, context, _skip_access_check=True)
             if task is not None:
                 tasks.append(task)
         return _page_tasks(tasks, params)

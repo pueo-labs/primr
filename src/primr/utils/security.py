@@ -125,7 +125,16 @@ SENSITIVE_PATTERNS = [
     (re.compile(r'(password\s*[=:]\s*)["\']?([^\s"\']+)["\']?', re.I), r"\1[REDACTED]"),
     (re.compile(r'(secret\s*[=:]\s*)["\']?([^\s"\']+)["\']?', re.I), r"\1[REDACTED]"),
     (re.compile(r"(bearer\s+)([a-zA-Z0-9_.+/=-]+)", re.I), r"\1[REDACTED]"),
+    (re.compile(r"(basic\s+)([a-zA-Z0-9_.+/=-]+)", re.I), r"\1[REDACTED]"),
+    (
+        re.compile(r'(authorization\s*[=:]\s*(?:bearer|basic)\s+)["\']?([^\s"\']+)["\']?', re.I),
+        r"\1[REDACTED]",
+    ),
     (re.compile(r'(authorization\s*[=:]\s*)["\']?([^\s"\']+)["\']?', re.I), r"\1[REDACTED]"),
+    (
+        re.compile(r"([?&](?:api[_-]?key|key|token|access_token|secret)=)([^&\s\"']+)", re.I),
+        r"\1[REDACTED]",
+    ),
     # API key patterns
     (re.compile(r"\b(AIza[a-zA-Z0-9_-]{35})\b"), "[GOOGLE_API_KEY]"),
     # Specific prefixes before the generic sk- rule so Anthropic keys are not
@@ -172,18 +181,78 @@ def mask_sensitive_data(text: str) -> str:
     return result
 
 
+def _reject_link_or_nonregular_target(path: Path) -> None:
+    """Reject symlinks, reparse points, hardlinks, and non-regular files (stdlib-only)."""
+    import stat
+    import sys
+
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+    current = path.absolute()
+    while True:
+        try:
+            meta = current.lstat()
+        except FileNotFoundError:
+            pass
+        except OSError as exc:
+            raise ValueError(f"Cannot safely inspect path: {path}") from exc
+        else:
+            attrs = getattr(meta, "st_file_attributes", 0)
+            is_link = stat.S_ISLNK(meta.st_mode)
+            is_darwin_alias = (
+                is_link
+                and sys.platform == "darwin"
+                and current.parent == Path("/")
+                and current.name in {"tmp", "var"}
+                and getattr(meta, "st_uid", -1) == 0
+            )
+            if (is_link and not is_darwin_alias) or bool(reparse_flag and attrs & reparse_flag):
+                raise ValueError(f"Refusing to write through link or reparse point: {path}")
+        if current == current.parent:
+            break
+        current = current.parent
+
+    try:
+        target_meta = path.lstat()
+    except FileNotFoundError:
+        return
+    except OSError as exc:
+        raise ValueError(f"Cannot safely inspect target file: {path}") from exc
+    target_attrs = getattr(target_meta, "st_file_attributes", 0)
+    if (
+        not stat.S_ISREG(target_meta.st_mode)
+        or target_meta.st_nlink > 1
+        or bool(reparse_flag and target_attrs & reparse_flag)
+    ):
+        raise ValueError(f"Refusing to write redacted text to non-regular or linked file: {path}")
+
+
 def write_redacted_text(path: Path, text: str, *, encoding: str = "utf-8") -> None:
-    """Write an artifact after applying Primr's standard secret redaction."""
+    """Write an artifact atomically after applying Primr's standard secret redaction."""
+    import tempfile
+    import time
+
+    _reject_link_or_nonregular_target(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     data = mask_sensitive_data(text).encode(encoding)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
-    if hasattr(os, "O_BINARY"):
-        flags |= os.O_BINARY
-    fd = os.open(str(path), flags, 0o600)
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    tmp_path = Path(tmp_name)
     try:
-        os.write(fd, data)
+        if os.name != "nt":
+            os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        for attempt in range(1, 6):
+            try:
+                os.replace(tmp_path, path)
+                break
+            except PermissionError:
+                if attempt == 5:
+                    raise
+                time.sleep(0.05 * attempt)
     finally:
-        os.close(fd)
+        tmp_path.unlink(missing_ok=True)
 
 
 def mask_dict_values(data: dict, sensitive_keys: set[str] | None = None) -> dict:
@@ -223,17 +292,24 @@ def mask_dict_values(data: dict, sensitive_keys: set[str] | None = None) -> dict
             "privatekey",
         }
 
+    def _mask_item(val: Any) -> Any:
+        if isinstance(val, dict):
+            return mask_dict_values(val, sensitive_keys)
+        if isinstance(val, list):
+            return [_mask_item(item) for item in val]
+        if isinstance(val, tuple):
+            return tuple(_mask_item(item) for item in val)
+        if isinstance(val, str):
+            return mask_sensitive_data(val)
+        return val
+
     result = {}
     for key, value in data.items():
         key_lower = key.lower().replace("-", "_")
         if key_lower in sensitive_keys:
             result[key] = "[REDACTED]"
-        elif isinstance(value, dict):
-            result[key] = mask_dict_values(value, sensitive_keys)
-        elif isinstance(value, str):
-            result[key] = mask_sensitive_data(value)
         else:
-            result[key] = value
+            result[key] = _mask_item(value)
 
     return result
 

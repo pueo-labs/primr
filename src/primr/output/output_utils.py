@@ -372,7 +372,12 @@ def save_report_as_docx_premium(
                 console.ok(f"Sources file: {sidecar_filename}")
 
         builder = DocumentBuilder(
-            company_name, processed_sections, citations=citations, coverage=coverage
+            company_name,
+            processed_sections,
+            citations=citations,
+            citation_style=style,
+            coverage=coverage,
+            citations_already_processed=(style != CitationStyle.INLINE),
         )
         document = builder.build()
         if document is None:

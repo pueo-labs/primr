@@ -58,14 +58,12 @@ def skip_optional_strategy_if_over_budget(
 ) -> bool:
     """Return True after recording a run-state skip for an over-budget strategy."""
 
-    from primr.ai.client import get_client
     from primr.core.run_state_io import _append_run_event
-    from primr.utils.run_budget import skip_stage_if_over_budget
+    from primr.utils.run_budget import observed_session_spend, skip_stage_if_over_budget
 
-    usage = get_client().get_usage_summary()
     spend = deep_research_spend(
         mode=mode,
-        pipeline_cost=usage.get("total_cost", 0.0),
+        pipeline_cost=observed_session_spend(),
         optional_strategy_tasks_started=optional_strategy_tasks_started,
         vendor_refresh_tasks_started=vendor_refresh_tasks_started,
     )

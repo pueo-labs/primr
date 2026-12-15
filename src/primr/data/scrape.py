@@ -1411,10 +1411,12 @@ def scrape_external_sources_validated(
             except Exception as e:
                 logger.warning(f"Failed to save external raw scrape: {e}")
 
-        # Use LLM to validate this is about the RIGHT company
-        # Use a small snippet to save tokens
-        snippet = text[:2000]
+        # Use LLM to validate this is about the RIGHT company (fence untrusted article)
+        from primr.utils.content_sanitizer import fence_untrusted
 
+        fenced_article = fence_untrusted(
+            "EXTERNAL_ARTICLE", f"Title: {title}\nURL: {url}\n\n{text[:2000]}"
+        )
         validation_prompt = f"""You are a fact-checker. Determine if this article is about a SPECIFIC company.
 
 TARGET COMPANY:
@@ -1423,10 +1425,7 @@ TARGET COMPANY:
 - Domain: {target_domain}
 
 ARTICLE TO CHECK:
-- Title: {title}
-- URL: {url}
-- Content snippet:
-{snippet}
+{fenced_article}
 
 VALIDATION RULES:
 

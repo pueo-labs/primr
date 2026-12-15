@@ -57,7 +57,7 @@ from primr.core.legacy_research import (
 from primr.core.legacy_research import (
     run_research as _legacy_run,
 )
-from primr.core.platform_mapper import restore_strategy_platforms
+from primr.core.platform_mapper import DEFAULT_PLATFORM_FALLBACK, restore_strategy_platforms
 from primr.core.recon_context import validated_recon_domain as _extract_domain
 from primr.core.report_cleanup import (
     _INTERNAL_REFERENCE_TERMS as _INTERNAL_REFERENCE_TERMS,
@@ -2311,7 +2311,9 @@ def perform_research(
     if not company_name and not website:
         console.error("No company name or website provided")
         return None
+    from primr.ai.client import reset_run_usage_accounting
 
+    reset_run_usage_accounting()
     display_name: str = company_name or normalized_hostname(website or "", strip_www=True)
     acquire_company_run_lease_for_target(company_name, website, base_dir=WORKING_DIR)
     folder_path = create_working_folder(company_name, website, reuse_incomplete=resume_local)
@@ -2319,8 +2321,6 @@ def perform_research(
         run_context["working_folder"] = folder_path
     explicit_platforms = platforms is not None
     if platforms is None:
-        from primr.core.platform_mapper import DEFAULT_PLATFORM_FALLBACK
-
         platforms = DEFAULT_PLATFORM_FALLBACK
     platform_selection_source = "explicit" if explicit_platforms else "default_agnostic"
     existing_state = _load_run_state(folder_path)

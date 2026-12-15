@@ -259,6 +259,7 @@ class ModelRegistry:
 
     # Direct OpenAI catalog includes current candidates and historical records.
     # Registration does not repoint production defaults.
+    OPENAI_GPT_6_3_ASTRA = _OPENAI_MODELS["OPENAI_GPT_6_3_ASTRA"]
     OPENAI_GPT_6_2_ASTRA = _OPENAI_MODELS["OPENAI_GPT_6_2_ASTRA"]
     OPENAI_GPT_6_2_SOL = _OPENAI_MODELS["OPENAI_GPT_6_2_SOL"]
     OPENAI_GPT_6_ASTRA = _OPENAI_MODELS["OPENAI_GPT_6_ASTRA"]

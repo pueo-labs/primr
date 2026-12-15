@@ -12,7 +12,7 @@ pricing queries can still evaluate historical usage and scheduled rates.
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import UTC, date, datetime
 from math import isfinite
 
 from primr.config.gemini_models import (
@@ -103,6 +103,10 @@ def _foundry_deployment_config(model_name: str) -> "ModelConfig | None":
             name=deployment,
             display_name=f"Azure Foundry: {deployment}",
             provider="foundry",
+            available=True,
+            deprecated=False,
+            expiration_date=None,
+            replacement_model=None,
         )
 
     raw_in = os.getenv("AZURE_FOUNDRY_INPUT_PRICE", "").strip()
@@ -184,8 +188,8 @@ class PrimrModels:
     # =========================================================================
     # PRIMARY MODELS - UPDATE THESE TO CHANGE MODELS GLOBALLY
     # =========================================================================
-    FLASH_MODEL = DEFAULT_FLASH_MODEL  # Gemini 3.8 Flash - $0.75/$3.75 per 1M
-    PRO_MODEL = DEFAULT_PRO_MODEL  # Gemini 4 Carbon - $2/$10 per 1M through 2026-11-30
+    FLASH_MODEL = DEFAULT_FLASH_MODEL  # Gemini 3.8 Flash - $0.75/$3.75 per 1M through 2026-12-31
+    PRO_MODEL = DEFAULT_PRO_MODEL  # Gemini 4 Carbon - $4/$20 per 1M since 2026-12-01
     DEEP_RESEARCH_AGENT = ModelRegistry.DEEP_RESEARCH_AGENT  # Autonomous 12+ page reports
 
     # =========================================================================
@@ -368,7 +372,7 @@ class PrimrModels:
         2026-05-15, retired Grok 4.1 Fast ids quote as grok-4.7. The requested
         route identity remains unchanged.
         """
-        effective = pricing_date or date.today()
+        effective = pricing_date or datetime.now(UTC).date()
         if effective >= GEMINI_ALIASES_VERIFIED_ON:
             model_name = GEMINI_MODEL_ALIASES.get(model_name, model_name)
         if effective >= GEMINI_25_BILLING_REDIRECT_ON:
@@ -388,6 +392,14 @@ class PrimrModels:
         return model_name
 
     @classmethod
+    def require_model_not_expired(cls, model_name: str) -> str:
+        """Validate a direct transport call is not targeting a shut-down model."""
+        config = cls.get_model_config(model_name)
+        if config is not None:
+            config.require_not_expired()
+        return model_name
+
+    @classmethod
     def get_fallback_models(cls, model_name: str) -> list[str]:
         """Get fallback models for a given model. Returns empty - we fail fast."""
         return cls.FALLBACK_MODELS.get(model_name, [])
@@ -396,6 +408,7 @@ class PrimrModels:
     def is_latest_model(cls, model_name: str) -> bool:
         """Check whether a model is in the current flagship model set."""
         latest_models = {
+            ModelRegistry.OPENAI_GPT_6_3_ASTRA.name,
             ModelRegistry.OPENAI_GPT_6_2_ASTRA.name,
             ModelRegistry.OPENAI_GPT_6_2_SOL.name,
             ModelRegistry.OPENAI_GPT_6_ASTRA.name,
@@ -410,10 +423,8 @@ class PrimrModels:
             ModelRegistry.GEMINI_4_CARBON.name,
             ModelRegistry.GEMINI_4_NEON.name,
             ModelRegistry.GEMINI_4_HYDROGEN.name,
-            ModelRegistry.GEMINI_4_ARGON.name,
             ModelRegistry.GEMINI_3_8_FLASH.name,
             ModelRegistry.GEMINI_3_5_FLASH_LITE.name,
-            ModelRegistry.GEMINI_3_PRO_IMAGE_STABLE.name,
             ModelRegistry.GEMINI_NANO_BANANA_2_1.name,
             ModelRegistry.DEEP_RESEARCH_AGENT,
         }
@@ -576,7 +587,7 @@ class PrimrModels:
         exact_call_count = int(usage.get("actual_cost_calls", 0))
         if call_count > 0 and exact_call_count == call_count:
             return float(usage.get("actual_cost_usd", 0.0)), True
-        config = cls._resolve_config(model_name)
+        config = cls._resolve_pricing_config(model_name)
         if config is None:
             raise KeyError(f"Unknown model: {model_name}")
         return (
@@ -605,7 +616,7 @@ class PrimrModels:
         Use this for **pre-run estimates** where we don't know prompt sizes.
         All token counts are clamped to non-negative values defensively.
         """
-        config = cls._resolve_config(model_name)
+        config = cls._resolve_pricing_config(model_name)
         if config is None:
             raise KeyError(f"Unknown model: {model_name}")
 

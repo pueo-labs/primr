@@ -26,8 +26,29 @@ STAGE_SCORECARD_SUMMARY_RESOURCE = Resource(
 _EVAL_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\Z")
 
 
-def read_stage_scorecard_summary_resource(uri: str) -> list[ReadResourceContents]:
+def read_stage_scorecard_summary_resource(
+    uri: str,
+    mcp_server: Any = None,
+) -> list[ReadResourceContents]:
     """Read a compact stage eval scorecard summary from output/evals/{eval_id}."""
+    is_remote_http = False
+    if mcp_server is not None:
+        from primr.mcp_server.resource_auth import (
+            caller_can_read_resources,
+            caller_is_local_stdio,
+        )
+
+        if not caller_can_read_resources(mcp_server):
+            return _json_resource(
+                {
+                    "error": "insufficient_scope",
+                    "message": "Stage scorecard reads require the 'read' scope.",
+                    "resource": STAGE_SCORECARD_SUMMARY_URI,
+                    "summary_count": 0,
+                    "full_content_included": False,
+                }
+            )
+        is_remote_http = not caller_is_local_stdio(mcp_server)
 
     eval_id = _eval_id_from_uri(uri)
     if eval_id is None:
@@ -44,17 +65,17 @@ def read_stage_scorecard_summary_resource(uri: str) -> list[ReadResourceContents
     scorecard_path = Path("output") / "evals" / eval_id / "stage_eval_scorecard.json"
     metadata = _artifact_metadata(scorecard_path)
     if not metadata["exists"]:
-        return _json_resource(
-            {
-                "error": "stage_scorecard_not_found",
-                "message": f"Eval {eval_id} has no stage_eval_scorecard.json artifact",
-                "resource": STAGE_SCORECARD_SUMMARY_URI,
-                "eval_id": eval_id,
-                "summary_count": 0,
-                "scorecard_path": str(scorecard_path),
-                "full_content_included": False,
-            }
-        )
+        missing_payload: dict[str, Any] = {
+            "error": "stage_scorecard_not_found",
+            "message": f"Eval {eval_id} has no stage_eval_scorecard.json artifact",
+            "resource": STAGE_SCORECARD_SUMMARY_URI,
+            "eval_id": eval_id,
+            "summary_count": 0,
+            "full_content_included": False,
+        }
+        if not is_remote_http:
+            missing_payload["scorecard_path"] = str(scorecard_path)
+        return _json_resource(missing_payload)
 
     payload = _read_json_object(scorecard_path)
     if payload is None:

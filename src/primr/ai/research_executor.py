@@ -234,81 +234,25 @@ class ResearchNodeExecutor:
             chapter_research_prompt=chapter.research_prompt,
         )
 
-        # Retry configuration for quota errors
+        # Retry configuration for start-time quota errors only (never re-launch an
+        # already-accepted background interaction on polling errors).
+        from primr.ai.deep_research_execution import (
+            TERMINAL_STATUSES,
+            extract_interaction_error,
+            is_transient_poll_error,
+        )
+
         max_retries = 3
         base_delay = 60.0  # Start with 60s delay for quota errors
+        interaction: Any = None
+        interaction_id: str | None = None
 
         for attempt in range(max_retries):
             try:
-                # Start the research task
                 interaction = self._start_research(prompt)
                 interaction_id = interaction.id
-
                 logger.info(f"[{chapter_id}] Research started: {interaction_id}")
-
-                # Poll for completion
-                while True:
-                    elapsed = time.time() - start_time
-
-                    if elapsed > self.CHAPTER_TIMEOUT:
-                        logger.warning(f"[{chapter_id}] Timed out after {elapsed:.0f}s")
-                        return ChapterResult(
-                            chapter_number=chapter.chapter_number,
-                            title=chapter.title,
-                            content="",
-                            duration_seconds=elapsed,
-                            success=False,
-                            error=f"Timed out after {elapsed:.0f}s",
-                            interaction_id=interaction_id,
-                        )
-
-                    # Check status
-                    interaction = self._get_interaction(interaction_id)
-                    status = interaction.status
-
-                    if status == "completed":
-                        content = self._extract_content(interaction)
-                        citations = self._extract_citations(interaction)
-                        duration = time.time() - start_time
-
-                        logger.info(
-                            f"[{chapter_id}] Completed in {duration:.0f}s, "
-                            f"{len(content.split())} words"
-                        )
-
-                        if on_progress:
-                            on_progress(f"[{chapter_id}] Completed: {chapter.title}")
-
-                        return ChapterResult(
-                            chapter_number=chapter.chapter_number,
-                            title=chapter.title,
-                            content=content,
-                            citations=citations,
-                            duration_seconds=duration,
-                            success=True,
-                            interaction_id=interaction_id,
-                        )
-
-                    elif status == "failed":
-                        error_msg = getattr(interaction, "error", "Unknown error")
-                        duration = time.time() - start_time
-
-                        logger.error(f"[{chapter_id}] Failed: {error_msg}")
-
-                        return ChapterResult(
-                            chapter_number=chapter.chapter_number,
-                            title=chapter.title,
-                            content="",
-                            duration_seconds=duration,
-                            success=False,
-                            error=str(error_msg),
-                            interaction_id=interaction_id,
-                        )
-
-                    # Still in progress - adaptive polling
-                    poll_interval = self._get_poll_interval(elapsed)
-                    await asyncio.sleep(poll_interval)
-
+                break
             except Exception as e:
                 error_str = str(e)
                 is_quota_error = (
@@ -316,9 +260,7 @@ class ResearchNodeExecutor:
                     or "quota" in error_str.lower()
                     or "too_many_requests" in error_str.lower()
                 )
-
                 if is_quota_error and attempt < max_retries - 1:
-                    # Exponential backoff for quota errors
                     delay = base_delay * (2**attempt)
                     logger.warning(
                         f"[{chapter_id}] Quota limit hit, waiting {delay:.0f}s before retry "
@@ -328,11 +270,8 @@ class ResearchNodeExecutor:
                         on_progress(f"[{chapter_id}] Rate limited, waiting {int(delay)}s...")
                     await asyncio.sleep(delay)
                     continue
-
-                # Non-quota error or final attempt
                 duration = time.time() - start_time
-                logger.error(f"[{chapter_id}] Error: {e}")
-
+                logger.error(f"[{chapter_id}] Error starting research: {e}")
                 return ChapterResult(
                     chapter_number=chapter.chapter_number,
                     title=chapter.title,
@@ -342,15 +281,102 @@ class ResearchNodeExecutor:
                     error=error_str,
                 )
 
-        # Should not reach here, but just in case
-        return ChapterResult(
-            chapter_number=chapter.chapter_number,
-            title=chapter.title,
-            content="",
-            duration_seconds=time.time() - start_time,
-            success=False,
-            error="Max retries exceeded",
-        )
+        if not interaction_id:
+            return ChapterResult(
+                chapter_number=chapter.chapter_number,
+                title=chapter.title,
+                content="",
+                duration_seconds=time.time() - start_time,
+                success=False,
+                error="Failed to start research interaction",
+            )
+
+        # Poll the accepted interaction without ever launching a duplicate task.
+        consecutive_poll_errors = 0
+        max_poll_errors = 5
+        while True:
+            elapsed = time.time() - start_time
+
+            if elapsed > self.CHAPTER_TIMEOUT:
+                logger.warning(f"[{chapter_id}] Timed out after {elapsed:.0f}s")
+                return ChapterResult(
+                    chapter_number=chapter.chapter_number,
+                    title=chapter.title,
+                    content="",
+                    duration_seconds=elapsed,
+                    success=False,
+                    error=f"Timed out after {elapsed:.0f}s",
+                    interaction_id=interaction_id,
+                )
+
+            try:
+                interaction = self._get_interaction(interaction_id)
+                consecutive_poll_errors = 0
+            except Exception as e:
+                if is_transient_poll_error(e) and consecutive_poll_errors < max_poll_errors:
+                    consecutive_poll_errors += 1
+                    wait = min(60.0, 10.0 * consecutive_poll_errors)
+                    logger.warning(
+                        f"[{chapter_id}] Transient poll error ({consecutive_poll_errors}/{max_poll_errors}), "
+                        f"retrying in {wait:.0f}s: {e}"
+                    )
+                    await asyncio.sleep(wait)
+                    continue
+                duration = time.time() - start_time
+                logger.error(f"[{chapter_id}] Polling error for {interaction_id}: {e}")
+                return ChapterResult(
+                    chapter_number=chapter.chapter_number,
+                    title=chapter.title,
+                    content="",
+                    duration_seconds=duration,
+                    success=False,
+                    error=str(e),
+                    interaction_id=interaction_id,
+                )
+
+            status = str(getattr(interaction, "status", "") or "").lower()
+
+            if status == "completed":
+                content = self._extract_content(interaction)
+                citations = self._extract_citations(interaction)
+                duration = time.time() - start_time
+
+                logger.info(
+                    f"[{chapter_id}] Completed in {duration:.0f}s, {len(content.split())} words"
+                )
+
+                if on_progress:
+                    on_progress(f"[{chapter_id}] Completed: {chapter.title}")
+
+                return ChapterResult(
+                    chapter_number=chapter.chapter_number,
+                    title=chapter.title,
+                    content=content,
+                    citations=citations,
+                    duration_seconds=duration,
+                    success=True,
+                    interaction_id=interaction_id,
+                )
+
+            if status in TERMINAL_STATUSES:
+                error_msg = extract_interaction_error(interaction)
+                duration = time.time() - start_time
+
+                logger.error(f"[{chapter_id}] Failed ({status}): {error_msg}")
+
+                return ChapterResult(
+                    chapter_number=chapter.chapter_number,
+                    title=chapter.title,
+                    content="",
+                    duration_seconds=duration,
+                    success=False,
+                    error=error_msg,
+                    interaction_id=interaction_id,
+                )
+
+            # Still in progress - adaptive polling
+            poll_interval = self._get_poll_interval(elapsed)
+            await asyncio.sleep(poll_interval)
 
     async def execute_all(
         self,
@@ -434,6 +460,9 @@ class ResearchNodeExecutor:
 
     def _start_research(self, prompt: str) -> Any:
         """Start a background research task."""
+        from primr.utils.model_policy import require_model_calls_allowed
+
+        require_model_calls_allowed("deep research chapter start")
         tools: list[dict[str, Any]] = []
 
         # Add file search if store is configured

@@ -104,10 +104,17 @@ Health Check:
 
     import logging
 
+    from primr.utils.logging_config import SecretMaskingFilter
+
     logging.basicConfig(
         level=getattr(logging, args.log_level),
         format="%(asctime)s %(name)s %(levelname)s %(message)s",
     )
+    mask_filter = SecretMaskingFilter()
+    root_logger = logging.getLogger()
+    root_logger.addFilter(mask_filter)
+    for handler in root_logger.handlers:
+        handler.addFilter(mask_filter)
 
     # Create shared MCP server instance (provides job store, security, etc.)
     from primr.mcp_server.server import PrimrMCPServer

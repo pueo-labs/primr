@@ -46,15 +46,8 @@ class ModelConfig:
     cost_per_1m_input_tokens_write_ceiling_high_after: float | None = None
     available: bool = True
 
-    def require_available(self, on_date: date | None = None) -> None:
+    def require_not_expired(self, on_date: date | None = None) -> None:
         """Reject new requests on or after a provider's published retirement date."""
-        if not self.available:
-            replacement = (
-                f" Select {self.replacement_model} explicitly." if self.replacement_model else ""
-            )
-            raise ValueError(
-                f"Model {self.name} is unavailable.{replacement} Re-estimate before running."
-            )
         effective_date = on_date if on_date is not None else datetime.now(UTC).date()
         if self.deprecated and (
             self.expiration_date is None or effective_date < self.expiration_date
@@ -76,6 +69,17 @@ class ModelConfig:
                 f"Model {self.name} expired on {self.expiration_date}.{replacement} Re-estimate before running."
             )
 
+    def require_available(self, on_date: date | None = None) -> None:
+        """Reject unavailable or retired models on selection/routing paths."""
+        if not self.available:
+            replacement = (
+                f" Select {self.replacement_model} explicitly." if self.replacement_model else ""
+            )
+            raise ValueError(
+                f"Model {self.name} is unavailable.{replacement} Re-estimate before running."
+            )
+        self.require_not_expired(on_date)
+
     @property
     def has_tiered_pricing(self) -> bool:
         """Whether this model uses tiered pricing based on prompt size."""
@@ -87,7 +91,7 @@ class ModelConfig:
 
     def standard_rates(self, pricing_date: date | None = None) -> tuple[float, float, float | None]:
         """Return flat input, output, and cache rates effective on a date."""
-        effective_date = pricing_date or date.today()
+        effective_date = pricing_date or datetime.now(UTC).date()
         if self.price_change_date is not None and effective_date >= self.price_change_date:
             if (
                 self.cost_per_1m_input_tokens_after is None
@@ -107,7 +111,7 @@ class ModelConfig:
 
     def price_change_in_effect(self, pricing_date: date | None = None) -> bool:
         """Whether a published rate change applies on this date."""
-        effective_date = pricing_date or date.today()
+        effective_date = pricing_date or datetime.now(UTC).date()
         return self.price_change_date is not None and effective_date >= self.price_change_date
 
     def long_context_rates(

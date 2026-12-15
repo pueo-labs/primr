@@ -11,7 +11,37 @@ import typing
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-TERMINAL_STATUSES = {"completed", "failed", "error", "cancelled", "canceled", "expired"}
+TERMINAL_STATUSES = {
+    "completed",
+    "failed",
+    "error",
+    "cancelled",
+    "canceled",
+    "expired",
+    "incomplete",
+    "budget_exceeded",
+    "requires_action",
+    "requires_continuation",
+    "idle",
+}
+
+
+def extract_interaction_error(interaction: Any) -> str:
+    """Extract failure detail from google-genai Interaction ``errors`` or ``error``."""
+    errors = getattr(interaction, "errors", None)
+    if errors:
+        if isinstance(errors, (list, tuple)):
+            parts = [str(item) for item in errors if item is not None]
+            if parts:
+                return "; ".join(parts)
+        return str(errors)
+    error = getattr(interaction, "error", None)
+    if error:
+        return str(error)
+    status = getattr(interaction, "status", None)
+    return f"status={status}" if status else "Unknown error"
+
+
 NO_AUTOMATIC_RETRY_MESSAGE = (
     "Research stopped without an automatic retry. Check pending jobs before starting another run."
 )
@@ -71,10 +101,15 @@ def is_transient_poll_error(error: Exception | str) -> bool:
     return any(
         pattern in error_str
         for pattern in (
+            "429",
             "500",
-            "internal server error",
+            "502",
             "503",
+            "504",
+            "internal server error",
+            "bad gateway",
             "service unavailable",
+            "gateway timeout",
             "connection",
             "timeout",
         )

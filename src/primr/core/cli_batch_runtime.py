@@ -676,7 +676,7 @@ def process_batch(
         return 1
 
     from primr.core.workspace import ActiveRunLeaseError, ResumeLeaseError
-    from primr.utils.run_budget import clear_run_budget, set_run_budget
+    from primr.utils.run_budget import clear_run_budget, prepare_company_run_budget
 
     results: list[dict[str, object]] = [
         {
@@ -692,10 +692,8 @@ def process_batch(
     per_company_budget = None if budget_usd is None else budget_usd / len(plan.pending)
     for index, company in enumerate(plan.pending, start=1):
         console.step(f"[{index}/{len(plan.pending)}] Researching {company.name}")
-        clear_run_budget()
         try:
-            if per_company_budget is not None:
-                set_run_budget(per_company_budget)
+            prepare_company_run_budget(per_company_budget)
             run_context: dict[str, str] = {}
             result_path = research_runner(
                 company.name,

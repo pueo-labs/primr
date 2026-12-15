@@ -35,6 +35,9 @@ from .models import Attempt, ErrorType, ScrapeResult
 from .net import extract_host
 from .page_snapshots import compare_render_snapshots, html_to_snapshot_text
 from .playwright_compat import resolve_browser_headless as _resolve_headless
+from .playwright_compat import (
+    resolve_browser_session_mode as _browser_session_mode,
+)
 from .playwright_compat import sync_browser_runtime_supported, sync_browser_unavailable_result
 from .profiles import (
     BrowserContextProfile,
@@ -51,12 +54,6 @@ def _can_use_shared_browser() -> bool:
     """Allow shared Playwright only where thread affinity is safe."""
     enabled = os.getenv("PRIMR_PLAYWRIGHT_SHARED_BROWSER", "1").lower() in {"1", "true", "yes"}
     return enabled and threading.current_thread() is threading.main_thread()
-
-
-def _browser_session_mode() -> str:
-    """Return configured Playwright session mode."""
-    mode = os.getenv("PRIMR_BROWSER_SESSION_MODE", "persistent").strip().lower()
-    return mode if mode in {"isolated", "persistent"} else "persistent"
 
 
 def _use_persistent_browser_context() -> bool:
@@ -437,12 +434,12 @@ class PlaywrightSession(BrowserSession):
             else:
                 from playwright.sync_api import sync_playwright
 
+                self._owns_browser = True
                 self._playwright = sync_playwright().start()
                 self._browser = self._playwright.chromium.launch(
                     **browser_launch_options(self._headless),
                     args=self._launch_args,
                 )
-                self._owns_browser = True
 
             http_profile = get_browser_compatible_http_profile(
                 browser_version=getattr(self._browser, "version", None),
@@ -496,6 +493,8 @@ class PlaywrightSession(BrowserSession):
         except ImportError as e:
             raise ImportError("playwright not installed") from e
         except Exception as e:
+            with contextlib.suppress(Exception):
+                self.close()
             logger.error(f"Failed to setup Playwright: {e}")
             raise
 
@@ -1013,30 +1012,20 @@ def _scrape_with_playwright_impl(
         launch_args = browser_launch_args(BROWSER_LAUNCH_ARGS, egress_plan, egress_proxy)
         from .profiles import get_stealth_script
 
-        # Playwright sync API objects are thread-affine.
-        # Reuse shared browser only on main thread; workers use isolated instances.
-        try:
-            if (
-                _can_use_shared_browser()
-                and not (egress_plan and egress_plan.launch_arg)
-                and not egress_proxy
-            ):
-                shared = SharedBrowser.get()
-                browser = shared.get_browser(headless=headless)
+        want_shared = (
+            _can_use_shared_browser()
+            and not (egress_plan and egress_plan.launch_arg)
+            and not egress_proxy
+        )
+        if want_shared:
+            try:
+                browser = SharedBrowser.get().get_browser(headless=headless)
                 _using_shared = True
-            else:
-                from playwright.sync_api import sync_playwright
-
-                _fresh_pw = sync_playwright().start()
-                browser = _fresh_pw.chromium.launch(
-                    **browser_launch_options(headless),
-                    args=launch_args,
-                )
-                _using_shared = False
-        except ImportError:
-            raise  # Playwright not installed; let outer handler catch it
-        except Exception:
-            logger.debug("SharedBrowser unavailable, launching fresh browser")
+            except ImportError:
+                raise
+            except Exception:
+                logger.debug("SharedBrowser unavailable, launching fresh browser")
+        if not _using_shared:
             from playwright.sync_api import sync_playwright
 
             _fresh_pw = sync_playwright().start()
@@ -1784,39 +1773,42 @@ def scrape_with_drissionpage_stealth(
                 with contextlib.suppress(Exception):
                     session.close()
 
-    # Execute with HARD timeout using ThreadPoolExecutor
-    # This ensures we don't wait forever if DrissionPage hangs
+    # Execute with HARD timeout; detach hung workers so shutdown never blocks.
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    timed_out = False
     try:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
-            future = executor.submit(_do_scrape)
-            try:
-                # Add 2s buffer to timeout for cleanup
-                result = future.result(timeout=timeout + 2)
-                return result
-            except concurrent.futures.TimeoutError:
-                # Hard timeout hit - DrissionPage is hanging
-                elapsed_ms = (time.time() - start_time) * 1000
-                logger.debug(
-                    f"DrissionPage stealth HARD TIMEOUT after {elapsed_ms / 1000:.1f}s for {url}"
-                )
-                return ScrapeResult(
-                    url=url,
-                    success=False,
-                    error_type=ErrorType.TIMEOUT,
-                    error=f"Hard timeout after {timeout}s (DrissionPage hung)",
-                    tier=tier_name,
-                    elapsed_ms=elapsed_ms,
-                    attempts=[
-                        Attempt(
-                            tier=tier_name,
-                            success=False,
-                            error="Hard timeout",
-                            error_type=ErrorType.TIMEOUT,
-                            elapsed_ms=elapsed_ms,
-                        )
-                    ],
-                )
+        future = executor.submit(_do_scrape)
+        try:
+            return future.result(timeout=timeout + 2)
+        except concurrent.futures.TimeoutError:
+            timed_out = True
+            elapsed_ms = (time.time() - start_time) * 1000
+            logger.debug(
+                f"DrissionPage stealth HARD TIMEOUT after {elapsed_ms / 1000:.1f}s for {url}"
+            )
+            return ScrapeResult(
+                url=url,
+                success=False,
+                error_type=ErrorType.TIMEOUT,
+                error=f"Hard timeout after {timeout}s (DrissionPage hung)",
+                tier=tier_name,
+                elapsed_ms=elapsed_ms,
+                attempts=[
+                    Attempt(
+                        tier=tier_name,
+                        success=False,
+                        error="Hard timeout",
+                        error_type=ErrorType.TIMEOUT,
+                        elapsed_ms=elapsed_ms,
+                    )
+                ],
+            )
     finally:
+        executor.shutdown(wait=not timed_out, cancel_futures=True)
+        if timed_out:
+            from primr.utils.async_utils import detach_running_workers
+
+            detach_running_workers(executor)
         egress_proxy.close()
 
 

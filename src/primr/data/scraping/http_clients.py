@@ -25,8 +25,25 @@ from .profiles import HttpHeaderProfile, get_random_http_profile
 logger = logging.getLogger(__name__)
 
 _REDIRECT_STATUSES = {301, 302, 303, 307, 308}
+_NO_BODY_STATUSES = {204, 304}
 _MAX_REDIRECTS = 10
 _CURL_WRITEFUNC_ERROR = 0xFFFFFFFF  # libcurl sentinel; short writes are ignored by curl_cffi
+_SENSITIVE_REDIRECT_HEADERS = frozenset({"authorization", "cookie", "proxy-authorization"})
+
+
+def _url_origin(target_url: str) -> tuple[str, str, int]:
+    """Return normalized (scheme, hostname, port) for cross-origin redirect checks."""
+    parsed = urlparse(target_url)
+    scheme = (parsed.scheme or "").lower()
+    host = (parsed.hostname or "").lower()
+    port = parsed.port or (443 if scheme == "https" else 80)
+    return (scheme, host, port)
+
+
+def _headers_for_redirect_hop(headers: dict[str, str], *, cross_origin: bool) -> dict[str, str]:
+    if not cross_origin:
+        return headers
+    return {k: v for k, v in headers.items() if k.lower() not in _SENSITIVE_REDIRECT_HEADERS}
 
 
 def _follow_redirect_target(redirect_url: str) -> tuple[bool, str, str | None]:
@@ -227,17 +244,21 @@ def scrape_with_requests(
 
     try:
         current_url = url
+        initial_origin = _url_origin(url)
         with create_pinned_session() as session:
             for redirect_count in range(_MAX_REDIRECTS + 1):
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise requests.Timeout("HTTP redirect deadline exceeded")
+                cross_origin = redirect_count > 0 and _url_origin(current_url) != initial_origin
+                hop_headers = _headers_for_redirect_hop(headers, cross_origin=cross_origin)
+                hop_cookies = None if cross_origin else cookies
                 response = session.get(
                     current_url,
-                    headers=headers,
+                    headers=hop_headers,
                     timeout=min(timeout, remaining),
                     allow_redirects=False,
-                    cookies=cookies,
+                    cookies=hop_cookies,
                 )
 
                 location = _redirect_location(response)
@@ -416,6 +437,7 @@ def scrape_with_httpx(
 
     try:
         current_url = url
+        initial_origin = _url_origin(url)
         with httpx.Client(
             timeout=timeout,
             follow_redirects=False,
@@ -434,10 +456,13 @@ def scrape_with_httpx(
                         error=guard_error,
                     )
 
+                cross_origin = redirect_count > 0 and _url_origin(current_url) != initial_origin
+                hop_headers = _headers_for_redirect_hop(headers, cross_origin=cross_origin)
+                hop_cookies = None if cross_origin else cookies
                 response = client.get(
                     resolution.request_url,
-                    headers=_headers_for_pinned_request(headers, resolution.host_header),
-                    cookies=cookies,
+                    headers=_headers_for_pinned_request(hop_headers, resolution.host_header),
+                    cookies=hop_cookies,
                     extensions=_extensions_for_pinned_request(resolution.sni_hostname),
                 )
 
@@ -630,6 +655,7 @@ def scrape_with_curl_cffi(
 
     try:
         current_url = url
+        initial_origin = _url_origin(url)
         for redirect_count in range(_MAX_REDIRECTS + 1):
             resolution, guard_error = resolve_safe_url_for_connect(current_url)
             if resolution is None:
@@ -667,6 +693,9 @@ def scrape_with_curl_cffi(
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError("HTTP response deadline exceeded")
+            cross_origin = redirect_count > 0 and _url_origin(current_url) != initial_origin
+            hop_headers = _headers_for_redirect_hop(headers, cross_origin=cross_origin)
+            hop_cookies = None if cross_origin else cookies
             with curl_requests.Session(
                 curl_options=curl_options,
                 trust_env=False,
@@ -674,10 +703,10 @@ def scrape_with_curl_cffi(
                 try:
                     response = session.get(
                         current_url,
-                        headers=headers,
+                        headers=hop_headers,
                         timeout=remaining,
                         allow_redirects=False,
-                        cookies=cookies,
+                        cookies=hop_cookies,
                         impersonate=impersonate,
                         accept_encoding="gzip, deflate, identity",
                         content_callback=receive,
@@ -688,11 +717,16 @@ def scrape_with_curl_cffi(
                             raise TimeoutError("HTTP response deadline exceeded") from exc
                         raise ValueError("HTTP response exceeds transfer limit") from exc
                     raise
-                response.content = read_bounded_chunks(
-                    [bytes(raw_body)], response.headers, DEFAULT_MAX_BODY_BYTES, deadline
-                )
+                location = _redirect_location(response)
+                if (
+                    response.status_code in _REDIRECT_STATUSES and location is not None
+                ) or response.status_code in _NO_BODY_STATUSES:
+                    response.content = b""
+                else:
+                    response.content = read_bounded_chunks(
+                        [bytes(raw_body)], response.headers, DEFAULT_MAX_BODY_BYTES, deadline
+                    )
 
-            location = _redirect_location(response)
             if response.status_code not in _REDIRECT_STATUSES or location is None:
                 return _successful_scrape_result(
                     url=url,

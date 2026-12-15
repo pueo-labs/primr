@@ -61,7 +61,7 @@ class PrimrA2AServer:
             raise ValueError("Unauthenticated A2A requires a loopback host")
 
         # A2A components
-        self._task_store = PrimrTaskStore(mcp_server.job_store)
+        self._task_store = PrimrTaskStore(mcp_server.job_store, mcp_server=mcp_server)
         self._executor = PrimrAgentExecutor(mcp_server, self._task_store)
         self._agent_card = build_agent_card(host=host, port=port, path=public_path)
 
@@ -141,9 +141,8 @@ class PrimrA2AServer:
         from primr.config.mcp import mcp_http_allowlists
 
         allowed_hosts, allowed_origins = mcp_http_allowlists(self.host, self.port)
-        # Allow Starlette/httpx in-process ASGI test client hosts
-        host_patterns = (*allowed_hosts, "testserver", "testserver:*")
-        origin_patterns = (*allowed_origins, "http://testserver", "https://testserver")
+        host_patterns = tuple(allowed_hosts)
+        origin_patterns = tuple(allowed_origins)
 
         async def _guarded_app(scope, receive, send):
             if scope.get("type") == "http":
@@ -152,33 +151,38 @@ class PrimrA2AServer:
                     and len(scope["server"]) == 2
                     and scope["server"][0] in {"test", "testserver"}
                 )
-                headers = {
-                    k.decode("latin-1").lower(): v.decode("latin-1").strip()
-                    for k, v in scope.get("headers") or ()
-                }
-                host_header = headers.get("host", "")
-                if (
-                    host_header
-                    and not in_process_asgi_test
-                    and not any(
-                        fnmatch.fnmatchcase(host_header.lower(), p.lower()) for p in host_patterns
-                    )
-                ):
-                    response = JSONResponse({"error": "invalid_host"}, status_code=421)
-                    await response(scope, receive, send)
-                    return
-                origin_header = headers.get("origin", "")
-                if (
-                    origin_header
-                    and not in_process_asgi_test
-                    and not any(
-                        fnmatch.fnmatchcase(origin_header.lower(), p.lower())
-                        for p in origin_patterns
-                    )
-                ):
-                    response = JSONResponse({"error": "invalid_origin"}, status_code=403)
-                    await response(scope, receive, send)
-                    return
+                host_values: list[str] = []
+                origin_values: list[str] = []
+                for k, v in scope.get("headers") or ():
+                    name = k.decode("latin-1").lower()
+                    val = v.decode("latin-1").strip()
+                    if name == "host":
+                        host_values.append(val)
+                    elif name == "origin":
+                        origin_values.append(val)
+                if not in_process_asgi_test:
+                    if (
+                        len(host_values) != 1
+                        or not host_values[0]
+                        or not any(
+                            fnmatch.fnmatchcase(host_values[0].lower(), p.lower())
+                            for p in host_patterns
+                        )
+                    ):
+                        response = JSONResponse({"error": "invalid_host"}, status_code=421)
+                        await response(scope, receive, send)
+                        return
+                    if len(origin_values) > 1 or (
+                        len(origin_values) == 1
+                        and origin_values[0]
+                        and not any(
+                            fnmatch.fnmatchcase(origin_values[0].lower(), p.lower())
+                            for p in origin_patterns
+                        )
+                    ):
+                        response = JSONResponse({"error": "invalid_origin"}, status_code=403)
+                        await response(scope, receive, send)
+                        return
             await app(scope, receive, send)
 
         return _guarded_app

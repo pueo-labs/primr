@@ -60,18 +60,58 @@ def post_json_no_redirect(
         return None
     req_headers = {**headers, "Host": resolution.host_header}
     extensions = {"sni_hostname": resolution.sni_hostname} if resolution.sni_hostname else None
+    max_response_bytes = 5 * 1024 * 1024
     try:
         with httpx.Client(
             timeout=timeout,
             follow_redirects=False,
             trust_env=False,
         ) as client:
-            response = client.post(
-                resolution.request_url,
-                json=payload,
-                headers=req_headers,
-                extensions=extensions,
-            )
+            if type(client).__module__.startswith("httpx") and hasattr(client, "stream"):
+                with client.stream(
+                    "POST",
+                    resolution.request_url,
+                    json=payload,
+                    headers=req_headers,
+                    extensions=extensions,
+                ) as stream_resp:
+                    if stream_resp.status_code in (301, 302, 303, 307, 308):
+                        body_bytes = b""
+                    else:
+                        chunks = bytearray()
+                        for chunk in stream_resp.iter_bytes():
+                            if len(chunks) + len(chunk) > max_response_bytes:
+                                logger.info(
+                                    "hiring-signals: dropped oversized %s response from %s",
+                                    label,
+                                    redact_url_for_log(url),
+                                )
+                                return None
+                            chunks.extend(chunk)
+                        body_bytes = bytes(chunks)
+                    response = httpx.Response(
+                        status_code=stream_resp.status_code,
+                        headers=stream_resp.headers,
+                        content=body_bytes,
+                        request=stream_resp.request,
+                    )
+            else:
+                response = client.post(
+                    resolution.request_url,
+                    json=payload,
+                    headers=req_headers,
+                    extensions=extensions,
+                )
+                raw_content = getattr(response, "content", None)
+                if isinstance(raw_content, (bytes, bytearray)) and (
+                    len(raw_content) > max_response_bytes
+                ):
+                    logger.info(
+                        "hiring-signals: dropped oversized %s response from %s",
+                        label,
+                        redact_url_for_log(url),
+                    )
+                    return None
     except Exception as exc:
         logger.debug("%s POST failed for %s: %s", label, redact_url_for_log(url), exc)
         return None
