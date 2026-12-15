@@ -66,21 +66,11 @@ class StandaloneStrategyEstimate:
         }
 
 
-# Conservative token shape + grounding surcharge for one grounded lite vendor
-# AI-news brief (Pro model + one live Google Search request).
-_LITE_VENDOR_NEWS_INPUT_TOKENS = 8_000
-_LITE_VENDOR_NEWS_OUTPUT_TOKENS = 12_000
-_GROUNDING_REQUEST_COST = 0.035
-
-
 def _lite_vendor_news_cost() -> float:
     """Conservative cost of one grounded lite vendor AI-news brief."""
-    token_cost = PrimrModels.calculate_cost_conservative(
-        PrimrModels.PRO_MODEL,
-        _LITE_VENDOR_NEWS_INPUT_TOKENS,
-        _LITE_VENDOR_NEWS_OUTPUT_TOKENS,
-    )
-    return round(token_cost + _GROUNDING_REQUEST_COST, 6)
+    from primr.utils.cost_estimate_policy import lite_vendor_refresh_unit_cost
+
+    return lite_vendor_refresh_unit_cost()
 
 
 def estimate_standalone_strategy(

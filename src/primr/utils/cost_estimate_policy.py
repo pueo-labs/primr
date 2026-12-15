@@ -8,7 +8,29 @@ making the same wording reusable across standard and fast estimate paths.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import date
+from datetime import UTC, date, datetime
+
+# Conservative token shape + grounding surcharge for one grounded lite vendor
+# AI-news brief (active Pro model + one live Google Search grounding request).
+LITE_VENDOR_REFRESH_OVERHEAD: dict[str, int | float] = {
+    "input_tokens": 8_000,
+    "output_tokens": 12_000,
+    "grounding_cost_usd": 0.035,
+    "duration_min": 1,
+    "duration_max": 2,
+}
+
+
+def lite_vendor_refresh_unit_cost() -> float:
+    """Return the conservative planning cost for one grounded-lite vendor refresh."""
+    from primr.config.models import PrimrModels
+
+    token_cost = PrimrModels.calculate_cost_conservative(
+        PrimrModels.PRO_MODEL,
+        int(LITE_VENDOR_REFRESH_OVERHEAD["input_tokens"]),
+        int(LITE_VENDOR_REFRESH_OVERHEAD["output_tokens"]),
+    )
+    return round(token_cost + float(LITE_VENDOR_REFRESH_OVERHEAD["grounding_cost_usd"]), 6)
 
 
 def deep_path_hiring_overhead(mode: str) -> tuple[int, int, list[str]]:
@@ -46,14 +68,16 @@ def vendor_refresh_duration_suffix(refresh_tasks: int) -> str:
     return f" + {refresh_tasks} vendor research refresh task(s)" if refresh_tasks else ""
 
 
-def vendor_refresh_notes(refresh_tasks: int) -> list[str]:
+def vendor_refresh_notes(refresh_tasks: int, *, lite: bool = False) -> list[str]:
     """Return the estimate disclosure for explicit vendor-refresh work."""
-
-    return (
-        [f"Includes {refresh_tasks} explicitly requested vendor research refresh task(s)"]
-        if refresh_tasks
-        else []
-    )
+    if not refresh_tasks:
+        return []
+    if lite:
+        return [
+            f"Includes {refresh_tasks} explicitly requested vendor research refresh task(s) "
+            "(grounded lite)"
+        ]
+    return [f"Includes {refresh_tasks} explicitly requested vendor research refresh task(s)"]
 
 
 def cache_write_estimate_notes(model_names: Sequence[str | None]) -> list[str]:
@@ -78,7 +102,7 @@ def scheduled_price_change_notes(
     """Disclose published rate changes that a later run would be billed at."""
     from primr.config.models import PrimrModels
 
-    effective = today or date.today()
+    effective = today or datetime.now(UTC).date()
     notes: list[str] = []
     for name in dict.fromkeys(name for name in model_names if name is not None):
         config = PrimrModels.get_model_config(name)

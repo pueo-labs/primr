@@ -84,7 +84,14 @@ class TestHandleGenerateVendor:
         monkeypatch.setattr("primr.core.vendor_research.generate_vendor_research_sync", gen_mock)
         result = run_generate_vendor(_config(generate_vendor="azure"))
         assert result == 0
-        gen_mock.assert_called_once_with("azure", emit_console=True)
+        gen_mock.assert_called_once_with("azure", emit_console=True, lite=True)
+
+    def test_single_vendor_deep_research_flag(self, monkeypatch):
+        gen_mock = MagicMock(return_value="/path.json")
+        monkeypatch.setattr("primr.core.vendor_research.generate_vendor_research_sync", gen_mock)
+        result = run_generate_vendor(_config(generate_vendor="azure", deep_research_strategy=True))
+        assert result == 0
+        gen_mock.assert_called_once_with("azure", emit_console=True, lite=False)
 
     def test_failed_generation_returns_nonzero(self, monkeypatch):
         gen_mock = MagicMock(return_value=None)
@@ -93,6 +100,8 @@ class TestHandleGenerateVendor:
         assert result == 1
 
     def test_dry_run_estimates_all_without_provider_calls(self, monkeypatch, capsys):
+        from primr.utils.cost_estimate_policy import lite_vendor_refresh_unit_cost
+
         gen_mock = MagicMock()
         monkeypatch.setattr("primr.core.vendor_research.generate_vendor_research_sync", gen_mock)
 
@@ -102,20 +111,57 @@ class TestHandleGenerateVendor:
 
         payload = json.loads(capsys.readouterr().out)
         assert result == 0
-        assert payload["deep_research_tasks"] == 5
-        assert payload["estimated_cost_usd"] == 12.5
+        assert payload["engine"] == "lite"
+        assert payload["task_count"] == 5
+        assert payload["deep_research_tasks"] == 0
+        assert payload["estimated_cost_usd"] == pytest.approx(5 * lite_vendor_refresh_unit_cost())
         assert payload["dry_run"] is True
         gen_mock.assert_not_called()
 
-    def test_budget_blocks_execution_before_provider_calls(self, monkeypatch):
+    def test_dry_run_deep_research_estimates_five_tasks(self, monkeypatch, capsys):
         gen_mock = MagicMock()
         monkeypatch.setattr("primr.core.vendor_research.generate_vendor_research_sync", gen_mock)
 
         result = run_generate_vendor(
-            _config(generate_vendor="all", budget_usd=12.49, skip_confirm=True)
+            _config(
+                generate_vendor="all",
+                deep_research_strategy=True,
+                dry_run_requested=True,
+                json_output=True,
+            )
+        )
+
+        payload = json.loads(capsys.readouterr().out)
+        assert result == 0
+        assert payload["engine"] == "deep-research"
+        assert payload["task_count"] == 5
+        assert payload["deep_research_tasks"] == 5
+        assert payload["estimated_cost_usd"] == 12.5
+        gen_mock.assert_not_called()
+
+    def test_budget_blocks_execution_before_provider_calls(self, monkeypatch):
+        from primr.utils.cost_estimate_policy import lite_vendor_refresh_unit_cost
+
+        gen_mock = MagicMock()
+        monkeypatch.setattr("primr.core.vendor_research.generate_vendor_research_sync", gen_mock)
+
+        too_small = round(5 * lite_vendor_refresh_unit_cost() - 0.01, 4)
+        result = run_generate_vendor(
+            _config(generate_vendor="all", budget_usd=too_small, skip_confirm=True)
         )
 
         assert result == 1
+        gen_mock.assert_not_called()
+
+        deep_result = run_generate_vendor(
+            _config(
+                generate_vendor="all",
+                deep_research_strategy=True,
+                budget_usd=12.49,
+                skip_confirm=True,
+            )
+        )
+        assert deep_result == 1
         gen_mock.assert_not_called()
 
     @pytest.mark.parametrize("budget", [float("nan"), float("inf")])
@@ -143,6 +189,8 @@ class TestHandleGenerateVendor:
         gen_mock.assert_not_called()
 
     def test_json_execution_requires_explicit_noninteractive_approval(self, monkeypatch, capsys):
+        from primr.utils.cost_estimate_policy import lite_vendor_refresh_unit_cost
+
         gen_mock = MagicMock()
         monkeypatch.setattr("primr.core.vendor_research.generate_vendor_research_sync", gen_mock)
 
@@ -153,7 +201,9 @@ class TestHandleGenerateVendor:
         payload = json.loads(capsys.readouterr().out)
         assert result == 1
         assert payload["error_type"] == "approval_required"
-        assert payload["estimate"]["estimated_cost_usd"] == 2.5
+        assert payload["estimate"]["estimated_cost_usd"] == pytest.approx(
+            lite_vendor_refresh_unit_cost()
+        )
         gen_mock.assert_not_called()
 
     def test_interactive_decline_starts_no_provider_calls(self, monkeypatch):

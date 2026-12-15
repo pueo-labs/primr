@@ -33,6 +33,7 @@ class StandardStrategyResult:
     outcome: StrategyOutcome
     deep_research_tasks_started: int = 0
     vendor_refresh_tasks_started: int = 0
+    vendor_refresh_lite: bool = False
     vendor_refresh_outcome: VendorRefreshOutcome = field(
         default_factory=lambda: VendorRefreshOutcome("not_requested", (), (), (), (), ())
     )
@@ -148,5 +149,6 @@ def run_standard_ai_strategy(
         outcome=outcome,
         deep_research_tasks_started=strategy_task_tracker.started_count,
         vendor_refresh_tasks_started=refresh_outcome.started_count,
+        vendor_refresh_lite=lite_strategy,
         vendor_refresh_outcome=refresh_outcome,
     )

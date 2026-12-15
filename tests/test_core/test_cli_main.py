@@ -101,8 +101,9 @@ class TestMainHandlerRouting:
             lambda _vendor: [],
         )
 
-        def generate(vendor, *, emit_console):
+        def generate(vendor, *, emit_console, lite=True):
             assert emit_console is False
+            assert lite is True
             if emit_console:
                 get_console().error(f"PROGRESS-{vendor}")
             return f"/cache/{vendor}.md"

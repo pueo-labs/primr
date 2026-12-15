@@ -95,6 +95,7 @@ def refresh_deep_strategy_vendors(
                 force_refresh=True,
                 allow_auto_refresh=False,
                 task_observer=tracker.observer(vendor),
+                lite=False,
             )
         except Exception as exc:
             tracker.observe(vendor, "failed")

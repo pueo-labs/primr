@@ -23,12 +23,18 @@ def finalize_standard_run(
     """Persist one standard run's exact token and flat-task cost components."""
 
     from primr.core.deep_budget import deep_research_flat_cost
+    from primr.utils.cost_estimate_policy import lite_vendor_refresh_unit_cost
     from primr.utils.run_budget import observed_session_usage
 
     usage = observed_session_usage()
     pipeline_cost = float(usage.get("total_cost", 0.0))
     strategy_cost = deep_research_flat_cost(strategy.deep_research_tasks_started)
-    vendor_refresh_cost = deep_research_flat_cost(strategy.vendor_refresh_tasks_started)
+    if strategy.vendor_refresh_lite:
+        vendor_refresh_cost = round(
+            max(0, strategy.vendor_refresh_tasks_started) * lite_vendor_refresh_unit_cost(), 6
+        )
+    else:
+        vendor_refresh_cost = deep_research_flat_cost(strategy.vendor_refresh_tasks_started)
     actual_cost = pipeline_cost + strategy_cost + vendor_refresh_cost
 
     summary_items = [

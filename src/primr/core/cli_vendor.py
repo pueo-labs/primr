@@ -8,6 +8,10 @@ from math import isfinite
 from primr.config.models import DEEP_RESEARCH_COST
 from primr.core.cli_contract import CLIConfig
 from primr.utils.console import get_console
+from primr.utils.cost_estimate_policy import (
+    LITE_VENDOR_REFRESH_OVERHEAD,
+    lite_vendor_refresh_unit_cost,
+)
 from primr.utils.logging_config import get_logger
 from primr.utils.run_budget import (
     clear_run_budget,
@@ -28,37 +32,67 @@ class VendorResearchEstimate:
     estimated_cost_usd: float
     estimated_time_min_minutes: int
     estimated_time_max_minutes: int
+    engine: str = "lite"
+    deep_research_tasks: int = 0
 
     @property
     def estimated_time_range(self) -> str:
         return f"{self.estimated_time_min_minutes}-{self.estimated_time_max_minutes} min"
 
     def as_dict(self) -> dict[str, object]:
+        cost_basis = (
+            "Conservative planning estimate using the active Pro model highest applicable "
+            "token tier plus a Google Search grounding surcharge for each grounded-lite "
+            "vendor AI-news task; actual provider usage varies."
+            if self.engine == "lite"
+            else (
+                "Conservative planning estimate using the configured flat cost "
+                "for each sequential Deep Research task; actual provider usage varies."
+            )
+        )
         return {
             "schema_version": "primr.vendor-research-estimate.v1",
             "operation": "vendor_research_generation",
             "vendors": list(self.vendors),
-            "deep_research_tasks": self.task_count,
+            "engine": self.engine,
+            "task_count": self.task_count,
+            "deep_research_tasks": self.deep_research_tasks,
             "estimated_cost_usd": self.estimated_cost_usd,
             "estimated_time_minutes": self.estimated_time_max_minutes,
             "estimated_time_range": self.estimated_time_range,
-            "cost_basis": (
-                "Conservative planning estimate using the configured flat cost "
-                "for each sequential Deep Research task; actual provider usage varies."
-            ),
+            "cost_basis": cost_basis,
         }
 
 
-def estimate_vendor_research(vendors: tuple[str, ...]) -> VendorResearchEstimate:
+def estimate_vendor_research(
+    vendors: tuple[str, ...],
+    *,
+    lite: bool = True,
+) -> VendorResearchEstimate:
     """Return the deterministic aggregate estimate for selected vendors."""
 
     task_count = len(vendors)
+    if lite:
+        unit_cost = lite_vendor_refresh_unit_cost()
+        return VendorResearchEstimate(
+            vendors=vendors,
+            task_count=task_count,
+            estimated_cost_usd=round(task_count * unit_cost, 6),
+            estimated_time_min_minutes=task_count
+            * int(LITE_VENDOR_REFRESH_OVERHEAD["duration_min"]),
+            estimated_time_max_minutes=task_count
+            * int(LITE_VENDOR_REFRESH_OVERHEAD["duration_max"]),
+            engine="lite",
+            deep_research_tasks=0,
+        )
     return VendorResearchEstimate(
         vendors=vendors,
         task_count=task_count,
         estimated_cost_usd=round(task_count * DEEP_RESEARCH_COST.standard_task_cost, 6),
         estimated_time_min_minutes=task_count * 5,
         estimated_time_max_minutes=task_count * 10,
+        engine="deep-research",
+        deep_research_tasks=task_count,
     )
 
 
@@ -93,7 +127,10 @@ def _emit_estimate(config: CLIConfig, estimate: VendorResearchEstimate) -> None:
 
     get_console().header("Vendor Research Estimate")
     get_console().info(f"Vendors: {', '.join(estimate.vendors)}")
-    get_console().info(f"Deep Research tasks: {estimate.task_count}")
+    if estimate.engine == "lite":
+        get_console().info(f"Grounded AI-news tasks: {estimate.task_count}")
+    else:
+        get_console().info(f"Deep Research tasks: {estimate.task_count}")
     get_console().info(f"Estimated cost: ~${estimate.estimated_cost_usd:.2f}")
     get_console().info(f"Estimated time: {estimate.estimated_time_range}")
     if config.budget_usd is not None:
@@ -147,7 +184,8 @@ def run_generate_vendor(config: CLIConfig) -> int:
             error_type="missing_vendor",
             message="A vendor is required for direct vendor research generation.",
         )
-    estimate = estimate_vendor_research(vendors)
+    use_lite = not config.deep_research_strategy
+    estimate = estimate_vendor_research(vendors, lite=use_lite)
 
     if config.budget_usd is not None and (
         not isfinite(config.budget_usd) or config.budget_usd <= 0
@@ -210,8 +248,9 @@ def run_generate_vendor(config: CLIConfig) -> int:
     if not config.skip_confirm:
         from primr.core.cli_init import _prompt_yes_no
 
+        task_label = "grounded AI-news" if use_lite else "Deep Research"
         approved = _prompt_yes_no(
-            f"Start {estimate.task_count} Deep Research task(s) for "
+            f"Start {estimate.task_count} {task_label} task(s) for "
             f"~${estimate.estimated_cost_usd:.2f}?",
             default=False,
         )
@@ -233,7 +272,9 @@ def run_generate_vendor(config: CLIConfig) -> int:
     artifacts: list[dict[str, str]] = []
     failed_vendors: list[str] = []
     spent = 0.0
-    task_cost = DEEP_RESEARCH_COST.standard_task_cost
+    task_cost = (
+        lite_vendor_refresh_unit_cost() if use_lite else DEEP_RESEARCH_COST.standard_task_cost
+    )
     budget_active = False
     try:
         if config.budget_usd is not None:
@@ -249,6 +290,7 @@ def run_generate_vendor(config: CLIConfig) -> int:
                 result = generate_vendor_research_sync(
                     vendor,
                     emit_console=not config.json_output,
+                    lite=use_lite,
                 )
             except Exception as exc:
                 logger.error("Vendor research command failed (%s)", type(exc).__name__)

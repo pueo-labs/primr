@@ -117,9 +117,12 @@ class TestFinalize:
         assert state["actual_cost_usd"] == 0.79
 
     def test_refresh_cost_is_in_run_total_without_duplicate_usage(self, env):
+        from primr.utils.cost_estimate_policy import lite_vendor_refresh_unit_cost
+
         _call(env, vendor_refresh_tasks_started=2)
 
-        assert env["run_state"]["actual_cost_usd"] == 5.79
+        expected_total = round(0.79 + 2 * lite_vendor_refresh_unit_cost(), 4)
+        assert env["run_state"]["actual_cost_usd"] == pytest.approx(expected_total)
         usage = env["tracker"].record_usage.call_args.kwargs
         assert usage["pipeline_cost"] == 0.79
 

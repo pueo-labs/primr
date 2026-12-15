@@ -20,7 +20,9 @@ from primr.config.models import (
     TokenCostBreakdown,
 )
 from primr.utils.cost_estimate_policy import (
+    LITE_VENDOR_REFRESH_OVERHEAD,
     cache_write_estimate_notes,
+    lite_vendor_refresh_unit_cost,
     scheduled_price_change_notes,
 )
 from primr.utils.cost_estimate_policy import (
@@ -61,6 +63,7 @@ class CostEstimate:
     duration_minutes: str
     notes: list[str]
     deep_research_cost: float = 0.0
+    vendor_refresh_cost: float = 0.0
     estimated_live_input_tokens: int = 0
     estimated_cached_input_tokens: int = 0
     live_input_cost: float = 0.0
@@ -95,6 +98,8 @@ class CostEstimate:
 
         if self.deep_research_cost > 0:
             lines.append(f"  Deep Research: ${self.deep_research_cost:.2f} (approximate)")
+        if self.vendor_refresh_cost > 0:
+            lines.append(f"  Vendor Refresh (grounded lite): ${self.vendor_refresh_cost:.2f}")
 
         lines.extend(
             [
@@ -707,7 +712,7 @@ def estimate_cost(
     elif include_ai_strategy and ai_strategy_hist and ai_strategy_hist["sample_size"] >= 3:
         notes.append(f"AI Strategy based on {ai_strategy_hist['sample_size']} runs")
     notes.extend(_strategy_type_notes(priced_strategy_types, unavailable_strategy_types))
-    notes.extend(_vendor_refresh_notes(refresh_tasks))
+    notes.extend(_vendor_refresh_notes(refresh_tasks, lite=True))
 
     notes.extend(_accordion_writing_notes(accordion_overhead))
 
@@ -784,8 +789,8 @@ def _estimate_fast_mode_cost(
     duration_min = fast["duration_min"]
     duration_max = fast["duration_max"]
     refresh_tasks = max(0, vendor_research_refreshes)
-    duration_min += AI_STRATEGY_OVERHEAD["duration_min"] * refresh_tasks
-    duration_max += AI_STRATEGY_OVERHEAD["duration_max"] * refresh_tasks
+    duration_min += int(LITE_VENDOR_REFRESH_OVERHEAD["duration_min"]) * refresh_tasks
+    duration_max += int(LITE_VENDOR_REFRESH_OVERHEAD["duration_max"]) * refresh_tasks
 
     # AI strategy adds Grok writing tokens per vendor (enriched context + CV + polish)
     if include_ai_strategy:
@@ -874,7 +879,7 @@ def _estimate_fast_mode_cost(
     writing_cost = writing_breakdown.total_cost
     search_cost = 0.0 if search_free else PrimrModels.calculate_search_cost(search_queries)
 
-    refresh_cost = refresh_tasks * DEEP_RESEARCH_COST.standard_task_cost
+    refresh_cost = round(refresh_tasks * lite_vendor_refresh_unit_cost(), 6)
     total_cost = utility_cost + reasoning_cost + writing_cost + search_cost + refresh_cost
 
     # Split for display.
@@ -946,7 +951,7 @@ def _estimate_fast_mode_cost(
         notes.append(f"AI Strategy via {strategy_provider} ({num_vendors} vendor(s))")
     if yaml_strategy_types:
         notes.append(f"Strategy documents included: {', '.join(yaml_strategy_types)}")
-    notes.extend(_vendor_refresh_notes(refresh_tasks))
+    notes.extend(_vendor_refresh_notes(refresh_tasks, lite=True))
     if verify:
         notes.append("Claim verification via Flash (~$0.01, 3-5 min)")
     notes.append(
@@ -985,7 +990,8 @@ def _estimate_fast_mode_cost(
         total_cost=total_cost,
         duration_minutes=duration,
         notes=notes,
-        deep_research_cost=refresh_cost,
+        deep_research_cost=0.0,
+        vendor_refresh_cost=refresh_cost,
         estimated_live_input_tokens=total_live_input_tokens,
         estimated_cached_input_tokens=total_cached_input_tokens,
         live_input_cost=live_input_cost,

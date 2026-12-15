@@ -383,7 +383,9 @@ class TestAIStrategySingleVendor:
             refresh_vendor_research=True,
         )
 
-        assert observed_spend == [0.50, 3.00]
+        from primr.utils.cost_estimate_policy import lite_vendor_refresh_unit_cost
+
+        assert observed_spend == pytest.approx([0.50, 0.50 + lite_vendor_refresh_unit_cost()])
         assert result.vendor_refresh_tasks_started == 1
         assert result.vendor_refresh_outcome.status == "partial"
         assert result.vendor_refresh_outcome.completed_vendors == ("azure",)

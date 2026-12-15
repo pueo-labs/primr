@@ -183,6 +183,8 @@ class TestEstimateCost:
         assert any("1 explicitly requested vendor research refresh" in n for n in refreshed.notes)
 
     def test_fast_vendor_refresh_is_priced_without_changing_model_tokens(self):
+        from primr.utils.cost_estimate_policy import lite_vendor_refresh_unit_cost
+
         base = estimate_cost("complete", use_historical=False, fast_mode=True)
         refreshed = estimate_cost(
             "complete",
@@ -191,13 +193,14 @@ class TestEstimateCost:
             vendor_research_refreshes=2,
         )
 
+        expected_refresh_cost = round(2 * lite_vendor_refresh_unit_cost(), 6)
         assert refreshed.estimated_input_tokens == base.estimated_input_tokens
         assert refreshed.estimated_output_tokens == base.estimated_output_tokens
-        assert refreshed.deep_research_cost == 2 * DEEP_RESEARCH_COST.standard_task_cost
-        assert refreshed.total_cost == pytest.approx(
-            base.total_cost + 2 * DEEP_RESEARCH_COST.standard_task_cost
-        )
+        assert refreshed.deep_research_cost == 0.0
+        assert refreshed.vendor_refresh_cost == pytest.approx(expected_refresh_cost)
+        assert refreshed.total_cost == pytest.approx(base.total_cost + expected_refresh_cost)
         assert "2 vendor research refresh task(s)" in refreshed.duration_minutes
+        assert any("grounded lite" in note for note in refreshed.notes)
 
     def test_verify_raises_estimate(self):
         """--verify adds post-QA claim-verification tokens, so its estimate must

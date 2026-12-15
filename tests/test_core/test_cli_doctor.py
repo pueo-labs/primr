@@ -656,6 +656,7 @@ class TestRunDoctor:
             lambda ap, wc: (ap and all_passed, wc + warnings),
         )
         monkeypatch.setattr(cli_doctor, "_check_openai_shutdowns", lambda wc: wc + warnings)
+        monkeypatch.setattr(cli_doctor, "_check_model_lifecycle", lambda wc, **_kw: wc + warnings)
         monkeypatch.setattr(cli_doctor, "_check_key_shadowing", lambda wc: wc + warnings)
         monkeypatch.setattr(
             cli_doctor,
@@ -889,3 +890,85 @@ class TestCheckOpenaiShutdowns:
         monkeypatch.setenv("OPENAI_API_KEY", "x" * 30)
         run_doctor(fix=False)
         assert calls == [0]
+
+
+class TestCheckModelLifecycle:
+    def test_warns_on_upcoming_default_price_change_and_notes_expirations(self, capsys):
+        from datetime import date
+
+        from primr.ai.model_shutdowns import upcoming_registry_lifecycle_notices
+
+        notices = upcoming_registry_lifecycle_notices(today=date(2026, 12, 15))
+        models = {(n.model, n.kind, n.is_active_default) for n in notices}
+        assert ("gemini-3.8-flash", "price_change", True) in models
+        assert ("google/gemini-3.7-flash", "expiration", False) in models
+
+        with patch(
+            "primr.ai.model_shutdowns.upcoming_registry_lifecycle_notices",
+            return_value=notices,
+        ):
+            warnings = cli_doctor._check_model_lifecycle(0)
+
+        captured = capsys.readouterr()
+        out = " ".join((captured.out + captured.err).split())
+        assert warnings >= 1
+        assert "gemini-3.8-flash changes rates on 2027-01-01" in out
+        assert "google/gemini-3.7-flash expires on 2027-01-28" in out
+
+    def test_quiet_date_reports_ok_with_zero_warnings(self, capsys):
+        with patch(
+            "primr.ai.model_shutdowns.upcoming_registry_lifecycle_notices",
+            return_value=(),
+        ):
+            warnings = cli_doctor._check_model_lifecycle(0)
+
+        captured = capsys.readouterr()
+        out = " ".join((captured.out + captured.err).split())
+        assert warnings == 0
+        assert "No upcoming scheduled rate changes or expirations" in out
+
+    def test_expired_default_model_warns_past_tense(self, capsys):
+        from datetime import date
+
+        from primr.ai.model_shutdowns import RegistryLifecycleNotice
+
+        expired_notice = RegistryLifecycleNotice(
+            model="example-default",
+            display_name="Example Default",
+            provider="google",
+            kind="expiration",
+            effective_date=date(2026, 12, 1),
+            days_until=-14,
+            is_active_default=True,
+            detail="expired",
+            replacement_model="example-next",
+        )
+        with patch(
+            "primr.ai.model_shutdowns.upcoming_registry_lifecycle_notices",
+            return_value=(expired_notice,),
+        ):
+            warnings = cli_doctor._check_model_lifecycle(1)
+
+        captured = capsys.readouterr()
+        out = " ".join((captured.out + captured.err).split())
+        assert warnings == 2
+        assert (
+            "Default model example-default expired on 2026-12-01; replacement example-next" in out
+        )
+
+    def test_provider_filter_limits_notices_to_configured_providers(self):
+        from datetime import date
+
+        from primr.ai.model_shutdowns import upcoming_registry_lifecycle_notices
+
+        google_only = upcoming_registry_lifecycle_notices(
+            today=date(2026, 12, 15), providers={"google"}
+        )
+        assert all(n.provider == "google" for n in google_only)
+        assert any(n.model == "gemini-3.8-flash" for n in google_only)
+
+        openrouter_only = upcoming_registry_lifecycle_notices(
+            today=date(2026, 12, 15), providers={"openrouter"}
+        )
+        assert all(n.provider == "openrouter" for n in openrouter_only)
+        assert any(n.model == "google/gemini-3.7-flash" for n in openrouter_only)
