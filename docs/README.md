@@ -20,7 +20,7 @@ target. Regenerate via [`CONTRIBUTING.md`](CONTRIBUTING.md).*
 The root README is a **front door** only. Operator detail lives in the guides
 below (Diataxis: learning, doing, looking up, understanding).
 
-> **Index currency:** reviewed against primr **1.39.49** on **2026-12-08**. The
+> **Index currency:** reviewed against primr **1.39.50** on **2026-12-15**. The
 > *Updated* column is each document's last substantive revision (git
 > `last-commit` date). `tests/test_docs_index.py` fails CI if a doc under
 > `docs/` is missing from this map or an index link does not resolve, so the
@@ -33,7 +33,7 @@ below (Diataxis: learning, doing, looking up, understanding).
 | [INSTALLATION](INSTALLATION.md) | Install, upgrade, and troubleshoot Primr or prepare a source checkout | 2026-10-20 |
 | [ZERO_COST](ZERO_COST.md) | Run keyless collection and finish a sourced dossier with an existing agent plan | 2026-12-08 |
 | [API_KEYS](API_KEYS.md) | API key setup, validation (`primr keys test`), security, and troubleshooting | 2026-12-08 |
-| [OPENROUTER](OPENROUTER.md) | Preferred multi-provider gateway (routes by default when configured), expanded model catalog, role overrides, per-run ceilings, and custom models | 2026-12-08 |
+| [OPENROUTER](OPENROUTER.md) | Preferred multi-provider gateway (routes by default when configured), expanded model catalog, role overrides, per-run ceilings, and custom models | 2026-12-15 |
 | [CONFIG](CONFIG.md) | First-run configuration and the full settings reference | 2026-12-08 |
 | [RUN_MODES](RUN_MODES.md) | Run modes, costs, budget readiness, strategy selection, outputs, and zero-cost rendering | 2026-12-08 |
 | [AZURE_QUICKSTART](AZURE_QUICKSTART.md) | Stand up the team/org Azure deployment end to end | 2026-07-18 |
