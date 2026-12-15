@@ -159,37 +159,44 @@ def _mirror_session_usage(
 _client = None
 
 
+_client_init_lock = threading.Lock()
+
+
 def _get_grok_client():
     """Lazy-init an OpenAI client pointed at xAI."""
     global _client
     if _client is not None:
         return _client
 
-    try:
-        import openai
-    except ImportError as exc:
-        raise ImportError(
-            "The 'openai' package is required for --fast mode. "
-            "Install it with: pip install 'primr[fast]' or pip install openai"
-        ) from exc
+    with _client_init_lock:
+        if _client is not None:
+            return _client
 
-    import os
+        try:
+            import openai
+        except ImportError as exc:
+            raise ImportError(
+                "The 'openai' package is required for --fast mode. "
+                "Install it with: pip install 'primr[fast]' or pip install openai"
+            ) from exc
 
-    api_key = os.getenv("XAI_API_KEY")
-    if not api_key:
-        from primr.utils.errors import ConfigurationError
+        import os
 
-        raise ConfigurationError(
-            "XAI_API_KEY not set. Add it to your .env file or environment. "
-            "Get a key at https://console.x.ai/"
+        api_key = os.getenv("XAI_API_KEY")
+        if not api_key:
+            from primr.utils.errors import ConfigurationError
+
+            raise ConfigurationError(
+                "XAI_API_KEY not set. Add it to your .env file or environment. "
+                "Get a key at https://console.x.ai/"
+            )
+
+        _client = create_openai_sdk_client(
+            openai,
+            api_key=api_key,
+            base_url="https://api.x.ai/v1",
         )
-
-    _client = create_openai_sdk_client(
-        openai,
-        api_key=api_key,
-        base_url="https://api.x.ai/v1",
-    )
-    return _client
+        return _client
 
 
 # ---------------------------------------------------------------------------
@@ -203,7 +210,9 @@ def _get_provider() -> XAIProvider:
     """Lazy singleton for the xAI provider."""
     global _xai_provider
     if _xai_provider is None:
-        _xai_provider = XAIProvider()
+        with _client_init_lock:
+            if _xai_provider is None:
+                _xai_provider = XAIProvider()
     return _xai_provider
 
 

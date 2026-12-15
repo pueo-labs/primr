@@ -72,7 +72,10 @@ def validate_artifact_input(
         return result
     _, files, roots = _owned_artifacts(server)
     allowed = (
-        any(result.resolved_path.is_relative_to(root) for root in roots)
+        (
+            result.resolved_path in files
+            or any(result.resolved_path.is_relative_to(root) for root in roots)
+        )
         if directory
         else result.resolved_path in files
     )

@@ -576,6 +576,9 @@ def build_openrouter_models(
             supports_thinking=True,
             supports_tools=True,
             supports_multimodal=True,
+            deprecated=True,
+            expiration_date=date(2026, 12, 15),
+            replacement_model="google/gemini-4-carbon",
         ),
         model_config_type(
             name="openai/gpt-6.2-sol",

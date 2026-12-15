@@ -92,6 +92,9 @@ class GrokImageProvider(ImageGenerationProvider):
         import httpx
 
         from primr.config.models import PrimrModels
+        from primr.utils.model_policy import require_model_calls_allowed
+
+        require_model_calls_allowed("xAI image generation")
 
         api_key = os.environ.get("XAI_API_KEY")
         if not api_key:
@@ -171,6 +174,9 @@ class GeminiImageProvider(ImageGenerationProvider):
     def generate(self, request: ImageRequest) -> bytes:
         from primr.ai.llm import _get_client  # type: ignore[attr-defined]
         from primr.config.models import ModelRegistry, ModelType, PrimrModels
+        from primr.utils.model_policy import require_model_calls_allowed
+
+        require_model_calls_allowed("Gemini image generation")
 
         model = PrimrModels.get_model_for_type(ModelType.IMAGE)
         if model not in {
@@ -254,6 +260,9 @@ class OpenAIImageProvider(ImageGenerationProvider):
         return bool(os.environ.get("OPENAI_API_KEY"))
 
     def generate(self, request: ImageRequest) -> bytes:
+        from primr.utils.model_policy import require_model_calls_allowed
+
+        require_model_calls_allowed("OpenAI image generation")
         try:
             from openai import OpenAI  # type: ignore[import-not-found]
         except ImportError as exc:

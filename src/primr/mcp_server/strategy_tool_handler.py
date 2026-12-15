@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -24,6 +25,10 @@ from primr.mcp_server.types import MCPErrorCode
 
 EstimateHandler = Callable[[dict[str, Any]], Awaitable[list[TextContent]]]
 StrategyRunner = Callable[..., Awaitable[dict[str, Any]]]
+
+# Serialize in-process strategy execution so concurrent HTTP requests cannot
+# overwrite or clear each other's active runtime budget ceiling.
+_STRATEGY_EXECUTION_LOCK = asyncio.Lock()
 
 
 def _text(payload: dict[str, Any]) -> list[TextContent]:
@@ -92,7 +97,7 @@ async def handle_generate_strategy(
     if approval_error is not None:
         return _text(approval_error)
 
-    from primr.utils.run_budget import clear_run_budget, set_run_budget
+    from primr.utils.run_budget import clear_run_budget, observed_session_spend, set_run_budget
 
     budget_usd = bind_runtime_budget(
         coerce_budget_usd(arguments.get("max_estimated_cost_usd")),
@@ -106,34 +111,35 @@ async def handle_generate_strategy(
                 "message": "max_estimated_cost_usd must be a positive number.",
             }
         )
-    budget_active = False
-    clear_run_budget()
-    try:
-        if budget_usd is not None:
-            set_run_budget(budget_usd)
-            budget_active = True
-        response = await run_strategy_tool(
-            strategy_runner,
-            trusted_report=trusted_report,
-            strategy_type=strategy_type,
-            platform=platform,
-        )
-        payload = json.loads(response[0].text)
-        if payload.get("success"):
-            from pathlib import Path
-
-            output = Path(payload["output_path"])
-            generated = [output]
-            generated.extend(
-                sibling
-                for suffix in (".docx", ".txt")
-                if (sibling := output.with_suffix(suffix)).is_file()
+    async with _STRATEGY_EXECUTION_LOCK:
+        budget_active = False
+        clear_run_budget()
+        try:
+            if budget_usd is not None:
+                set_run_budget(budget_usd, baseline_spend_usd=observed_session_spend())
+                budget_active = True
+            response = await run_strategy_tool(
+                strategy_runner,
+                trusted_report=trusted_report,
+                strategy_type=strategy_type,
+                platform=platform,
             )
-            register_generated_artifacts(mcp_server, generated)
-        return response
-    finally:
-        if budget_active:
-            clear_run_budget()
+            payload = json.loads(response[0].text)
+            if payload.get("success"):
+                from pathlib import Path
+
+                output = Path(payload["output_path"])
+                generated = [output]
+                generated.extend(
+                    sibling
+                    for suffix in (".docx", ".txt")
+                    if (sibling := output.with_suffix(suffix)).is_file()
+                )
+                register_generated_artifacts(mcp_server, generated)
+            return response
+        finally:
+            if budget_active:
+                clear_run_budget()
 
 
 __all__ = ["handle_generate_strategy"]

@@ -11,6 +11,7 @@ This module provides:
 
 import asyncio
 import concurrent.futures
+import threading
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -134,6 +135,7 @@ class AIClient:
         self._pending_close_tasks: list[asyncio.Task[Any]] = []
 
         # Token usage tracking
+        self._usage_lock = threading.Lock()
         self.total_input_tokens = 0
         self.total_output_tokens = 0
         self.call_count = 0
@@ -280,22 +282,7 @@ class AIClient:
                 # Track token usage if available
                 usage = self._extract_usage(response)
                 if usage and self._track_usage:
-                    self.total_input_tokens += usage.input_tokens
-                    self.total_output_tokens += usage.output_tokens
-                    self.call_count += 1
-                    # Per-model accumulation with per-call cost
-                    if model not in self.usage_by_model:
-                        self.usage_by_model[model] = {
-                            "input_tokens": 0,
-                            "output_tokens": 0,
-                            "calls": 0,
-                            "cost": 0.0,
-                        }
-                    self.usage_by_model[model]["input_tokens"] += usage.input_tokens
-                    self.usage_by_model[model]["output_tokens"] += usage.output_tokens
-                    self.usage_by_model[model]["calls"] += 1
                     # Per-call tier-aware cost: prompt_token_count = input_tokens
-
                     try:
                         call_cost = PrimrModels.calculate_cost(
                             model,
@@ -307,7 +294,21 @@ class AIClient:
                         call_cost = PrimrModels.calculate_active_pro_cost(
                             usage.input_tokens, usage.output_tokens
                         )
-                    self.usage_by_model[model]["cost"] += call_cost
+                    with self._usage_lock:
+                        self.total_input_tokens += usage.input_tokens
+                        self.total_output_tokens += usage.output_tokens
+                        self.call_count += 1
+                        if model not in self.usage_by_model:
+                            self.usage_by_model[model] = {
+                                "input_tokens": 0,
+                                "output_tokens": 0,
+                                "calls": 0,
+                                "cost": 0.0,
+                            }
+                        self.usage_by_model[model]["input_tokens"] += usage.input_tokens
+                        self.usage_by_model[model]["output_tokens"] += usage.output_tokens
+                        self.usage_by_model[model]["calls"] += 1
+                        self.usage_by_model[model]["cost"] += call_cost
                     logger.debug(
                         f"Token usage: {usage.input_tokens:,} in / {usage.output_tokens:,} out"
                         f" (${call_cost:.4f})"
@@ -562,11 +563,17 @@ class AIClient:
             Dict with usage statistics and estimated cost
         """
 
-        if self.usage_by_model:
+        with self._usage_lock:
+            usage_snapshot = {k: dict(v) for k, v in self.usage_by_model.items()}
+            total_input = self.total_input_tokens
+            total_output = self.total_output_tokens
+            call_count = self.call_count
+
+        if usage_snapshot:
             total_cost = 0.0
             input_cost = 0.0
             output_cost = 0.0
-            for model_name, counts in self.usage_by_model.items():
+            for model_name, counts in usage_snapshot.items():
                 in_tok = int(counts["input_tokens"])
                 out_tok = int(counts["output_tokens"])
                 # Use pre-calculated per-call cost (tier-aware) if available
@@ -591,15 +598,15 @@ class AIClient:
             # Fallback to active Pro model pricing (conservative)
             active_pro = PrimrModels.get_active_pro_model()
             inp_price, out_price, _ = active_pro.standard_rates()
-            input_cost = (self.total_input_tokens / 1_000_000) * inp_price
-            output_cost = (self.total_output_tokens / 1_000_000) * out_price
+            input_cost = (total_input / 1_000_000) * inp_price
+            output_cost = (total_output / 1_000_000) * out_price
             total_cost = input_cost + output_cost
 
         return {
-            "call_count": self.call_count,
-            "total_input_tokens": self.total_input_tokens,
-            "total_output_tokens": self.total_output_tokens,
-            "total_tokens": self.total_input_tokens + self.total_output_tokens,
+            "call_count": call_count,
+            "total_input_tokens": total_input,
+            "total_output_tokens": total_output,
+            "total_tokens": total_input + total_output,
             "input_cost": input_cost,
             "output_cost": output_cost,
             "total_cost": total_cost,
@@ -607,17 +614,16 @@ class AIClient:
 
     def reset_usage(self) -> None:
         """Reset usage counters."""
-        self.total_input_tokens = 0
-        self.total_output_tokens = 0
-        self.call_count = 0
-        self.usage_by_model = {}
+        with self._usage_lock:
+            self.total_input_tokens = 0
+            self.total_output_tokens = 0
+            self.call_count = 0
+            self.usage_by_model = {}
 
 
 # =============================================================================
 # SINGLETON ACCESS (Thread-Safe)
 # =============================================================================
-
-import threading
 
 _client: AIClient | None = None
 _client_lock = threading.Lock()
@@ -653,17 +659,19 @@ def get_ai_client_usage_by_model() -> dict[str, dict[str, int | float]]:
     with _client_lock:
         if _client is None:
             return {}
-        return {
-            model: {
-                "input_tokens": int(values.get("input_tokens", 0)),
-                "output_tokens": int(values.get("output_tokens", 0)),
-                "cached_input_tokens": 0,
-                "actual_cost_usd": float(values.get("cost", 0.0)),
-                "actual_cost_calls": int(values.get("calls", 0)),
-                "call_count": int(values.get("calls", 0)),
-            }
-            for model, values in _client.usage_by_model.items()
+        with _client._usage_lock:
+            snapshot = {model: dict(values) for model, values in _client.usage_by_model.items()}
+    return {
+        model: {
+            "input_tokens": int(values.get("input_tokens", 0)),
+            "output_tokens": int(values.get("output_tokens", 0)),
+            "cached_input_tokens": 0,
+            "actual_cost_usd": float(values.get("cost", 0.0)),
+            "actual_cost_calls": int(values.get("calls", 0)),
+            "call_count": int(values.get("calls", 0)),
         }
+        for model, values in snapshot.items()
+    }
 
 
 def get_client() -> AIClient:

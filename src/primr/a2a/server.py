@@ -134,15 +134,13 @@ class PrimrA2AServer:
 
     def _with_transport_security(self, app: Any) -> Any:
         """Enforce Host and Origin allowlists to block DNS-rebinding and cross-origin POSTs."""
-        import fnmatch
-
         from starlette.responses import JSONResponse
 
         from primr.config.mcp import mcp_http_allowlists
 
         allowed_hosts, allowed_origins = mcp_http_allowlists(self.host, self.port)
-        host_patterns = tuple(allowed_hosts)
-        origin_patterns = tuple(allowed_origins)
+        allowed_host_set = frozenset(p.lower() for p in allowed_hosts)
+        allowed_origin_set = frozenset(p.lower() for p in allowed_origins)
 
         async def _guarded_app(scope, receive, send):
             if scope.get("type") == "http":
@@ -164,10 +162,7 @@ class PrimrA2AServer:
                     if (
                         len(host_values) != 1
                         or not host_values[0]
-                        or not any(
-                            fnmatch.fnmatchcase(host_values[0].lower(), p.lower())
-                            for p in host_patterns
-                        )
+                        or host_values[0].lower() not in allowed_host_set
                     ):
                         response = JSONResponse({"error": "invalid_host"}, status_code=421)
                         await response(scope, receive, send)
@@ -175,10 +170,7 @@ class PrimrA2AServer:
                     if len(origin_values) > 1 or (
                         len(origin_values) == 1
                         and origin_values[0]
-                        and not any(
-                            fnmatch.fnmatchcase(origin_values[0].lower(), p.lower())
-                            for p in origin_patterns
-                        )
+                        and origin_values[0].lower() not in allowed_origin_set
                     ):
                         response = JSONResponse({"error": "invalid_origin"}, status_code=403)
                         await response(scope, receive, send)

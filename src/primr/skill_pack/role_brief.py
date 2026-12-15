@@ -91,9 +91,19 @@ def attach_role_brief_evidence(
         body=truncated,
     )
 
-    out_path = working_dir / ROLE_BRIEF_EVIDENCE_RELATIVE_PATH
+    from primr.utils.atomic_io import atomic_write_text
+    from primr.utils.fs_safety import path_is_linked_or_nonregular_file
+
+    resolved_root = working_dir.resolve()
+    out_path = (resolved_root / ROLE_BRIEF_EVIDENCE_RELATIVE_PATH).resolve()
+    if not out_path.is_relative_to(resolved_root) or (
+        out_path.exists() and path_is_linked_or_nonregular_file(out_path)
+    ):
+        raise ValueError(
+            f"Role brief output path escapes working directory or is linked: {out_path.name}"
+        )
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(text, encoding="utf-8")
+    atomic_write_text(out_path, text)
     logger.info("Wrote operator role-brief evidence to %s", out_path)
     return out_path
 

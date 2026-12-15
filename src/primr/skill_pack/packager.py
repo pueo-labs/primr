@@ -221,10 +221,10 @@ def _build_manifest(
     """
     safe_short = company_short_name[:30]
     safe_full = f"{company_name} Skills for Copilot Cowork"[:100]
-    package_name = (
-        "com.primr.skill-pack."
-        + re.sub(r"[^a-z0-9.-]+", "-", company_name.lower()).strip("-.")[:60]
-    )
+    slug = re.sub(r"[^a-z0-9.-]+", "-", company_name.lower())[:60].strip("-.")
+    if not slug:
+        slug = pack_uuid.hex[:8]
+    package_name = f"com.primr.skill-pack.{slug}"
 
     manifest: dict[str, Any] = {
         "$schema": MANIFEST_SCHEMA_URL,

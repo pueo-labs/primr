@@ -46,9 +46,9 @@ SECTIONS = [
 # baseline writer; the Gemini judge shares with a Gemini-written candidate - both
 # are reported per-judge so the reader sees it.
 JUDGES = [
-    ("openai", "gpt-5.4-mini"),
-    ("xai", "grok-4.3"),
-    ("gemini", "gemini-3.1-flash-lite"),
+    ("openai", "gpt-6-luna"),
+    ("xai", "grok-4.7"),
+    ("gemini", "gemini-3.5-flash-lite"),
 ]
 
 RUBRIC = (

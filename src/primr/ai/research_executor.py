@@ -68,6 +68,7 @@ class ChapterResult:
     success: bool = True
     error: str | None = None
     interaction_id: str = ""
+    usage: Any | None = None
 
     @property
     def word_count(self) -> int:
@@ -249,7 +250,7 @@ class ResearchNodeExecutor:
 
         for attempt in range(max_retries):
             try:
-                interaction = self._start_research(prompt)
+                interaction = await asyncio.to_thread(self._start_research, prompt)
                 interaction_id = interaction.id
                 logger.info(f"[{chapter_id}] Research started: {interaction_id}")
                 break
@@ -310,7 +311,7 @@ class ResearchNodeExecutor:
                 )
 
             try:
-                interaction = self._get_interaction(interaction_id)
+                interaction = await asyncio.to_thread(self._get_interaction, interaction_id)
                 consecutive_poll_errors = 0
             except Exception as e:
                 if is_transient_poll_error(e) and consecutive_poll_errors < max_poll_errors:
@@ -337,12 +338,22 @@ class ResearchNodeExecutor:
             status = str(getattr(interaction, "status", "") or "").lower()
 
             if status == "completed":
+                from primr.ai.deep_research_parsing import (
+                    extract_interaction_usage,
+                    format_usage_log_suffix,
+                )
+
                 content = self._extract_content(interaction)
                 citations = self._extract_citations(interaction)
+                usage = extract_interaction_usage(interaction)
                 duration = time.time() - start_time
 
                 logger.info(
-                    f"[{chapter_id}] Completed in {duration:.0f}s, {len(content.split())} words"
+                    "[%s] Completed in %.0fs, %d words%s",
+                    chapter_id,
+                    duration,
+                    len(content.split()),
+                    format_usage_log_suffix(usage),
                 )
 
                 if on_progress:
@@ -356,6 +367,7 @@ class ResearchNodeExecutor:
                     duration_seconds=duration,
                     success=True,
                     interaction_id=interaction_id,
+                    usage=usage if usage.has_usage else None,
                 )
 
             if status in TERMINAL_STATUSES:
@@ -420,16 +432,19 @@ class ResearchNodeExecutor:
         failed = 0
 
         for i, result in enumerate(results):
-            if isinstance(result, Exception):
-                # Task raised an exception
+            if isinstance(result, BaseException):
+                # Task raised an exception or was cancelled
                 chapter = chapters[i]
+                error_msg = (
+                    "Cancelled" if isinstance(result, asyncio.CancelledError) else str(result)
+                )
                 chapter_results.append(
                     ChapterResult(
                         chapter_number=chapter.chapter_number,
                         title=chapter.title,
                         content="",
                         success=False,
-                        error=str(result),
+                        error=error_msg,
                     )
                 )
                 failed += 1
@@ -532,6 +547,15 @@ class ResearchNodeExecutor:
         else:
             return self.POLL_INTERVAL_SLOW
 
+    def close(self) -> None:
+        """Best-effort close of the underlying SDK client."""
+        client = getattr(self, "_client", None)
+        if client is not None and hasattr(client, "close"):
+            try:
+                client.close()
+            except Exception:
+                pass  # Client cleanup is best-effort during shutdown/reset.
+
 
 # =============================================================================
 # SINGLETON ACCESS (Thread-Safe)
@@ -551,13 +575,19 @@ def get_research_executor(
     Get a Research Node Executor instance.
 
     Note: Unlike other singletons, this creates a new instance if
-    the file_search_store differs, since each research run may use
-    a different store.
+    the file_search_store or max_concurrent differs, since each research run
+    may use a different store or concurrency limit.
     """
     global _executor
 
     with _executor_lock:
-        if _executor is None or _executor._file_search_store != file_search_store:
+        if (
+            _executor is None
+            or _executor._file_search_store != file_search_store
+            or _executor._max_concurrent != max_concurrent
+        ):
+            if _executor is not None:
+                _executor.close()
             _executor = ResearchNodeExecutor(
                 file_search_store=file_search_store,
                 max_concurrent=max_concurrent,
@@ -570,4 +600,6 @@ def reset_research_executor() -> None:
     """Reset the global executor (useful for testing)."""
     global _executor
     with _executor_lock:
+        if _executor is not None:
+            _executor.close()
         _executor = None

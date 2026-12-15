@@ -561,7 +561,11 @@ def stage_usage_delta(
             priced_cost: float | None = actual_cost_usd
         else:
             priced_cost = _actual_usage_cost(
-                model_name, input_tokens, output_tokens, cached_input_tokens
+                model_name,
+                input_tokens,
+                output_tokens,
+                cached_input_tokens,
+                call_count=call_count,
             )
         models[model_name] = {
             "input_tokens": input_tokens,
@@ -696,14 +700,19 @@ def _actual_usage_cost(
     input_tokens: int,
     output_tokens: int,
     cached_input_tokens: int,
+    *,
+    call_count: int = 1,
 ) -> float | None:
     try:
+        # Tiered long-context pricing applies per request, not to the sum of
+        # tokens across many short calls in a stage.
+        prompt_tokens = input_tokens if call_count <= 1 else None
         return PrimrModels.calculate_cost(
             model_name,
             input_tokens,
             output_tokens,
             cached_input_tokens=cached_input_tokens,
-            prompt_tokens=input_tokens,
+            prompt_tokens=prompt_tokens,
         )
     except KeyError:
         return None
@@ -748,13 +757,13 @@ def _provider_configured(config: ModelConfig) -> bool:
 
         return openrouter_routing_ready()
     if provider == "bedrock":
-        return bool(
-            os.getenv("AWS_BEARER_TOKEN_BEDROCK")
-            or os.getenv("AWS_ACCESS_KEY_ID")
-            or os.getenv("AWS_PROFILE")
-        )
+        from primr.ai.providers.bedrock import _has_aws_credentials, _resolve_region
+
+        return _resolve_region() is not None and _has_aws_credentials()
     if provider == "foundry":
-        return bool(os.getenv("AZURE_OPENAI_API_KEY"))
+        from primr.ai.providers.azure_foundry import resolve_foundry_base_url
+
+        return bool(os.getenv("AZURE_OPENAI_API_KEY")) and resolve_foundry_base_url() is not None
     return provider == "ollama"
 
 

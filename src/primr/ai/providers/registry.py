@@ -11,6 +11,7 @@ multi-provider policies need to inspect availability.
 from __future__ import annotations
 
 import os
+import threading
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -107,6 +108,7 @@ KNOWN_PROVIDERS: tuple[ProviderEntry, ...] = (
     ),
 )
 _PROVIDER_INSTANCES: dict[str, Provider] = {}
+_PROVIDER_INSTANCES_LOCK = threading.Lock()
 
 
 def list_known_providers() -> tuple[ProviderEntry, ...]:
@@ -122,6 +124,14 @@ def get_available_providers() -> list[ProviderEntry]:
     """
 
     def _configured(p: ProviderEntry) -> bool:
+        if p.name == "foundry":
+            from primr.ai.providers.azure_foundry import resolve_foundry_base_url
+
+            return bool(os.getenv(p.api_key_env)) and resolve_foundry_base_url() is not None
+        if p.name == "bedrock":
+            from primr.ai.providers.bedrock import _has_aws_credentials, _resolve_region
+
+            return _resolve_region() is not None and _has_aws_credentials()
         if os.getenv(p.api_key_env):
             return True
         return any(os.getenv(alt) for alt in p.env_alternatives)
@@ -196,16 +206,17 @@ def get_registered_provider_for_model(model_name: str) -> Provider:
         raise KeyError(f"Unknown model: {model_name}")
 
     provider_name = "gemini" if config.provider == "google" else config.provider
-    provider = _PROVIDER_INSTANCES.get(provider_name)
-    if provider is not None:
-        return provider
+    with _PROVIDER_INSTANCES_LOCK:
+        provider = _PROVIDER_INSTANCES.get(provider_name)
+        if provider is not None:
+            return provider
 
-    entry = next((item for item in KNOWN_PROVIDERS if item.name == provider_name), None)
-    if entry is None:
-        raise ValueError(
-            f"Model {model_name!r} has provider {config.provider!r} which has no "
-            "registered provider implementation."
-        )
-    provider = build_provider(entry)
-    _PROVIDER_INSTANCES[provider_name] = provider
-    return provider
+        entry = next((item for item in KNOWN_PROVIDERS if item.name == provider_name), None)
+        if entry is None:
+            raise ValueError(
+                f"Model {model_name!r} has provider {config.provider!r} which has no "
+                "registered provider implementation."
+            )
+        provider = build_provider(entry)
+        _PROVIDER_INSTANCES[provider_name] = provider
+        return provider

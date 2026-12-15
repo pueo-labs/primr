@@ -7,6 +7,7 @@ because it is provider-specific rather than a generic text-generation feature.
 
 from __future__ import annotations
 
+import math
 import os
 import time
 from dataclasses import dataclass
@@ -108,9 +109,11 @@ class XAIProvider(OpenAICompatibleProvider):
     ) -> BrowseSummary | None:
         """Ask xAI Responses API to browse/search and summarize a URL."""
 
+        from primr.config.models import PrimrModels
         from primr.utils.model_policy import require_model_calls_allowed
 
         require_model_calls_allowed("xAI browse")
+        PrimrModels.require_model_not_expired(model)
         api_key = os.getenv(self._api_key_env)
         if not api_key:
             logger.debug("xAI browse skipped: API key not configured")
@@ -266,6 +269,15 @@ class XAIProvider(OpenAICompatibleProvider):
         incomplete_details = data.get("incomplete_details") or {}
         if not text and not usage and tool_calls == 0 and response_status is None:
             return None
+        actual_cost_usd: float | None = None
+        if (
+            billed_ticks is not None
+            and not isinstance(billed_ticks, bool)
+            and isinstance(billed_ticks, int | float)
+            and math.isfinite(billed_ticks)
+            and billed_ticks >= 0
+        ):
+            actual_cost_usd = float(billed_ticks) / 10_000_000_000
         return BrowseSummary(
             text=text,
             citations=cls._deduplicate(citations),
@@ -276,9 +288,7 @@ class XAIProvider(OpenAICompatibleProvider):
             cached_input_tokens=int(
                 input_details.get("cached_tokens") or usage.get("cached_tokens") or 0
             ),
-            actual_cost_usd=(
-                int(billed_ticks) / 10_000_000_000 if billed_ticks is not None else None
-            ),
+            actual_cost_usd=actual_cost_usd,
             response_status=str(response_status) if response_status is not None else None,
             incomplete_reason=(
                 str(incomplete_details.get("reason"))

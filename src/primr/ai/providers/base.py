@@ -176,15 +176,17 @@ class Provider(ABC):
 
     def get_usage(self) -> dict[str, int]:
         """Return cumulative ``{input_tokens, output_tokens, cached_input_tokens}`` for this provider."""
-        return {
-            "input_tokens": self._usage.input_tokens,
-            "output_tokens": self._usage.output_tokens,
-            "cached_input_tokens": self._usage.cached_input_tokens,
-        }
+        with self._usage._lock:
+            return {
+                "input_tokens": self._usage.input_tokens,
+                "output_tokens": self._usage.output_tokens,
+                "cached_input_tokens": self._usage.cached_input_tokens,
+            }
 
     def get_usage_by_model(self) -> dict[str, dict[str, int]]:
         """Return per-model token usage as ``{model: {input_tokens, output_tokens}}``."""
-        return {k: dict(v) for k, v in self._usage.by_model.items()}
+        with self._usage._lock:
+            return {k: dict(v) for k, v in self._usage.by_model.items()}
 
     def reset_usage(self) -> None:
         """Reset usage counters. Useful for tests and per-run accounting."""

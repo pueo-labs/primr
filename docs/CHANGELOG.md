@@ -52,8 +52,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   numbered `[N]` citations and titled Markdown references in calibration and run
   summaries, fix `CitationStyle.SIDECAR` DOCX appendix omission, and fix
   `primr skills --plan-only` to `--from-plan` handoff and temp-dir cleanup.
+- Harden concurrency, MCP skill-pack/strategy execution, and output handling:
+  relocate ephemeral MCP skill plans into validated output directories before
+  registration, validate MCP `report_path` before consuming approval tokens,
+  accept `from_plan_path` and owned report files, guard unpriced models and
+  move skill-pack cost checks inside optional paid phases, serialize in-process
+  MCP `generate_strategy` budgets with a request-start spend baseline, lock
+  shared circuit-breaker/provider/client usage and singleton initialization,
+  offload sync SDK calls and capture `CancelledError` and `Interaction.usage`
+  in `ResearchNodeExecutor`, harden `extract_json`, coherence parsing, trigger
+  verdict booleans, Cowork manifest `packageName`, `PricingConfig` defaults,
+  `google/gemini-4-argon` expiration, `grade_pairwise.py` default judges, and
+  the OpenClaw image source label.
 
 ### Security
+
+- Replace `fnmatch` with exact case-insensitive Host/Origin allowlist matching
+  in A2A HTTP transport (fixing IPv6 loopback `[::1]` handling and spoof
+  bypass), enforce `require_model_calls_allowed` on remote skill-pack image
+  generators and model expiration on xAI browse, and apply symlink-safe atomic
+  writes and resolved `WORKING_DIR` zip paths in `output_utils.py` and
+  `role_brief.py`.
 
 - Harden `.github/workflows/scorecard.yml` with minimal read permissions and
   15-minute job timeout, and update remaining repository links in
