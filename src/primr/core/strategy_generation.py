@@ -106,13 +106,15 @@ def build_strategy_prompt_from_yaml(
             prompt_parts.append("")
 
     if discovery_notes_content:
+        from primr.utils.content_sanitizer import fence_untrusted
+
         prompt_parts.extend(
             [
                 "## DISCOVERY NOTES (INTERNAL INSIGHTS)",
                 "You have access to internal discovery notes from conversations with the company.",
                 "Use these to ground your recommendations in their actual situation:",
                 "",
-                discovery_notes_content,
+                fence_untrusted("DISCOVERY_NOTES", discovery_notes_content),
                 "",
             ]
         )

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from ..config.models import PrimrModels
+from ..utils.content_sanitizer import fence_untrusted
 from .error_handler import QAErrorHandler, safe_qa_operation
 from .json_parser import SimpleJSONParser
 from .models import ReportContent
@@ -268,7 +269,7 @@ Section Breakdown:
 {sections_text}
 
 REPORT CONTENT:
-{report.content}
+{fence_untrusted("REPORT_CONTENT", report.content)}
 
 Based on your analysis, provide your assessment in this exact JSON format:
 {{

@@ -32,12 +32,54 @@ class BoundedHTTPTransport(httpx.HTTPTransport):
             response.close()
 
 
+_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
+_NO_BODY_STATUSES = frozenset({204, 304})
+
+
+def _is_bodiless_response(status_code: int | None, headers: Mapping[str, str]) -> bool:
+    """Return True when HTTP semantics do not require decoding a body."""
+    if status_code in _NO_BODY_STATUSES:
+        return True
+    if status_code in _REDIRECT_STATUSES:
+        return bool(headers.get("location") or headers.get("Location"))
+    return False
+
+
+def _check_declared_length(headers: Mapping[str, str], limit: int) -> None:
+    declared = headers.get("content-length")
+    if declared is not None and (not declared.isascii() or not declared.isdecimal()):
+        raise ValueError("Invalid response Content-Length")
+    if declared is not None and int(declared) > limit:
+        raise ValueError("HTTP response exceeds transfer limit")
+
+
+def _drain_bounded_raw(response: httpx.Response, limit: int, deadline: float) -> bytes:
+    """Enforce transfer limit and deadline on bodiless responses without decoding."""
+    _check_declared_length(response.headers, limit)
+    if response.is_stream_consumed:
+        if len(response.content) > limit or time.monotonic() >= deadline:
+            raise ValueError("Buffered HTTP response exceeds its budget")
+        return b""
+    transferred = 0
+    for raw in response.iter_raw():
+        if time.monotonic() >= deadline:
+            raise TimeoutError("HTTP response deadline exceeded")
+        transferred += len(raw)
+        if transferred > limit:
+            raise ValueError("HTTP response exceeds transfer limit")
+    if time.monotonic() >= deadline:
+        raise TimeoutError("HTTP response deadline exceeded")
+    return b""
+
+
 def read_bounded_body(response: httpx.Response, limit: int, deadline: float) -> bytes:
     """Read identity, gzip or deflate without HTTPX's unbounded decoder.
 
     Socket timeouts still apply to individual blocking operations. The deadline
     is checked at each raw read; OS DNS resolution has its own timeout policy.
     """
+    if _is_bodiless_response(getattr(response, "status_code", None), response.headers):
+        return _drain_bounded_raw(response, limit, deadline)
     _content_encoding(response.headers, limit)
     if response.is_stream_consumed:
         if len(response.content) > limit or time.monotonic() >= deadline:
@@ -47,11 +89,7 @@ def read_bounded_body(response: httpx.Response, limit: int, deadline: float) -> 
 
 
 def _content_encoding(headers: Mapping[str, str], limit: int) -> str:
-    declared = headers.get("content-length")
-    if declared is not None and (not declared.isascii() or not declared.isdecimal()):
-        raise ValueError("Invalid response Content-Length")
-    if declared is not None and int(declared) > limit:
-        raise ValueError("HTTP response exceeds transfer limit")
+    _check_declared_length(headers, limit)
     encoding = headers.get("content-encoding", "identity").strip().lower()
     if encoding not in {"identity", "gzip", "deflate"}:
         raise ValueError("Unsupported response content encoding")

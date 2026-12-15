@@ -35,8 +35,18 @@ logger = get_logger("ai.providers.bedrock")
 
 DEFAULT_RETRIES = 4
 BACKOFF_CAP_SECONDS = 60.0
-_THROTTLE_MARKERS = ("throttl", "too many requests", "rate exceeded", "serviceunavailable")
-_QUOTA_MARKERS = ("quota", "limit exceeded", "no capacity", "not authorized to access")
+_THROTTLE_MARKERS = (
+    "throttl",
+    "too many requests",
+    "rate exceeded",
+    "rate limit",
+    "serviceunavailable",
+    "internalserverexception",
+    "modeltimeoutexception",
+    "readtimeout",
+    "timed out",
+)
+_QUOTA_MARKERS = ("quota", "no capacity", "not authorized to access", "accessdenied")
 
 
 def _resolve_region() -> str | None:
@@ -114,7 +124,17 @@ class BedrockProvider(Provider):
             raise ProviderUnavailableError(
                 "No AWS region configured. Set AWS_REGION for the Bedrock provider."
             )
-        self._runtime = boto3.client("bedrock-runtime", region_name=region)
+        client_kwargs: dict[str, Any] = {"region_name": region}
+        try:
+            from botocore.config import Config as BotoConfig
+
+            client_kwargs["config"] = BotoConfig(
+                read_timeout=300,
+                retries={"max_attempts": 1},
+            )
+        except Exception:
+            pass
+        self._runtime = boto3.client("bedrock-runtime", **client_kwargs)
         return self._runtime
 
     def _control_client(self) -> Any:
@@ -162,16 +182,24 @@ class BedrockProvider(Provider):
         retries: int = DEFAULT_RETRIES,
         **provider_kwargs: Any,
     ) -> ChatResponse:
+        from primr.config.models import PrimrModels
         from primr.utils.model_policy import require_model_calls_allowed
 
         require_model_calls_allowed("bedrock chat")
+        PrimrModels.require_model_not_expired(model)
         client = self._runtime_client()
         system_blocks, converse_messages = self._split_messages(messages)
         if not converse_messages:
             raise RuntimeError("Bedrock call requires at least one non-system message")
 
+        model_config = PrimrModels.get_model_config(model)
+        effective_max_tokens = (
+            min(max_tokens, model_config.max_output_tokens)
+            if model_config is not None
+            else max_tokens
+        )
         inference_config: dict[str, Any] = {
-            "maxTokens": max_tokens,
+            "maxTokens": effective_max_tokens,
         }
         if not rejects_claude_sampling(model):
             inference_config["temperature"] = temperature
@@ -207,22 +235,22 @@ class BedrockProvider(Provider):
                 )
             except Exception as exc:
                 last_error = exc
-                text = str(exc).lower()
-                if any(marker in text for marker in _QUOTA_MARKERS):
-                    raise QuotaExhaustedError(
-                        "Bedrock quota/authorization error. Check model access grants, "
-                        "service quotas, or billing."
-                    ) from exc
-                if attempt < retries and any(marker in text for marker in _THROTTLE_MARKERS):
+                err_text = str(exc).lower()
+                if attempt < retries and any(marker in err_text for marker in _THROTTLE_MARKERS):
                     wait = min(BACKOFF_CAP_SECONDS, 5.0 * (2**attempt))
                     logger.warning(
-                        "Bedrock throttled, waiting %.0fs before retry %d/%d",
+                        "Bedrock transient error, waiting %.0fs before retry %d/%d",
                         wait,
                         attempt + 1,
                         retries + 1,
                     )
                     time.sleep(wait)
                     continue
+                if any(marker in err_text for marker in _QUOTA_MARKERS):
+                    raise QuotaExhaustedError(
+                        "Bedrock quota/authorization error. Check model access grants, "
+                        "service quotas, or billing."
+                    ) from exc
                 break
 
         raise RuntimeError(
@@ -240,10 +268,16 @@ class BedrockProvider(Provider):
     @staticmethod
     def _extract_usage(response: Any) -> tuple[int, int, int]:
         usage = response.get("usage", {}) if isinstance(response, dict) else {}
+        uncached_input = int(usage.get("inputTokens", 0) or 0)
+        output_tokens = int(usage.get("outputTokens", 0) or 0)
+        cache_read = int(usage.get("cacheReadInputTokens", 0) or 0)
+        cache_write = int(usage.get("cacheWriteInputTokens", 0) or 0)
+        # Bedrock Converse reports inputTokens as non-cached input only; sum
+        # uncached + cacheRead + cacheWrite so total input matches cost math.
         return (
-            int(usage.get("inputTokens", 0) or 0),
-            int(usage.get("outputTokens", 0) or 0),
-            int(usage.get("cacheReadInputTokens", 0) or 0),
+            uncached_input + cache_read + cache_write,
+            output_tokens,
+            cache_read,
         )
 
     # -----------------------------------------------------------------

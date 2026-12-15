@@ -107,7 +107,16 @@ class ReportLoader:
             logger.error(f"Report file does not exist: {report_path}")
             return None
 
+        max_report_bytes = 25 * 1024 * 1024
         try:
+            if report_path.stat().st_size > max_report_bytes:
+                logger.error(
+                    "Report file exceeds size limit (%d bytes): %s",
+                    max_report_bytes,
+                    report_path,
+                )
+                return None
+
             # Handle different file formats
             if report_path.suffix.lower() == ".txt":
                 content = self._load_txt_file(report_path)
@@ -156,8 +165,21 @@ class ReportLoader:
         return file_path.read_text(encoding="utf-8")
 
     def _load_docx_file(self, file_path: Path) -> str | None:
-        """Load content from DOCX file."""
+        """Load content from DOCX file after checking uncompressed ZIP bounds."""
+        import zipfile
+
+        max_uncompressed_bytes = 50 * 1024 * 1024
         try:
+            with zipfile.ZipFile(file_path, "r") as zf:
+                total_uncompressed = sum(info.file_size for info in zf.infolist())
+                if total_uncompressed > max_uncompressed_bytes:
+                    logger.error(
+                        "DOCX uncompressed content exceeds limit (%d bytes): %s",
+                        max_uncompressed_bytes,
+                        file_path,
+                    )
+                    return None
+
             # Try to import docx library
             try:
                 from docx import Document
@@ -179,27 +201,17 @@ class ReportLoader:
             return None
 
     def _load_pdf_file(self, file_path: Path) -> str | None:
-        """Load content from PDF file."""
+        """Load content from PDF file via the isolated, bounded PDF extractor."""
         try:
-            # Prefer actively maintained pypdf, fall back to PyPDF2 for compatibility.
-            try:
-                from pypdf import PdfReader
-            except ImportError:
-                try:
-                    from PyPDF2 import PdfReader
-                except ImportError:
-                    logger.warning("pypdf/PyPDF2 not available, cannot read PDF files")
-                    return None
+            from primr.data.pdf_extraction import MAX_PDF_BYTES, extract_pdf_text
 
-            with open(file_path, "rb") as file:
-                pdf_reader = PdfReader(file)
-                text_content = []
-
-                for page in pdf_reader.pages:
-                    text_content.append(page.extract_text() or "")
-
-                return "\n".join(text_content)
-
+            if file_path.stat().st_size > MAX_PDF_BYTES:
+                logger.error(
+                    "PDF report exceeds size limit (%d bytes): %s", MAX_PDF_BYTES, file_path
+                )
+                return None
+            raw_bytes = file_path.read_bytes()
+            return extract_pdf_text(raw_bytes)
         except Exception as e:
             logger.error(f"Failed to read PDF file {file_path}: {e}")
             return None

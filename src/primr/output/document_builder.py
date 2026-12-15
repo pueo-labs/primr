@@ -44,6 +44,7 @@ class DocumentBuilder:
         citations: list[dict[str, str]] | None = None,
         citation_style: CitationStyle = CitationStyle.NUMBERED,
         coverage: CollectionCoverage | None = None,
+        citations_already_processed: bool = False,
     ):
         """
         Initialize DocumentBuilder.
@@ -53,6 +54,7 @@ class DocumentBuilder:
             section_results: Dict mapping section_key to content string
             citations: Optional list of citation dicts with 'text', 'url', 'title' keys
             citation_style: Citation formatting style (NUMBERED, INLINE, SIDECAR)
+            citations_already_processed: Skip re-running CitationProcessor when caller already ran it
         """
         self.coverage = coverage
         self.company_name = company_name
@@ -70,8 +72,8 @@ class DocumentBuilder:
         # Citation processor for numbered references
         self.citation_processor = CitationProcessor(style=citation_style)
 
-        # Process sections through citation processor (unless INLINE style)
-        if citation_style != CitationStyle.INLINE:
+        # Process sections through citation processor (unless INLINE or already processed)
+        if citation_style != CitationStyle.INLINE and not citations_already_processed:
             self._process_citations()
 
         # Polish elements
@@ -104,7 +106,8 @@ class DocumentBuilder:
         self._add_executive_summary()
         self._add_table_of_contents()
         self._add_chapters()
-        self._add_sources_appendix()
+        if self.citation_style != CitationStyle.SIDECAR:
+            self._add_sources_appendix()
         if self.coverage is not None:
             add_docx_collection_note(self.document, self.coverage)
         self._add_headers_footers()

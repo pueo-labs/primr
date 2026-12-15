@@ -883,15 +883,18 @@ class ResearchOrchestrator:
         Returns:
             Path to working directory
         """
-        safe_name = (company_name.lower().replace(" ", "_").replace("/", "_").replace("\\", "_"))[
-            :50
-        ]
+        from primr.utils.validators import sanitize_for_filename
+
+        safe_name = sanitize_for_filename(company_name.lower(), max_length=50).replace(" ", "_")
 
         self._working_dir_sequence += 1
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-        working_dir = self._config.output_dir / (
-            f"{safe_name}_{timestamp}_{self._working_dir_sequence:04d}"
-        )
+        base_dir = self._config.output_dir.resolve()
+        working_dir = (
+            base_dir / f"{safe_name}_{timestamp}_{self._working_dir_sequence:04d}"
+        ).resolve()
+        if not working_dir.is_relative_to(base_dir):
+            raise ValueError(f"Working directory escapes output_dir: {company_name!r}")
         working_dir.mkdir(parents=True, exist_ok=True)
 
         return working_dir

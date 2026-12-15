@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 import re
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 
 MAX_RETRY_AFTER_SECONDS = 90.0
 
@@ -29,6 +31,16 @@ def extract_retry_after_seconds(error: Exception) -> float | None:
             retry_after = headers.get("Retry-After")
         if (seconds := _positive_finite_seconds(retry_after)) is not None:
             return seconds
+        if isinstance(retry_after, str) and retry_after.strip():
+            try:
+                retry_dt = parsedate_to_datetime(retry_after.strip())
+                if retry_dt.tzinfo is None:
+                    retry_dt = retry_dt.replace(tzinfo=UTC)
+                delta = (retry_dt - datetime.now(UTC)).total_seconds()
+                if (seconds := _positive_finite_seconds(delta)) is not None:
+                    return seconds
+            except (TypeError, ValueError, OverflowError):
+                pass
 
     match = re.search(
         r"retry after\s+(\d+(?:\.\d+)?(?:e[+-]?\d+)?)",
@@ -52,6 +64,7 @@ def is_billing_exhausted(error: Exception | str) -> bool:
     patterns = (
         "used all available credits" in text,
         "spending limit" in text,
+        "spend limit" in text,
         "credits" in text and "exhausted" in text,
         "insufficient credits" in text,
         "insufficient_quota" in text,
@@ -62,7 +75,14 @@ def is_billing_exhausted(error: Exception | str) -> bool:
 
 def is_daily_quota_exhausted(error: Exception | str) -> bool:
     """Return True when an error indicates daily quota or billing exhaustion."""
+    if is_billing_exhausted(error):
+        return True
     text = str(error).lower()
+    if any(
+        marker in text
+        for marker in ("per_minute", "per minute", "requests per minute", "tokens per minute")
+    ) and not any(marker in text for marker in ("per_day", "per day", "daily")):
+        return False
     patterns = (
         "resource_exhausted" in text and "per_day" in text,
         "resource_exhausted" in text and "quota" in text,
@@ -70,7 +90,6 @@ def is_daily_quota_exhausted(error: Exception | str) -> bool:
         "daily limit" in text,
         "rate limit exceeded" in text and "daily" in text,
         "requests per day" in text,
-        is_billing_exhausted(error),
     )
     return any(patterns)
 

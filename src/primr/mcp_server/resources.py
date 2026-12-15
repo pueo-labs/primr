@@ -124,6 +124,26 @@ def _json_contents(data: object) -> list[ReadResourceContents]:
     return [ReadResourceContents(content=json.dumps(data, indent=2), mime_type="application/json")]
 
 
+def _check_resource_rate_limit(
+    mcp_server: MCPServerContext,
+) -> list[ReadResourceContents] | None:
+    """Enforce read_resource rate limit; return error payload if throttled."""
+    rate_limiter = getattr(mcp_server, "rate_limiter", None)
+    if rate_limiter is None or not hasattr(rate_limiter, "check_and_record"):
+        return None
+    rate_result = rate_limiter.check_and_record(caller_client_id(mcp_server), "read_resource")
+    if getattr(rate_result, "allowed", True):
+        return None
+    retry_after = getattr(rate_result, "retry_after_seconds", 60)
+    return _json_contents(
+        {
+            "error": "rate_limit_exceeded",
+            "message": f"Rate limit exceeded. Retry after {retry_after}s.",
+            "retry_after_seconds": retry_after,
+        }
+    )
+
+
 def register_resources(server: Server, mcp_server: MCPServerContext) -> None:
     """Register all Primr resources with the MCP server."""
 
@@ -226,6 +246,9 @@ def register_resources(server: Server, mcp_server: MCPServerContext) -> None:
                     "message": "Resource reads require the 'read' scope.",
                 }
             )
+        rate_error = _check_resource_rate_limit(mcp_server)
+        if rate_error is not None:
+            return rate_error
 
         # Try agentic resources first
         agentic_result = read_agentic_resource(uri_str, mcp_server)
@@ -277,7 +300,7 @@ def register_resources(server: Server, mcp_server: MCPServerContext) -> None:
             if uri_str.startswith(f"{resource_uri}/"):
                 return reader(mcp_server, uri_str, client_id=caller_client_id(mcp_server))
         if uri_str.startswith(f"{STAGE_SCORECARD_SUMMARY_URI}/"):
-            return read_stage_scorecard_summary_resource(uri_str)
+            return read_stage_scorecard_summary_resource(uri_str, mcp_server=mcp_server)
         if uri_str == "primr://output/artifacts" or uri_str.startswith("primr://output/artifacts"):
             return _read_artifacts(mcp_server)
         elif uri_str == "primr://config" or uri_str.startswith("primr://config"):

@@ -56,6 +56,12 @@ def _is_quota_exhausted(error: Exception) -> bool:
     - HTTP 403 with billing-related error codes
     - HTTP 429 with daily limit indicators (not transient rate-limit)
     """
+    status_code = getattr(error, "status_code", None)
+    if status_code is None:
+        status_code = getattr(getattr(error, "response", None), "status_code", None)
+    if status_code == 402:
+        return True
+
     error_text = str(error).lower()
 
     # Billing / credit exhaustion markers
@@ -64,6 +70,7 @@ def _is_quota_exhausted(error: Exception) -> bool:
         "insufficient_quota",
         "credits",
         "spending limit",
+        "spend limit",
         "account_suspended",
         "payment",
     )
@@ -76,7 +83,7 @@ def _is_quota_exhausted(error: Exception) -> bool:
 
 def _is_retryable_status(status_code: int) -> bool:
     """Return True for HTTP status codes that are transient."""
-    return status_code in (429, 500, 502, 503, 504)
+    return status_code in (408, 429, 500, 502, 503, 504, 529)
 
 
 # Model families that reject sampling parameters (temperature/top_p/top_k) with
@@ -111,7 +118,8 @@ def _rejects_sampling_params(model: str) -> bool:
 
 def _supports_output_config_effort(model: str) -> bool:
     """Return True when ``model`` accepts ``output_config.effort``."""
-    return any(marker in model for marker in _OUTPUT_CONFIG_EFFORT_MODELS)
+    normalized = model.replace(".", "-")
+    return any(marker in normalized for marker in _OUTPUT_CONFIG_EFFORT_MODELS)
 
 
 def _rejects_manual_thinking_config(model: str) -> bool:
@@ -121,7 +129,8 @@ def _rejects_manual_thinking_config(model: str) -> bool:
 
 def _rejects_assistant_prefill(model: str) -> bool:
     """Return True when ``model`` 400s on final assistant prefill turns."""
-    return any(marker in model for marker in _ASSISTANT_PREFILL_REJECTORS)
+    normalized = model.replace(".", "-")
+    return any(marker in normalized for marker in _ASSISTANT_PREFILL_REJECTORS)
 
 
 def _has_assistant_prefill(messages: list[dict[str, Any]]) -> bool:
@@ -152,8 +161,9 @@ def _normalized_thinking_config(model: str, value: object) -> dict[str, Any] | N
         return dict(value)
 
     thinking_type = value.get("type")
+    normalized_model = model.replace(".", "-")
     if thinking_type == "disabled" and any(
-        marker in model for marker in CLAUDE_ALWAYS_THINKING_FAMILIES
+        marker in normalized_model for marker in CLAUDE_ALWAYS_THINKING_FAMILIES
     ):
         raise ValueError(f"Thinking cannot be disabled for Anthropic model {model}")
     if thinking_type in _ADAPTIVE_THINKING_TYPES:
@@ -273,7 +283,7 @@ class AnthropicProvider(Provider):
                 f"{self._api_key_env} is not set. The anthropic provider needs it."
             )
 
-        self._client = Anthropic(api_key=api_key)
+        self._client = Anthropic(api_key=api_key, max_retries=0, timeout=600.0)
         return self._client
 
     # -----------------------------------------------------------------
@@ -281,15 +291,14 @@ class AnthropicProvider(Provider):
     # -----------------------------------------------------------------
 
     def _translate_messages(
-        self, messages: list[dict[str, str]]
-    ) -> tuple[str | None, list[dict[str, Any]]]:
+        self, messages: list[dict[str, Any]]
+    ) -> tuple[str | list[dict[str, Any]] | None, list[dict[str, Any]]]:
         """Split system messages from conversation messages.
 
-        Returns (system_text, anthropic_messages) where system_text is
-        the concatenated system messages (or None) and anthropic_messages
-        is the user/assistant sequence in Anthropic's format.
+        Returns (system_payload, anthropic_messages) preserving structured
+        system content blocks (e.g., cache_control directives) when provided.
         """
-        system_parts: list[str] = []
+        system_parts: list[Any] = []
         anthropic_messages: list[dict[str, Any]] = []
 
         for msg in messages:
@@ -301,7 +310,19 @@ class AnthropicProvider(Provider):
             else:
                 anthropic_messages.append({"role": role, "content": content})
 
-        system_text = "\n\n".join(system_parts) if system_parts else None
+        system_payload: str | list[dict[str, Any]] | None
+        if not system_parts:
+            system_payload = None
+        elif any(isinstance(part, list) for part in system_parts):
+            blocks: list[dict[str, Any]] = []
+            for part in system_parts:
+                if isinstance(part, list):
+                    blocks.extend(part)
+                elif isinstance(part, str) and part:
+                    blocks.append({"type": "text", "text": part})
+            system_payload = blocks or None
+        else:
+            system_payload = "\n\n".join(str(part) for part in system_parts)
 
         # Anthropic requires the first message to be a user message.
         # If the conversation starts with an assistant message (e.g. from
@@ -309,7 +330,7 @@ class AnthropicProvider(Provider):
         if anthropic_messages and anthropic_messages[0].get("role") != "user":
             anthropic_messages.insert(0, {"role": "user", "content": "Continue."})
 
-        return system_text, anthropic_messages
+        return system_payload, anthropic_messages
 
     # -----------------------------------------------------------------
     # Chat
@@ -334,9 +355,11 @@ class AnthropicProvider(Provider):
         Raises QuotaExhaustedError on billing exhaustion (HTTP 403 with
         specific error codes or 429 with daily limit indicators).
         """
+        from primr.config.models import PrimrModels
         from primr.utils.model_policy import require_model_calls_allowed
 
         require_model_calls_allowed("anthropic chat")
+        PrimrModels.require_model_not_expired(model)
         if not messages:
             raise ValueError(
                 "AnthropicProvider.chat() requires at least one message. "
@@ -374,20 +397,25 @@ class AnthropicProvider(Provider):
         if system_text is not None:
             sdk_kwargs["system"] = system_text
 
-        # Pass through Anthropic-specific kwargs.
-        # NOTE: prompt caching is configured at the message-content level
-        # (cache_control directives inside content blocks), not as a top-level
-        # parameter — see module docstring.
-        if _supports_output_config_effort(model):
-            if "output_config" in provider_kwargs:
-                output_config = dict(provider_kwargs["output_config"])
-                if "effort" in output_config:
+        # Pass through Anthropic-specific kwargs (including top-level
+        # cache_control for automatic caching in API 2026-10-21 and
+        # output_config.format for structured outputs on any model).
+        if "cache_control" in provider_kwargs and isinstance(
+            provider_kwargs["cache_control"], dict
+        ):
+            sdk_kwargs["cache_control"] = dict(provider_kwargs["cache_control"])
+
+        if "output_config" in provider_kwargs:
+            output_config = dict(provider_kwargs["output_config"])
+            if "effort" in output_config:
+                if _supports_output_config_effort(model):
                     output_config["effort"] = _validated_effort(output_config["effort"])
+                else:
+                    output_config.pop("effort", None)
+            if output_config:
                 sdk_kwargs["output_config"] = output_config
-            elif "effort" in provider_kwargs:
-                sdk_kwargs["output_config"] = {
-                    "effort": _validated_effort(provider_kwargs["effort"])
-                }
+        elif "effort" in provider_kwargs and _supports_output_config_effort(model):
+            sdk_kwargs["output_config"] = {"effort": _validated_effort(provider_kwargs["effort"])}
 
         if "thinking" in provider_kwargs:
             thinking_config = _normalized_thinking_config(model, provider_kwargs["thinking"])
@@ -463,6 +491,7 @@ class AnthropicProvider(Provider):
                     input_tokens=input_tokens,
                     output_tokens=output_tokens,
                     cached_input_tokens=cached_input_tokens,
+                    response_status="refusal" if stop_reason == "refusal" else None,
                 )
 
             except Exception as e:

@@ -21,6 +21,7 @@ from math import isfinite
 from typing import Any
 
 from primr.ai.error_policy import extract_retry_after_seconds as _extract_retry_after_seconds
+from primr.ai.genai_factory import accepts_sampling_parameters
 from primr.ai.openai_compatible_client import default_ollama_reasoning_effort
 from primr.ai.openai_transport import create_openai_sdk_client as create_openai_sdk_client
 from primr.ai.provider_availability import LocalCapacityBusyError
@@ -30,6 +31,8 @@ from primr.ai.providers.base import (
     Provider,
     ProviderUnavailableError,
 )
+from primr.config.anthropic_models import rejects_claude_sampling
+from primr.config.models import PrimrModels
 from primr.config.openai_models import OPENAI_PAID_CACHE_WRITE_MODELS
 from primr.utils.logging_config import get_logger
 from primr.utils.model_policy import require_model_calls_allowed
@@ -78,6 +81,8 @@ def _is_retryable_error(error: Exception) -> bool:
         status_code = getattr(getattr(error, "response", None), "status_code", None)
     if status_code in (408, 429) or (isinstance(status_code, int) and 500 <= status_code <= 599):
         return True
+    if isinstance(status_code, int) and 400 <= status_code < 500:
+        return False
 
     error_type = type(error)
     if error_type.__module__.startswith("openai") and error_type.__name__ in {
@@ -110,9 +115,11 @@ def _is_retryable_error(error: Exception) -> bool:
 
 
 def _is_temperature_unsupported(error: Exception) -> bool:
-    """Return True for the OpenAI 400 raised when a model rejects a custom
-    temperature (reasoning tiers like gpt-5.5 / o-series only allow the default)."""
+    """Return True for provider 400/404 errors raised when a model rejects a custom
+    temperature (reasoning tiers like gpt-5.5 / o-series or OpenRouter strict routing)."""
     text = str(error).lower()
+    if "no endpoints found that can handle the requested parameters" in text:
+        return True
     if "temperature" not in text:
         return False
     return (
@@ -326,7 +333,7 @@ class OpenAICompatibleProvider(Provider):
         ):
             if key in provider_kwargs:
                 sdk_kwargs[key] = provider_kwargs[key]
-        output_key = "max_completion_tokens" if self.name == "openai" else "max_tokens"
+        output_key = "max_completion_tokens" if self.name in {"openai", "foundry"} else "max_tokens"
         sdk_kwargs[output_key] = max_tokens
         if extra_body:
             sdk_kwargs["extra_body"] = extra_body
@@ -341,19 +348,17 @@ class OpenAICompatibleProvider(Provider):
         call_kwargs: dict[str, Any],
     ) -> Any:
         """Issue one request using Responses or Chat Completions."""
+        billing_model = model
+        if self.name == "foundry" and model == os.getenv("AZURE_OPENAI_DEPLOYMENT", "").strip():
+            billing_model = os.getenv("AZURE_FOUNDRY_PRICE_AS", "").strip() or model
+        if self.name in {"openai", "foundry"} and billing_model in OPENAI_PAID_CACHE_WRITE_MODELS:
+            # No developer breakpoints are emitted by the Primr text pipeline.
+            # Explicit-only mode prevents automatic paid writes or prewarming
+            # on both Responses and Chat Completions endpoints.
+            extra_body = dict(call_kwargs.get("extra_body") or {})
+            extra_body["prompt_cache_options"] = {"mode": "explicit"}
+            call_kwargs["extra_body"] = extra_body
         if self._api_style == "responses":
-            billing_model = model
-            if self.name == "foundry" and model == os.getenv("AZURE_OPENAI_DEPLOYMENT", "").strip():
-                billing_model = os.getenv("AZURE_FOUNDRY_PRICE_AS", "").strip() or model
-            if (
-                self.name in {"openai", "foundry"}
-                and billing_model in OPENAI_PAID_CACHE_WRITE_MODELS
-            ):
-                # No developer breakpoints are emitted by the Primr text pipeline.
-                # Explicit-only mode prevents automatic paid writes or prewarming.
-                extra_body = dict(call_kwargs.get("extra_body") or {})
-                extra_body["prompt_cache_options"] = {"mode": "explicit"}
-                call_kwargs["extra_body"] = extra_body
             return client.responses.create(model=model, input=messages, **call_kwargs)
         return client.chat.completions.create(
             model=model,
@@ -382,7 +387,13 @@ class OpenAICompatibleProvider(Provider):
 
         usage = getattr(response, "usage", None)
         if usage is None:
-            return ChatResponse(text=text)
+            return ChatResponse(
+                text=text,
+                response_status=str(response_status) if response_status is not None else None,
+                incomplete_reason=(
+                    str(incomplete_reason) if incomplete_reason is not None else None
+                ),
+            )
 
         if self._api_style == "responses":
             input_tokens = getattr(usage, "input_tokens", 0) or 0
@@ -430,8 +441,16 @@ class OpenAICompatibleProvider(Provider):
         xAI prompt-cache extension. Unknown provider-specific knobs are ignored.
         """
         require_model_calls_allowed(f"{self.name} chat")
+        PrimrModels.require_model_not_expired(model)
         client = self._get_client()
         capacity_retry_attempt = provider_kwargs.pop("capacity_retry_attempt", 0)
+        omit_temperature = bool(provider_kwargs.pop("omit_temperature", False))
+        if not omit_temperature and self.name == "openrouter":
+            native_model = model.split("/", 1)[-1]
+            if rejects_claude_sampling(model) or (
+                model.startswith("google/") and not accepts_sampling_parameters(native_model)
+            ):
+                omit_temperature = True
 
         sdk_kwargs = self._build_sdk_kwargs(provider_kwargs, max_tokens=max_tokens)
 
@@ -439,7 +458,6 @@ class OpenAICompatibleProvider(Provider):
         # OpenAI reasoning tiers (gpt-5.5, o-series, ...) reject a non-default
         # temperature with a 400. We can't reliably enumerate which models do, so
         # we send temperature optimistically and drop it on that specific error.
-        omit_temperature = False
         attempt = 0
         while attempt <= retries:
             try:

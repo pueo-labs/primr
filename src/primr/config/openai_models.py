@@ -1,6 +1,7 @@
 """OpenAI standard API rates and context tiers, verified 2026-10-22.
 
 GPT-6.2 registration and the GPT-5.6 Sol schedule were rechecked on 2026-12-04.
+GPT-6.3 Astra registration verified on 2026-12-15 (released 2026-12-11).
 Shutdown dates and replacements verified 2026-10-27.
 
 https://developers.openai.com/api/docs/pricing
@@ -161,6 +162,7 @@ def build_openai_models() -> dict[str, ModelConfig]:
     )
     # Standard USD rates; >272K prompts reprice the full request.
     for key, name, display, input_rate, output_rate, cached_rate in (
+        ("OPENAI_GPT_6_3_ASTRA", "gpt-6.3-astra", "GPT-6.3 Astra", 8.0, 40.0, 0.4),
         ("OPENAI_GPT_6_2_ASTRA", "gpt-6.2-astra", "GPT-6.2 Astra", 8.0, 40.0, 0.4),
         ("OPENAI_GPT_6_2_SOL", "gpt-6.2-sol", "GPT-6.2 Sol", 2.0, 10.0, 0.1),
         ("OPENAI_GPT_6_ASTRA", "gpt-6-astra", "GPT-6 Astra", 10.0, 50.0, 1.0),
@@ -223,6 +225,7 @@ OPENAI_PAID_CACHE_WRITE_MODELS = frozenset(
         "gpt-5.6-sol",
         "gpt-5.6-terra",
         "gpt-5.6-luna",
+        "gpt-6.3-astra",
         "gpt-6.2-astra",
         "gpt-6.2-sol",
         "gpt-6-astra",

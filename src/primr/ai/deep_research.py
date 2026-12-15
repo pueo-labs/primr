@@ -57,7 +57,9 @@ genai = _google_genai
 warnings.filterwarnings("ignore", message=".*experimental.*", module="google.genai")
 
 from primr.ai.deep_research_execution import (
+    TERMINAL_STATUSES,
     AcceptedInteractionError,
+    extract_interaction_error,
     poll_interaction_until_terminal,
     run_resilient_without_duplicate,
 )
@@ -521,13 +523,12 @@ class DeepResearchClient:
                             f"Deep research polling failed: {e}", model=self.AGENT_ID
                         ) from e
 
-                status = interaction.status
+                status = str(getattr(interaction, "status", "") or "").lower()
 
                 if status == "completed":
                     content = self._extract_content(interaction)
                     citations = self._extract_citations(interaction)
                     search_count = self._extract_search_queries_count(interaction)
-
                     result = ResearchResult(
                         content=content,
                         citations=citations,
@@ -536,22 +537,20 @@ class DeepResearchClient:
                         status=ResearchStatus.COMPLETED,
                         search_queries_count=search_count,
                     )
-
                     logger.info(
                         f"Research completed in {result.duration_seconds:.0f}s, {search_count} searches"
                     )
                     return result
 
-                elif status == "failed":
-                    error_msg = getattr(interaction, "error", "Unknown error")
-                    logger.error(f"Research failed: {error_msg}")
-
+                elif status in TERMINAL_STATUSES:
+                    error_msg = extract_interaction_error(interaction)
+                    logger.error(f"Research failed ({status}): {error_msg}")
                     return ResearchResult(
                         content="",
                         interaction_id=interaction_id,
                         duration_seconds=time.time() - start_time,
                         status=ResearchStatus.FAILED,
-                        error=str(error_msg),
+                        error=error_msg,
                     )
 
                 # Still in progress - show phase changes and periodic updates
@@ -1256,7 +1255,7 @@ Frame everything as hypotheses to explore, not conclusions."""
                     error=f"Polling timed out after {elapsed:.0f}s. Job may still be running. Use 'primr --check-jobs' to check status.",
                 )
 
-            if interaction.status == "completed":
+            if str(getattr(interaction, "status", "") or "").lower() == "completed":
                 content = self._extract_content(interaction)
                 citations = self._extract_citations(interaction)
                 search_count = self._extract_search_queries_count(interaction)
@@ -1272,7 +1271,7 @@ Frame everything as hypotheses to explore, not conclusions."""
                     search_queries_count=search_count,
                 )
 
-            error_msg = getattr(interaction, "error", "Unknown error")
+            error_msg = extract_interaction_error(interaction)
             logger.error(f"Research failed: {error_msg}")
             return ResearchResult(
                 content="",
@@ -2160,14 +2159,12 @@ class DeepResearchOrchestrator:
             ),
         )
 
-        status = interaction.status
+        status = str(getattr(interaction, "status", "") or "").lower()
         if status == "completed":
             content = self._extract_content(interaction)
             citations = self._extract_citations(interaction)
             search_queries_count = self._extract_search_queries_count(interaction)
-
             logger.info(f"Deep Research completed in {elapsed:.0f}s")
-
             return ResearchResult(
                 content=content,
                 citations=citations,
@@ -2177,7 +2174,7 @@ class DeepResearchOrchestrator:
                 search_queries_count=search_queries_count,
             )
 
-        error_msg = getattr(interaction, "error", "Unknown error")
+        error_msg = extract_interaction_error(interaction)
         return ResearchResult(
             content="",
             interaction_id=interaction_id,
@@ -3109,10 +3106,11 @@ use a descriptive subtitle if needed."""
             if hasattr(response, "text") and response.text:
                 content = response.text.strip()
             elif hasattr(response, "parts"):
-                text_parts = []
-                for part in response.parts:
-                    if hasattr(part, "text") and part.text:
-                        text_parts.append(part.text)
+                text_parts = [
+                    part.text
+                    for part in response.parts
+                    if getattr(part, "thought", False) is not True and getattr(part, "text", None)
+                ]
                 content = "\n".join(text_parts).strip()
 
             duration = time.time() - start_time

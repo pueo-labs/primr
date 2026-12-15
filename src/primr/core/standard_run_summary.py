@@ -22,11 +22,11 @@ def finalize_standard_run(
 ) -> float:
     """Persist one standard run's exact token and flat-task cost components."""
 
-    from primr.ai.client import get_client
     from primr.core.deep_budget import deep_research_flat_cost
+    from primr.utils.run_budget import observed_session_usage
 
-    usage = get_client().get_usage_summary()
-    pipeline_cost = usage.get("total_cost", 0.0)
+    usage = observed_session_usage()
+    pipeline_cost = float(usage.get("total_cost", 0.0))
     strategy_cost = deep_research_flat_cost(strategy.deep_research_tasks_started)
     vendor_refresh_cost = deep_research_flat_cost(strategy.vendor_refresh_tasks_started)
     actual_cost = pipeline_cost + strategy_cost + vendor_refresh_cost
@@ -56,8 +56,8 @@ def finalize_standard_run(
     tracker.record_usage(
         mode=mode,
         company=display_name,
-        input_tokens=usage.get("total_input_tokens", 0),
-        output_tokens=usage.get("total_output_tokens", 0),
+        input_tokens=int(usage.get("total_input_tokens", 0)),
+        output_tokens=int(usage.get("total_output_tokens", 0)),
         duration_seconds=elapsed,
         pipeline_cost=pipeline_cost,
         deep_research_cost=strategy_cost,
@@ -69,8 +69,9 @@ def finalize_standard_run(
             company=display_name,
             mode=mode,
             duration_seconds=elapsed,
-            api_calls=usage.get("api_calls", 0),
-            total_tokens=usage.get("total_input_tokens", 0) + usage.get("total_output_tokens", 0),
+            api_calls=int(usage.get("call_count", usage.get("api_calls", 0))),
+            total_tokens=int(usage.get("total_input_tokens", 0))
+            + int(usage.get("total_output_tokens", 0)),
             sections_generated=sections_generated,
             output_path=docx_path,
         )

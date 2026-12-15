@@ -145,19 +145,55 @@ class A2AClient:
                 )
                 active_client = ephemeral_client
             try:
-                if method.upper() == "GET":
-                    resp = await active_client.get(
+                max_response_bytes = 5 * 1024 * 1024
+                if hasattr(active_client, "stream"):
+                    stream_kwargs: dict[str, Any] = {
+                        "headers": headers,
+                        "extensions": extensions,
+                    }
+                    if method.upper() != "GET":
+                        stream_kwargs["json"] = json_body
+                    async with active_client.stream(
+                        method.upper(),
                         resolution.request_url,
-                        headers=headers,
-                        extensions=extensions,
-                    )
+                        **stream_kwargs,
+                    ) as stream_resp:
+                        if stream_resp.status_code in (301, 302, 303, 307, 308):
+                            body_bytes = b""
+                        else:
+                            chunks = bytearray()
+                            async for chunk in stream_resp.aiter_bytes():
+                                if len(chunks) + len(chunk) > max_response_bytes:
+                                    raise A2AError(
+                                        f"A2A response exceeded {max_response_bytes} byte limit"
+                                    )
+                                chunks.extend(chunk)
+                            body_bytes = bytes(chunks)
+                        resp = httpx.Response(
+                            status_code=stream_resp.status_code,
+                            headers=stream_resp.headers,
+                            content=body_bytes,
+                            request=stream_resp.request,
+                        )
                 else:
-                    resp = await active_client.post(
-                        resolution.request_url,
-                        json=json_body,
-                        headers=headers,
-                        extensions=extensions,
-                    )
+                    if method.upper() == "GET":
+                        resp = await active_client.get(
+                            resolution.request_url,
+                            headers=headers,
+                            extensions=extensions,
+                        )
+                    else:
+                        resp = await active_client.post(
+                            resolution.request_url,
+                            json=json_body,
+                            headers=headers,
+                            extensions=extensions,
+                        )
+                    raw_content = getattr(resp, "content", None)
+                    if isinstance(raw_content, (bytes, bytearray)) and (
+                        len(raw_content) > max_response_bytes
+                    ):
+                        raise A2AError(f"A2A response exceeded {max_response_bytes} byte limit")
             finally:
                 if ephemeral_client is not None:
                     await ephemeral_client.aclose()
@@ -323,6 +359,8 @@ class A2AClient:
         stream_extensions = (
             {"sni_hostname": resolution.sni_hostname} if resolution.sni_hostname else None
         )
+        max_sse_frame_bytes = 1 * 1024 * 1024
+        max_sse_stream_bytes = 10 * 1024 * 1024
         async with client.stream(
             "POST",
             resolution.request_url,
@@ -332,8 +370,16 @@ class A2AClient:
         ) as response:
             response.raise_for_status()
             buffer = ""
+            total_bytes = 0
             async for chunk in response.aiter_text():
+                total_bytes += len(chunk.encode("utf-8", errors="ignore"))
+                if total_bytes > max_sse_stream_bytes:
+                    raise A2AError(f"A2A SSE stream exceeded {max_sse_stream_bytes} byte limit")
                 buffer += chunk
+                if len(buffer.encode("utf-8", errors="ignore")) > max_sse_frame_bytes:
+                    raise A2AError(
+                        f"A2A SSE event buffer exceeded {max_sse_frame_bytes} byte limit"
+                    )
                 while "\n\n" in buffer:
                     event_str, buffer = buffer.split("\n\n", 1)
                     for line in event_str.split("\n"):

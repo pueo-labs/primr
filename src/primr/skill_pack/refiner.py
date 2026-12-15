@@ -111,11 +111,13 @@ def refine_skill(
     reasoning_session: Any | None = None,
 ) -> Skill:
     """One refinement turn for one skill."""
+    from primr.utils.content_sanitizer import fence_untrusted
+
     prompt = load_skill_pack_prompt("refine_skill")
     user_msg = prompt.render(
         findings_table=_findings_table(findings),
-        current_draft_json=_skill_to_json(skill),
-        company_context=company_context,
+        current_draft_json=fence_untrusted("CURRENT_SKILL_DRAFT", _skill_to_json(skill)),
+        company_context=fence_untrusted("COMPANY_CONTEXT", company_context),
     )
 
     if reasoning_session is not None and hasattr(reasoning_session, "send"):
@@ -229,10 +231,12 @@ def run_pack_coherence_pass(
     overlaps/collisions matter for their use case. (Auto-fixing risks
     rewriting good skills based on noisy similarity signals.)
     """
+    from primr.utils.content_sanitizer import fence_untrusted
+
     prompt = load_skill_pack_prompt("pack_coherence")
     user_msg = prompt.render(
         company_name=pack.company_name,
-        pack_summary=_pack_summary(pack),
+        pack_summary=fence_untrusted("PACK_SUMMARY", _pack_summary(pack)),
     )
 
     if reasoning_session is not None and hasattr(reasoning_session, "send"):

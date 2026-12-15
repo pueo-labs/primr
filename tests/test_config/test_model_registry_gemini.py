@@ -161,7 +161,8 @@ def test_aliases_and_restricted_legacy_models_do_not_advertise_as_flagships():
     assert PrimrModels.is_latest_model("gemini-4-carbon")
     assert PrimrModels.is_latest_model("gemini-4-neon")
     assert PrimrModels.is_latest_model("gemini-4-hydrogen")
-    assert PrimrModels.is_latest_model("gemini-4-argon")
+    assert not PrimrModels.is_latest_model("gemini-4-argon")
+    assert not PrimrModels.is_latest_model("gemini-3-pro-image")
     assert PrimrModels.is_latest_model("gemini-3.8-flash")
     for name in (
         "gemini-3.7-flash",

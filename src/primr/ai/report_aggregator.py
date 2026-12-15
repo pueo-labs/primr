@@ -11,10 +11,15 @@ The aggregator:
 - Handles missing chapters gracefully
 """
 
+from __future__ import annotations
+
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from google.genai import types
 
 from primr.ai.genai_factory import default_genai_http_options
 
@@ -325,8 +330,16 @@ Document:
 """
 
         try:
+            from primr.ai.genai_factory import accepts_sampling_parameters
+            from primr.utils.model_policy import require_model_calls_allowed
+
+            require_model_calls_allowed("report aggregator smoothing")
+            PrimrModels.require_model_available(self.SMOOTHING_MODEL)
+            smooth_config: types.GenerateContentConfigDict = (
+                {"temperature": 0.2} if accepts_sampling_parameters(self.SMOOTHING_MODEL) else {}
+            )
             response = self._client.models.generate_content(
-                model=self.SMOOTHING_MODEL, contents=prompt, config={"temperature": 0.2}
+                model=self.SMOOTHING_MODEL, contents=prompt, config=smooth_config
             )
 
             smoothed = response.text or content

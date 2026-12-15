@@ -199,10 +199,17 @@ class QAIntegration:
             output_dir = self.output_dir
             output_dir.mkdir(exist_ok=True)
 
-            # Generate filename with timestamp
+            # Generate filename with timestamp (sanitized to stay inside output_dir)
+            from primr.utils.atomic_io import atomic_write_text
+            from primr.utils.validators import sanitize_for_filename
+
             timestamp = datetime.now().strftime("%m-%d-%Y_%H-%M-%S")
-            filename = f"{company_name.replace(' ', '_')}_QA_Report_{timestamp}.txt"
-            filepath = output_dir / filename
+            safe_company = sanitize_for_filename(company_name, max_length=120).replace(" ", "_")
+            filename = f"{safe_company}_QA_Report_{timestamp}.txt"
+            resolved_out = output_dir.resolve()
+            filepath = (resolved_out / filename).resolve()
+            if not filepath.is_relative_to(resolved_out):
+                raise ValueError(f"QA report path escapes output_dir: {company_name!r}")
 
             # Format the analysis report
             report_content = f"""Quality Assessment Report for {company_name}
@@ -269,8 +276,8 @@ ASSESSMENT CRITERIA EVALUATION
                     "\nNOTE: Analysis parsing encountered issues. Results may be incomplete.\n"
                 )
 
-            # Write to file
-            filepath.write_text(report_content, encoding="utf-8")
+            # Write atomically to file
+            atomic_write_text(filepath, report_content, encoding="utf-8")
             logger.info(f"Detailed QA analysis saved to: {filepath}")
 
         except Exception as e:

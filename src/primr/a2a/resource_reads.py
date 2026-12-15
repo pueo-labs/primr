@@ -142,7 +142,7 @@ async def handle_a2a_resource_read(
             spec=JOB_RESOURCE_READ_SPECS[skill_id],
         )
     if skill_id == "read_stage_scorecard":
-        return await _handle_stage_scorecard_summary(text, event_queue)
+        return await _handle_stage_scorecard_summary(text, event_queue, mcp_server=mcp_server)
     if skill_id in A2A_REPORT_RESOURCE_READ_SKILLS:
         return await _handle_report_read(
             text,
@@ -196,6 +196,8 @@ async def _handle_job_resource_summary(
 async def _handle_stage_scorecard_summary(
     text: str,
     event_queue: EventQueue,
+    *,
+    mcp_server: MCPServerContext | None = None,
 ) -> dict[str, Any]:
     eval_id = parse_eval_id(text)
     if not eval_id:
@@ -207,7 +209,10 @@ async def _handle_stage_scorecard_summary(
         await event_queue.enqueue_event(new_agent_text_message(json.dumps(payload)))
         return payload
 
-    contents = read_stage_scorecard_summary_resource(f"{STAGE_SCORECARD_SUMMARY_URI}/{eval_id}")
+    contents = read_stage_scorecard_summary_resource(
+        f"{STAGE_SCORECARD_SUMMARY_URI}/{eval_id}",
+        mcp_server=mcp_server,
+    )
     payload = _resource_payload(contents)
     await event_queue.enqueue_event(new_agent_text_message(json.dumps(payload, indent=2)))
     return payload if isinstance(payload, dict) else {"status": "scorecard_read"}

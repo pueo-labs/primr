@@ -102,6 +102,11 @@ def _is_daily_quota_exhausted(error: Exception) -> bool:
     error_text = str(error).lower()
     if "resource_exhausted" not in error_text:
         return False
+    if any(
+        marker in error_text
+        for marker in ("per_minute", "per minute", "requests per minute", "tokens per minute")
+    ) and not any(marker in error_text for marker in ("per_day", "per day", "daily")):
+        return False
     return "per_day" in error_text or ("quota" in error_text and "exceeded" in error_text)
 
 
@@ -258,6 +263,9 @@ class GeminiProvider(Provider):
         from primr.utils.model_policy import require_model_calls_allowed
 
         require_model_calls_allowed("gemini chat")
+        from primr.utils.model_policy import require_model_calls_allowed
+
+        require_model_calls_allowed("gemini search_and_summarize")
         PrimrModels.require_model_available(model)
         client = self._get_client()
         system_instruction, contents = self._split_messages(messages)
@@ -274,11 +282,12 @@ class GeminiProvider(Provider):
         streaming = bool(provider_kwargs.get("streaming", False))
 
         config_kwargs: dict[str, Any] = {
-            "thinking_config": _google_types.ThinkingConfig(
-                thinking_level=_google_types.ThinkingLevel(thinking_level.upper())
-            ),
             "max_output_tokens": max_tokens,
         }
+        if not model.startswith("gemini-2.5"):
+            config_kwargs["thinking_config"] = _google_types.ThinkingConfig(
+                thinking_level=_google_types.ThinkingLevel(thinking_level.upper())
+            )
         if accepts_sampling_parameters(model):
             config_kwargs["temperature"] = temperature
         if system_instruction:
@@ -306,11 +315,6 @@ class GeminiProvider(Provider):
                     )
                     text = (response.text or "").strip()
 
-                if not text:
-                    raise RuntimeError(
-                        "Gemini returned empty response (possible content filter or safety block)"
-                    )
-
                 input_tokens, output_tokens, cached_input_tokens = self._extract_usage(response)
                 if input_tokens or output_tokens:
                     self._record_usage(
@@ -318,6 +322,11 @@ class GeminiProvider(Provider):
                         input_tokens,
                         output_tokens,
                         cached_input_tokens=cached_input_tokens,
+                    )
+
+                if not text:
+                    raise RuntimeError(
+                        "Gemini returned empty response (possible content filter or safety block)"
                     )
 
                 logger.info(
@@ -390,6 +399,9 @@ class GeminiProvider(Provider):
         stale training knowledge). Returns ``None`` on an empty body. Usage is
         recorded through the same accounting seam as a normal call.
         """
+        from primr.utils.model_policy import require_model_calls_allowed
+
+        require_model_calls_allowed("gemini search_and_summarize")
         PrimrModels.require_model_available(model)
         client = self._get_client()
         config_kwargs: dict[str, Any] = {

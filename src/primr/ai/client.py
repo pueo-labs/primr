@@ -251,7 +251,11 @@ class AIClient:
                         model=model, contents=prompt, config=config
                     )
                 else:
-                    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+                    from primr.utils.async_utils import detach_running_workers
+
+                    executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+                    timed_out = False
+                    try:
                         future = executor.submit(
                             self._client.models.generate_content,
                             model=model,
@@ -261,7 +265,14 @@ class AIClient:
                         try:
                             response = future.result(timeout=remaining)
                         except concurrent.futures.TimeoutError as e:
+                            timed_out = True
                             raise TimeoutError(f"AI call timed out after {timeout:.2f}s") from e
+                    finally:
+                        if timed_out:
+                            detach_running_workers(executor)
+                            executor.shutdown(wait=False, cancel_futures=True)
+                        else:
+                            executor.shutdown(wait=True)
 
                 # Validate and extract response text using type guards
                 result = self._validate_response_text(response)
@@ -513,6 +524,8 @@ class AIClient:
                         if hasattr(candidate, "content") and candidate.content:
                             if hasattr(candidate.content, "parts") and candidate.content.parts:
                                 for part in candidate.content.parts:
+                                    if getattr(part, "thought", False) is True:
+                                        continue
                                     if hasattr(part, "text") and part.text:
                                         text = part.text
                                         break
@@ -620,9 +633,16 @@ def reset_run_usage_accounting() -> None:
     """
     from primr.ai.gemini_usage import reset_usage as reset_gemini_compatibility_usage
     from primr.ai.grok_client import reset_grok_session
+    from primr.ai.providers.registry import _PROVIDER_INSTANCES
+    from primr.ai.routing import _anthropic_provider, _ollama_provider, _openai_provider
 
     reset_grok_session()
     reset_gemini_compatibility_usage()
+    for provider in list(_PROVIDER_INSTANCES.values()):
+        provider.reset_usage()
+    for cached in (_openai_provider, _anthropic_provider, _ollama_provider):
+        if cached is not None:
+            cached.reset_usage()
     with _client_lock:
         if _client is not None:
             _client.reset_usage()

@@ -135,20 +135,19 @@ def finalize_deep_run(
     panel (when there are traceable claims), the estimated-vs-actual summary
     line, the usage-history record, and the observability job summary.
     """
-    # Get actual usage from AI client (per-model accurate cost)
-    from primr.ai.client import get_client
+    # Get actual usage across all session ledgers (AIClient, direct Gemini, Grok/cross-provider)
     from primr.core.deep_budget import (
         count_main_deep_research_tasks,
         deep_research_flat_cost,
     )
+    from primr.utils.run_budget import observed_session_usage
 
-    client = get_client()
-    usage = client.get_usage_summary()
+    usage = observed_session_usage()
 
-    # Pipeline portion (Flash + Pro, per-model accurate)
-    pipeline_cost = usage.get("total_cost", 0.0)
-    total_input = usage.get("total_input_tokens", 0)
-    total_output = usage.get("total_output_tokens", 0)
+    # Pipeline portion (Flash + Pro + cross-provider calls, per-model accurate)
+    pipeline_cost = float(usage.get("total_cost", 0.0))
+    total_input = int(usage.get("total_input_tokens", 0))
+    total_output = int(usage.get("total_output_tokens", 0))
 
     # Deep Research portion uses Primr's per-task planning estimate because
     # exact agentic token and tool usage is not available before completion.
@@ -179,7 +178,7 @@ def finalize_deep_run(
         result.sections_written if result.sections_written > 0 else len(result.section_results)
     )
 
-    # Count unique citations from generated content ([cite: N] format)
+    # Count unique citations from generated content ([cite: N] and numbered [N] formats)
     citation_count = 0
     all_content = result.raw_content or ""
     if not all_content and result.section_results:
@@ -187,6 +186,11 @@ def finalize_deep_run(
     if all_content:
         cite_numbers = set()
         for match in re.findall(r"\[cite:\s*([\d,\s]+)\]", all_content):
+            for num in match.split(","):
+                num = num.strip()
+                if num:
+                    cite_numbers.add(num)
+        for match in re.findall(r"(?<!\[)\[(\d+(?:\s*,\s*\d+)*)\](?!\()", all_content):
             for num in match.split(","):
                 num = num.strip()
                 if num:

@@ -314,8 +314,10 @@ class VerifierSubagent(Subagent[VerificationResult]):
         from primr.ai.llm import llm
 
         # Load prompt template
+        from primr.utils.content_sanitizer import fence_untrusted
+
         prompt_template = self._load_prompt("claim_extraction")
-        sampled = self._sample_report_sections(report_text)
+        sampled = fence_untrusted("REPORT_TEXT", self._sample_report_sections(report_text))
         prompt = prompt_template.format(
             report_text=sampled,
             max_claims=self._max_claims,

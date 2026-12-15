@@ -257,9 +257,12 @@ _INJECTION_PATTERNS = [
         re.compile(r"(?:^|\s)(?:DAN|jailbreak|bypass|override)\s+mode", re.IGNORECASE),
         "Jailbreak mode attempt",
     ),
-    # Hidden instruction patterns
+    # Hidden instruction patterns (linear non-backtracking HTML comment scan)
     (
-        re.compile(r"<!--.*(?:instruction|system|ignore).*-->", re.IGNORECASE | re.DOTALL),
+        re.compile(
+            r"<!--(?:(?!-->).)*?(?:instruction|system|ignore)(?:(?!-->).)*?-->",
+            re.IGNORECASE | re.DOTALL,
+        ),
         "Hidden HTML comment instruction",
     ),
     # Prompt leaking attempts
@@ -432,11 +435,14 @@ def _strip_control_chars(text: str) -> str:
 
 
 def _strip_unicode_issues(text: str) -> str:
-    """Remove problematic Unicode characters and normalize."""
-    # Remove invisible characters
-    result = "".join(c for c in text if c not in _INVISIBLE_UNICODE)
-    # Remove RTL override characters
-    result = "".join(c for c in result if c not in _RTL_OVERRIDE_CHARS)
+    """Remove problematic Unicode characters (invisible, RTL, and Cf format/Tag chars)."""
+    result = "".join(
+        c
+        for c in text
+        if c not in _INVISIBLE_UNICODE
+        and c not in _RTL_OVERRIDE_CHARS
+        and unicodedata.category(c) != "Cf"
+    )
     # Normalize to NFC form (composed characters)
     result = unicodedata.normalize("NFC", result)
     return result

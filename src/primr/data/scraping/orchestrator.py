@@ -12,9 +12,9 @@ The orchestrator manages:
 
 import contextlib
 import logging
-import os
 import random
 import re
+import threading
 import time
 from dataclasses import replace
 from urllib.parse import urlparse
@@ -230,14 +230,16 @@ class ScrapeOrchestrator:
         self.max_page_time = max_page_time
         self.max_consecutive_failures = max_consecutive_failures
 
-        # Per-host state tracking
+        # Per-host state tracking (guarded for concurrent scrape workers)
         self._host_states: dict[str, HostState] = {}
+        self._host_states_lock = threading.Lock()
 
     def _get_host_state(self, host: str) -> HostState:
         """Get or create host state."""
-        if host not in self._host_states:
-            self._host_states[host] = HostState(host=host)
-        return self._host_states[host]
+        with self._host_states_lock:
+            if host not in self._host_states:
+                self._host_states[host] = HostState(host=host)
+            return self._host_states[host]
 
     def _should_skip_tier(self, host: str, tier_name: str) -> bool:
         """Check if tier should be skipped for this host."""
@@ -266,30 +268,18 @@ class ScrapeOrchestrator:
 
     @contextlib.contextmanager
     def _browser_execution_env(self, host_state: HostState, tier_name: str, headed: bool = False):
-        """Temporarily apply adaptive browser settings for Playwright tiers."""
+        """Temporarily apply thread-safe adaptive browser settings for Playwright tiers."""
         if tier_name not in ADAPTIVE_BROWSER_TIERS:
             yield
             return
 
-        previous_headed = os.environ.get("PRIMR_BROWSER_HEADED")
-        previous_session = os.environ.get("PRIMR_BROWSER_SESSION_MODE")
-        try:
-            os.environ["PRIMR_BROWSER_SESSION_MODE"] = "persistent"
-            if headed:
-                os.environ["PRIMR_BROWSER_HEADED"] = "1"
-            elif previous_headed is None:
-                os.environ.pop("PRIMR_BROWSER_HEADED", None)
-            yield
-        finally:
-            if previous_session is None:
-                os.environ.pop("PRIMR_BROWSER_SESSION_MODE", None)
-            else:
-                os.environ["PRIMR_BROWSER_SESSION_MODE"] = previous_session
+        from .playwright_compat import browser_execution_overrides
 
-            if previous_headed is None:
-                os.environ.pop("PRIMR_BROWSER_HEADED", None)
-            else:
-                os.environ["PRIMR_BROWSER_HEADED"] = previous_headed
+        with browser_execution_overrides(
+            headed=True if headed else None,
+            session_mode="persistent",
+        ):
+            yield
 
     def _maybe_retry_browser_tier(
         self,
@@ -850,9 +840,6 @@ class ScrapeOrchestrator:
 
                 host_state.last_clearance_ts = datetime.now()
 
-            if tier_result.raw_content:
-                self.cache.set_raw(url, tier_result.raw_content)
-
             # Extract text - route by content type
             if tier_result.extracted_text and (
                 tier.name == "vision" or tier_result.render_snapshot
@@ -939,6 +926,8 @@ class ScrapeOrchestrator:
                     validation.reason,
                 )
 
+            if tier_result.raw_content:
+                self.cache.set_raw(url, tier_result.raw_content)
             if extracted:
                 self.cache.set_extracted(url, extracted)
 
@@ -1034,23 +1023,27 @@ class ScrapeOrchestrator:
 
     def get_host_state(self, host: str) -> HostState | None:
         """Get host state for inspection."""
-        return self._host_states.get(host)
+        with self._host_states_lock:
+            return self._host_states.get(host)
 
     def reset_host_state(self, host: str) -> None:
         """Reset host state (clear circuit breaker)."""
-        if host in self._host_states:
-            del self._host_states[host]
+        with self._host_states_lock:
+            self._host_states.pop(host, None)
 
     def reset_all_host_states(self) -> None:
         """Reset all host states."""
-        self._host_states.clear()
+        with self._host_states_lock:
+            self._host_states.clear()
 
     def get_stats(self) -> dict:
         """Get orchestrator statistics."""
+        with self._host_states_lock:
+            states = list(self._host_states.values())
         return {
             "tiers": [t.name for t in self.tiers],
-            "hosts_tracked": len(self._host_states),
-            "hosts_blocked": sum(1 for s in self._host_states.values() if s.hard_blocked),
+            "hosts_tracked": len(states),
+            "hosts_blocked": sum(1 for s in states if s.hard_blocked),
             "cache_stats": {
                 "raw_items": len(self.cache.raw_memory),
                 "extracted_items": len(self.cache.extracted_memory),

@@ -471,15 +471,34 @@ def test_real_openai_sdk_wire_disables_automatic_paid_cache_writes():
         ("google/gemini-4-carbon", (4.0, 20.0, 0.2), {"prompt": 4.0, "completion": 20.0}),
         ("google/gemini-4-neon", (3.0, 15.0, 0.15), {"prompt": 3.0, "completion": 15.0}),
         ("google/gemini-4-hydrogen", (1.5, 7.5, 0.075), {"prompt": 1.5, "completion": 7.5}),
-        ("google/gemini-4-argon", (4.0, 20.0, 0.2), {"prompt": 4.0, "completion": 20.0}),
         ("openai/gpt-6.2-sol", (2.0, 10.0, 0.1), {"prompt": 4.0, "completion": 15.0}),
         ("openai/gpt-6.2-astra", (8.0, 40.0, 0.4), {"prompt": 16.0, "completion": 60.0}),
+        ("openai/gpt-6.3-astra", (8.0, 40.0, 0.4), {"prompt": 16.0, "completion": 60.0}),
     ],
 )
 def test_openrouter_december_2026_flagship_rates_and_ceilings(model, rates, max_price):
     config = PrimrModels.get_model_config(model)
     assert config is not None
     assert config.provider == "openrouter"
-    assert config.standard_rates(date(2026, 12, 7)) == rates
+    assert config.standard_rates(date(2026, 12, 15)) == rates
     policy = _provider_policy(model)
     assert policy["max_price"] == max_price
+
+
+def test_openrouter_argon_superseded_and_38_flash_scheduled_2027_step():
+    argon = PrimrModels.get_model_config("google/gemini-4-argon")
+    assert argon is not None
+    assert argon.available is False
+    assert argon.replacement_model == "google/gemini-4-carbon"
+    with pytest.raises(ValueError, match="google/gemini-4-carbon"):
+        _provider_policy("google/gemini-4-argon")
+
+    flash = PrimrModels.get_model_config("google/gemini-3.8-flash")
+    assert flash is not None
+    assert flash.standard_rates(date(2026, 12, 31)) == (0.825, 4.125, 0.0825)
+    assert flash.standard_rates(date(2027, 1, 1)) == (1.65, 8.25, 0.165)
+
+    assert PrimrModels.is_latest_model("gpt-6.3-astra")
+    gpt63 = PrimrModels.get_model_config("gpt-6.3-astra")
+    assert gpt63 is not None
+    assert gpt63.standard_rates(date(2026, 12, 15)) == (8.0, 40.0, 0.4)

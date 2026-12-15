@@ -56,13 +56,22 @@ class AzureFoundryProvider(OpenAICompatibleProvider):
     """Azure AI Foundry via its OpenAI-compatible endpoint."""
 
     def __init__(self) -> None:
+        raw_style = os.getenv("AZURE_OPENAI_API_STYLE", "chat_completions").strip().lower()
         super().__init__(
             name="foundry",
             base_url=resolve_foundry_base_url() or _UNRESOLVED_BASE_URL,
             api_key_env=AZURE_FOUNDRY_API_KEY_ENV,
             billing_help_url="https://ai.azure.com/",
-            api_style=os.getenv("AZURE_OPENAI_API_STYLE", "chat_completions").strip(),
+            api_style=raw_style or "chat_completions",
         )
+
+    def _get_client(self) -> object:
+        if self._base_url == _UNRESOLVED_BASE_URL:
+            resolved = resolve_foundry_base_url()
+            if resolved:
+                self._base_url = resolved
+                self._client = None
+        return super()._get_client()
 
     def is_available(self) -> bool:
         """Available only when the key AND a resolvable base URL are configured."""

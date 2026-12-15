@@ -447,7 +447,7 @@ def plan_roles(
             company_stage=industry.company_stage,
             employee_estimate=industry.employee_estimate,
             classification_confidence=industry.confidence,
-            observed_roles_block=observed_block,
+            observed_roles_block=fence_untrusted("OBSERVED_ROLES", observed_block),
             recon_evidence=fence_untrusted("RECON_EVIDENCE", recon),
             research_evidence=fence_untrusted("RESEARCH_EVIDENCE", research),
             archetype_slugs=archetype_slugs,

@@ -89,7 +89,7 @@ def test_bedrock_chat_uses_converse_and_records_usage():
         temperature=0.5,
     )
     assert result.text == "answer"
-    assert result.input_tokens == 12
+    assert result.input_tokens == 14
     assert result.output_tokens == 7
     assert result.cached_input_tokens == 2
     call = fake.converse.call_args.kwargs

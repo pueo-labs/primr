@@ -40,11 +40,14 @@ def _assess_source_relevance(
         snippet = external_data[url][:500].replace("\n", " ")
         source_summaries.append(f"{i + 1}. {url}\n   {snippet}")
 
+    from primr.utils.content_sanitizer import fence_untrusted
+
     instructions = _source_relevance_instructions(company_name, len(url_list))
+    fenced_sources = fence_untrusted("EXTERNAL_SOURCES", "\n".join(source_summaries))
     prompt = f"""{instructions}
 
 SOURCES:
-{chr(10).join(source_summaries)}"""
+{fenced_sources}"""
     route: stage_routing.StageModelRoute | None = None
     usage_before: stage_routing.StageUsageByModel | None = None
     start_time = time.monotonic()

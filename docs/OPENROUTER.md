@@ -142,13 +142,14 @@ Primr supports an expanded set of pre-priced, verified models through OpenRouter
 | Provider / Family | Model identifier | Input / output per 1M tokens | Role suitability |
 |---|---|---|---|
 | Google | `google/gemini-4-carbon` | `$4.00 / $20.00` | Reasoning, Writing (premium flagship) |
-| Google | `google/gemini-4-neon` | `$2.00 / $12.00` | Reasoning, Writing |
-| Google | `google/gemini-4-hydrogen` | `$0.50 / $3.00` | Writing, Reasoning, Utility |
-| Google | `google/gemini-3.8-flash` | `$0.825 / $4.125` | Writing, Reasoning |
-| Google | `google/gemini-3.7-flash` | `$0.75 / $3.75` | Unavailable for new selections; use `google/gemini-3.8-flash` |
+| Google | `google/gemini-4-neon` | `$3.00 / $15.00` | Reasoning, Writing |
+| Google | `google/gemini-4-hydrogen` | `$1.50 / $7.50` | Writing, Reasoning, Utility |
+| Google | `google/gemini-3.8-flash` | `$0.825 / $4.125` (`$1.65 / $8.25` from 2027-01-01) | Writing, Reasoning |
+| Google | `google/gemini-3.7-flash` | `$0.75 / $3.75` | Unavailable for new selections; expires 2027-01-28 (use `google/gemini-3.8-flash`) |
 | Google | `google/gemini-3.5-flash-lite` | `$0.30 / $2.50` | Default utility |
 | Google | `google/gemini-3.1-flash-lite` | `$0.25 / $1.50` | Unavailable for new selections; use `google/gemini-3.5-flash-lite` |
 | Google | `google/gemini-2.5-flash-lite` | `$0.10 / $0.40` | Unavailable for new selections; use `google/gemini-3.5-flash-lite`. The row stays for historical quotes. |
+| OpenAI | `openai/gpt-6.3-astra` | `$8.00 / $40.00` | Reasoning (premium flagship) |
 | OpenAI | `openai/gpt-6.2-sol` | `$2.00 / $10.00` | Reasoning, Writing (flagship) |
 | OpenAI | `openai/gpt-6.2-astra` | `$8.00 / $40.00` | Reasoning (premium flagship) |
 | OpenAI | `openai/gpt-6.1-terra` | `$1.00 / $5.00` | Reasoning |
@@ -156,8 +157,8 @@ Primr supports an expanded set of pre-priced, verified models through OpenRouter
 | OpenAI | `openai/gpt-5.4-mini` | `$0.75 / $4.50` | Unavailable for new selections; use `openai/gpt-6.1-terra` |
 | OpenAI | `openai/gpt-5.4-nano` | `$0.20 / $1.25` | Unavailable for new selections; use `openai/gpt-6-luna` |
 | OpenAI | `openai/gpt-4.1-mini` | `$0.40 / $1.60` | Unavailable; OpenAI shuts it down 2027-01-14 (use `openai/gpt-6-luna`) |
-| Anthropic | `anthropic/claude-sonnet-5.5` | `$3.00 / $15.00` | Reasoning, Writing |
-| Anthropic | `anthropic/claude-haiku-5.5` | `$1.00 / $5.00` | Utility, Writing |
+| Anthropic | `anthropic/claude-sonnet-5.5` | `$2.00 / $10.00` | Reasoning, Writing |
+| Anthropic | `anthropic/claude-haiku-5.5` | `$0.10 / $0.50` (`$0.50 / $2.50` above 100K) | Utility, Writing |
 | Anthropic | `anthropic/claude-sonnet-4.6` | `$3.00 / $15.00` | Unavailable for new selections; use `anthropic/claude-sonnet-5.5` |
 | Anthropic | `anthropic/claude-haiku-4.5` | `$1.00 / $5.00` | Unavailable for new selections; use `anthropic/claude-haiku-5.5` |
 | DeepSeek | `deepseek/deepseek-v4.1-flash-1017` | `$0.30 / $1.20` | Default reasoning |

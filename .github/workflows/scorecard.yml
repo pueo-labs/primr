@@ -1,9 +1,9 @@
 name: Scorecard supply-chain security
 
-# OpenSSF Scorecard — an automated, external repo-health score (pinned
+# OpenSSF Scorecard: an automated, external repo-health score (pinned
 # dependencies, branch protection, token permissions, SAST, signed releases,
 # etc.). Results publish to the Security tab and the public OpenSSF dataset so
-# the README badge resolves. Runs on the default branch only — Scorecard scores
+# the README badge resolves. Runs on the default branch only; Scorecard scores
 # the repository, not individual PRs.
 
 on:
@@ -15,14 +15,17 @@ on:
   push:
     branches: [main]
 
-# Read-all at the top level; the analysis job elevates only what it needs.
-permissions: read-all
+# Top-level least privilege; the analysis job elevates only what it needs.
+permissions:
+  contents: read
 
 jobs:
   analysis:
     name: Scorecard analysis
     runs-on: ubuntu-26.04
+    timeout-minutes: 15
     permissions:
+      contents: read
       # Upload the SARIF result to code scanning.
       security-events: write
       # Publish results to the public OpenSSF dataset (powers the badge).

@@ -172,24 +172,35 @@ def _validate_from_jd_path(
             _error_response(f"from_jd_path rejected: {jd_result.error_message or 'invalid path'}"),
         )
     if not jd_result.resolved_path.is_file():
+        logger.warning("from_jd_path missing: %s", jd_result.resolved_path)
         return (
             None,
-            _error_response(f"from_jd_path does not exist: {jd_result.resolved_path}"),
+            _error_response("from_jd_path does not exist or is not a file"),
         )
     return str(jd_result.resolved_path), None
 
 
 def _pipeline_error_response(exc: Exception) -> TextContent:
-    """Map expected skill-pack pipeline exceptions to user-facing MCP errors."""
+    """Map expected skill-pack pipeline exceptions to safe user-facing MCP errors."""
+    from primr.skill_pack.saved_plan import SavedPlanValidationError
+    from primr.utils.security import mask_sensitive_data
+
+    logger.warning(
+        "Skill-pack pipeline error (%s): %s",
+        type(exc).__name__,
+        exc,
+    )
+    if isinstance(exc, SavedPlanValidationError):
+        return _error_response(f"Invalid input: {mask_sensitive_data(str(exc))}")
     if isinstance(exc, FileNotFoundError):
-        return _error_response(f"Evidence missing: {exc}")
+        return _error_response("Evidence missing: required skill-pack evidence file was not found.")
     if isinstance(exc, ValueError):
-        return _error_response(f"Invalid input: {exc}")
+        return _error_response("Invalid input: invalid skill-pack parameter.")
     if isinstance(exc, RuntimeError):
-        return _error_response(f"Pipeline failed: {exc}")
+        return _error_response("Pipeline failed: skill-pack pipeline execution failed.")
     if isinstance(exc, OSError):
-        return _error_response(f"Evidence IO failed: {exc}")
-    return _error_response(f"Unexpected error: {exc}")
+        return _error_response("Evidence IO failed: skill-pack filesystem operation failed.")
+    return _error_response("Unexpected error: skill-pack execution failed.")
 
 
 def _prepare_from_plan_path(
@@ -597,7 +608,8 @@ async def _handle_generate_skill_pack(
             ]
         working_dir = path_result.resolved_path
         if not working_dir.exists():
-            return [_error_response(f"report_path does not exist: {working_dir}")]
+            logger.warning("report_path missing: %s", working_dir)
+            return [_error_response("report_path does not exist")]
         cleanup_tempdir: Path | None = None
     else:
         from primr.skill_pack.evidence import collect_evidence
@@ -649,13 +661,14 @@ async def _handle_generate_skill_pack(
         register_generated_artifacts(mcp_server, generated)
     except (FileNotFoundError, ValueError, RuntimeError, OSError) as exc:
         return [_pipeline_error_response(exc)]
-    except Exception as exc:
+    except Exception:
         logger.exception("generate_skill_pack failed")
-        return [_error_response(f"Unexpected error: {exc}")]
+        return [_error_response("Skill-pack execution failed with an unexpected error.")]
     finally:
-        # Don't delete the temp evidence dir — useful for debugging. The OS
-        # will reap it on reboot. Tradeoff: extra disk vs forensic visibility.
-        _ = cleanup_tempdir
+        if cleanup_tempdir is not None and not config.plan_only:
+            import shutil
+
+            shutil.rmtree(cleanup_tempdir, ignore_errors=True)
 
     pack_report_md = ""
     if artifacts.report_md_path:

@@ -30,6 +30,8 @@ OPENROUTER_EXPIRATIONS = dict.fromkeys(
 # OpenAI shuts gpt-4.1-mini down on 2027-01-14 and names gpt-6-luna as its
 # replacement; Primr stops selecting the route now and keeps it for accounting.
 OPENROUTER_EXPIRATIONS["openai/gpt-4.1-mini"] = date(2027, 1, 14)
+# OpenRouter public catalog checked 2026-12-15 advertises 2027-01-28 expiration.
+OPENROUTER_EXPIRATIONS["google/gemini-3.7-flash"] = date(2027, 1, 28)
 
 
 def build_openrouter_models(
@@ -131,9 +133,15 @@ def build_openrouter_models(
             cost_per_1m_input_tokens_cached=0.0825,
             max_input_tokens=1048576,
             max_output_tokens=65536,
+            # Mirrors Google's 2027-01-01 2x standard rate step (1.1x regional ceiling).
+            price_change_date=date(2027, 1, 1),
+            cost_per_1m_input_tokens_after=1.65,
+            cost_per_1m_output_tokens_after=8.25,
+            cost_per_1m_input_tokens_cached_after=0.165,
         ),
         model_config_type(
             name="google/gemini-3.7-flash",
+            expiration_date=OPENROUTER_EXPIRATIONS["google/gemini-3.7-flash"],
             display_name="OpenRouter: Gemini 3.7 Flash",
             provider="openrouter",
             supports_thinking=True,
@@ -582,10 +590,12 @@ def build_openrouter_models(
             cost_per_1m_output_tokens_high=15.0,
             cost_per_1m_input_tokens_cached_high=0.2,
             tier_threshold_tokens=272000,
-            tier_threshold_inclusive=False,
+            tier_threshold_inclusive=True,
             supports_thinking=True,
             supports_tools=True,
             supports_multimodal=True,
+            cost_per_1m_input_tokens_write_ceiling=2.5,
+            cost_per_1m_input_tokens_write_ceiling_high=5.0,
         ),
         model_config_type(
             name="openai/gpt-6.2-astra",
@@ -600,10 +610,32 @@ def build_openrouter_models(
             cost_per_1m_output_tokens_high=60.0,
             cost_per_1m_input_tokens_cached_high=0.8,
             tier_threshold_tokens=272000,
-            tier_threshold_inclusive=False,
+            tier_threshold_inclusive=True,
             supports_thinking=True,
             supports_tools=True,
             supports_multimodal=True,
+            cost_per_1m_input_tokens_write_ceiling=10.0,
+            cost_per_1m_input_tokens_write_ceiling_high=20.0,
+        ),
+        model_config_type(
+            name="openai/gpt-6.3-astra",
+            display_name="OpenRouter: GPT-6.3 Astra",
+            provider="openrouter",
+            cost_per_1m_input_tokens=8.0,
+            cost_per_1m_output_tokens=40.0,
+            cost_per_1m_input_tokens_cached=0.4,
+            max_input_tokens=1050000,
+            max_output_tokens=128000,
+            cost_per_1m_input_tokens_high=16.0,
+            cost_per_1m_output_tokens_high=60.0,
+            cost_per_1m_input_tokens_cached_high=0.8,
+            tier_threshold_tokens=272000,
+            tier_threshold_inclusive=True,
+            supports_thinking=True,
+            supports_tools=True,
+            supports_multimodal=True,
+            cost_per_1m_input_tokens_write_ceiling=10.0,
+            cost_per_1m_input_tokens_write_ceiling_high=20.0,
         ),
         model_config_type(
             name="x-ai/grok-4.7",
@@ -710,6 +742,7 @@ def build_openrouter_models(
         "google/gemini-2.5-flash-lite": "google/gemini-3.5-flash-lite",
         "google/gemini-3.7-flash": "google/gemini-3.8-flash",
         "google/gemini-3.1-flash-lite": "google/gemini-3.5-flash-lite",
+        "google/gemini-4-argon": "google/gemini-4-carbon",
         "openai/gpt-5.4-mini": "openai/gpt-6.1-terra",
         "openai/gpt-5.4-nano": "openai/gpt-6-luna",
         "openai/gpt-5.6-luna": "openai/gpt-6-luna",

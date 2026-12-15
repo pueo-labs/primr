@@ -306,6 +306,7 @@ def get_or_generate_vendor_research_sync(
         result_paths.append(str(research_path))
         get_console().info(f"Using vendor research: {research_path.name} ({age_days}d old)")
         logger.info("Reusing vendor research file: %s (age: %dd)", research_path, age_days)
+        _notify_task_observer(task_observer, "completed")
     elif is_stale and not refresh_now:
         result_paths.append(str(research_path))
         get_console().warn(

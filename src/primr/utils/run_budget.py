@@ -105,28 +105,48 @@ def clear_run_budget() -> None:
         _active_budget = None
 
 
-def observed_session_spend() -> float:
-    """Current actual LLM spend for this process, in USD.
+def prepare_company_run_budget(max_cost_usd: float | None = None) -> None:
+    """Reset session usage and configure the optional per-company run budget."""
+    from primr.ai.client import reset_run_usage_accounting
 
-    Per-model xAI/cross-provider session cost plus both Gemini accounting
-    seams. Same accounting ``--budget`` checkpoints use, without importing
-    ``research_agent`` (that edge grows the first-party cycle).
+    clear_run_budget()
+    reset_run_usage_accounting()
+    if max_cost_usd is not None:
+        set_run_budget(max_cost_usd)
+
+
+def observed_session_usage() -> dict[str, float | int]:
+    """Current actual LLM spend, token totals, and call count for this process.
+
+    Aggregates per-model xAI/cross-provider session usage plus both Gemini
+    accounting seams (legacy AIClient and direct provider ledger).
     """
     from primr.ai.grok_client import get_grok_session_usage_by_model
     from primr.config.models import PrimrModels
 
     usage_by_model = get_grok_session_usage_by_model()
     grok_cost = 0.0
+    total_input = 0
+    total_output = 0
+    total_calls = 0
     for model_name, tokens in usage_by_model.items():
         cost_model = (
             model_name if PrimrModels.get_model_config(model_name) else PrimrModels.GROK_MODEL
         )
         grok_cost += PrimrModels.calculate_recorded_cost(cost_model, tokens)[0]
+        total_input += int(tokens.get("input_tokens", 0) or 0)
+        total_output += int(tokens.get("output_tokens", 0) or 0)
+        total_calls += int(tokens.get("call_count", tokens.get("calls", 0)) or 0)
 
     from primr.ai.client import get_client
 
+    flash_cost = 0.0
     try:
-        flash_cost = get_client().get_usage_summary().get("total_cost", 0.0)
+        client_usage = get_client().get_usage_summary()
+        flash_cost = float(client_usage.get("total_cost", 0.0) or 0.0)
+        total_input += int(client_usage.get("total_input_tokens", 0) or 0)
+        total_output += int(client_usage.get("total_output_tokens", 0) or 0)
+        total_calls += int(client_usage.get("call_count", client_usage.get("api_calls", 0)) or 0)
     except Exception:
         flash_cost = 0.0
 
@@ -142,13 +162,26 @@ def observed_session_spend() -> float:
             model_name if PrimrModels.get_model_config(model_name) else PrimrModels.FLASH_MODEL
         )
         provider_cost += PrimrModels.calculate_recorded_cost(cost_model, direct_tokens)[0]
+        total_input += int(direct_tokens.get("input_tokens", 0) or 0)
+        total_output += int(direct_tokens.get("output_tokens", 0) or 0)
+        total_calls += int(direct_tokens.get("call_count", 0) or 0)
 
     # Provider instances also accumulate per-call usage, but every chat path
     # already mirrors that call into one of the ledgers above. Summing the
     # instance counters as well priced each call twice, once at the exact
     # billed cost and again at the registry ceiling, so runs reported about
     # double their real spend and budget checkpoints tripped early.
-    return grok_cost + flash_cost + provider_cost
+    return {
+        "total_cost": grok_cost + flash_cost + provider_cost,
+        "total_input_tokens": total_input,
+        "total_output_tokens": total_output,
+        "call_count": total_calls,
+    }
+
+
+def observed_session_spend() -> float:
+    """Current actual LLM spend for this process, in USD."""
+    return float(observed_session_usage()["total_cost"])
 
 
 def skip_stage_if_over_budget(spent_usd: float, stage_label: str) -> bool:

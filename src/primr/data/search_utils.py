@@ -111,7 +111,13 @@ def generate_search_queries(company_name, website, section_name, context_snippet
     """
     Uses LLM to generate search queries for business research.
     """
-    context_text = f"Here's what we already know:\n{context_snippet}" if context_snippet else ""
+    from primr.utils.content_sanitizer import fence_untrusted
+
+    context_text = (
+        f"Here's what we already know:\n{fence_untrusted('COMPANY_CONTEXT', str(context_snippet))}"
+        if context_snippet
+        else ""
+    )
 
     prompt = f"""
 You are assisting in researching {company_name} for a professional business report.
@@ -381,9 +387,14 @@ def _search_google(query, company_name, website, num_results=NUM_SEARCH_RESULTS)
                 logger.debug(f"Found {len(structured_results)} search results")
                 _search_circuit.record_success()
                 return structured_results
+            logger.debug("Search API returned items but all were excluded by domain filter")
+            _search_circuit.record_success()
+            return []
 
         except requests.exceptions.RequestException as e:
-            logger.warning(f"API request failed: {e}")
+            from primr.utils.security import mask_sensitive_data
+
+            logger.warning("API request failed: %s", mask_sensitive_data(str(e)))
             time.sleep(retry_delay)
             retry_delay *= 2
 
@@ -455,12 +466,18 @@ Instructions:
         safe_name = _truncate_utf8(company_name, 1_000)
         header = f'What is the official corporate website for "{safe_name}"?\n'.encode()
 
+    from primr.utils.content_sanitizer import fence_untrusted
+
     remaining = WEBSITE_LOOKUP_MAX_INPUT_BYTES - len(header) - len(suffix)
-    context_bytes = _truncate_utf8(context_hint, min(remaining // 3, 5_000)).encode()
+    fenced_context = (
+        fence_untrusted("COMPANY_CONTEXT", context_hint) if context_hint.strip() else ""
+    )
+    context_bytes = _truncate_utf8(fenced_context, min(remaining // 3, 5_000)).encode()
     remaining -= len(context_bytes)
     results_prefix = b"\nHere are web search results that may help:\n"
     result_budget = max(0, remaining - len(results_prefix))
-    result_bytes = _truncate_utf8(results_text, result_budget).encode()
+    fenced_results = fence_untrusted("WEB_SEARCH_RESULTS", results_text)
+    result_bytes = _truncate_utf8(fenced_results, result_budget).encode()
     prompt = header + context_bytes + results_prefix + result_bytes + suffix
     if len(prompt) > WEBSITE_LOOKUP_MAX_INPUT_BYTES:
         raise AssertionError("Website lookup prompt exceeded its governed byte limit")
@@ -552,18 +569,30 @@ def lookup_company_website(
             allow_failover=allow_failover,
         ).strip()
 
-        # Validate the response looks like a URL
-        if response.upper() == "NONE" or not response.startswith("http"):
+        # Validate the response looks like a safe public http(s) URL
+        if response.upper() == "NONE" or not response.startswith(("http://", "https://")):
             return None
 
-        # Normalize to root domain
+        # Normalize to root domain and reject credentials / unsafe hosts
         parsed = urlparse(response)
-        if parsed.netloc:
-            url = f"{parsed.scheme}://{parsed.netloc}/"
-            logger.debug(f"LLM identified website for '{company_name}': {url}")
-            return url
+        if (
+            parsed.scheme.lower() not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+        ):
+            return None
+        host = parsed.hostname
+        port_part = f":{parsed.port}" if parsed.port else ""
+        url = f"{parsed.scheme.lower()}://{host}{port_part}/"
+        from primr.utils.security import is_safe_url
 
-        return None
+        is_safe, _reason = is_safe_url(url)
+        if not is_safe:
+            logger.warning("Rejected unsafe website lookup URL for '%s'", company_name)
+            return None
+        logger.debug(f"LLM identified website for '{company_name}': {url}")
+        return url
 
     except DDGSException as e:
         logger.warning(f"DDG lookup failed for '{company_name}': {e}")

@@ -222,6 +222,7 @@ def _rewrite_http_request(
     filtered_headers = _filter_proxy_headers(header_lines)
     if _header_value(filtered_headers, b"host") is None and parsed.netloc:
         filtered_headers.insert(0, f"Host: {parsed.netloc}".encode("ascii"))
+    filtered_headers.append(b"Connection: close")
 
     request_line = f"{method} {origin_form} {version}".encode("ascii")
     return b"\r\n".join([request_line, *filtered_headers]) + b"\r\n\r\n" + body_prefix
@@ -231,6 +232,8 @@ def _filter_proxy_headers(header_lines: list[bytes]) -> list[bytes]:
     blocked_prefixes = (
         b"proxy-authorization:",
         b"proxy-connection:",
+        b"connection:",
+        b"keep-alive:",
     )
     filtered: list[bytes] = []
     for line in header_lines:
@@ -261,23 +264,28 @@ def _authority(parsed: ParseResult, *, default_port: int) -> str:
 
 
 def _relay_bidirectional(client: socket.socket, upstream: socket.socket) -> None:
-    sockets = [client, upstream]
-    for sock in sockets:
+    active = [client, upstream]
+    for sock in active:
         sock.settimeout(None)
-    while True:
-        readable, _writable, _errored = select.select(
-            sockets,
+    while active:
+        readable, _writable, errored = select.select(
+            active,
             [],
-            sockets,
+            active,
             _TUNNEL_IDLE_TIMEOUT_SECONDS,
         )
-        if not readable:
+        if not readable and not errored:
+            return
+        if errored:
             return
         for source in readable:
             target = upstream if source is client else client
             data = source.recv(16384)
             if not data:
-                return
+                active.remove(source)
+                with contextlib.suppress(OSError):
+                    target.shutdown(socket.SHUT_WR)
+                continue
             target.sendall(data)
 
 

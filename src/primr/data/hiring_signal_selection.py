@@ -106,8 +106,7 @@ def llm_triage(
         department = f" [{posting.department}]" if posting.department else ""
         location = f" - {posting.location}" if posting.location else ""
         listing_lines.append(f"{i}. {posting.title}{department}{location}")
-    listing = fence_untrusted("JOB_POSTING_TITLES", "\n".join(listing_lines))
-
+    fenced_listing = fence_untrusted("JOB_POSTING_TITLES", "\n".join(listing_lines))
     prompt = f"""You are triaging open job postings at {company_name or "a target company"} for a strategic research brief.
 
 Pick up to {k} postings whose descriptions are most likely to reveal:
@@ -123,12 +122,12 @@ Respond with ONLY valid JSON matching this schema:
 {{"selected": [<index>, <index>, ...]}}
 
 Postings:
-{listing}
+{fenced_listing}
 """
     try:
         raw = grok_llm(
             prompt,
-            model=model or "grok-4.7",
+            model=model,
             temperature=0.2,
             max_tokens=1_500,
             retries=1,

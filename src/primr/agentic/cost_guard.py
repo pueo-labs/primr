@@ -47,7 +47,18 @@ class CostGuardHook(Hook):
             priority: Execution priority (default 10 = runs early)
         """
         super().__init__(priority=priority, name="CostGuard")
-        self._max_cost = max_cost_usd
+        import math
+
+        if (
+            isinstance(max_cost_usd, bool)
+            or not isinstance(max_cost_usd, (int, float))
+            or not math.isfinite(max_cost_usd)
+            or max_cost_usd < 0
+        ):
+            raise ValueError(
+                f"max_cost_usd must be a finite non-negative number, got {max_cost_usd}"
+            )
+        self._max_cost = float(max_cost_usd)
         self._spent = 0.0
         # Hook callers can come from multiple threads (the pipeline runs
         # research in a background asyncio task, while the MCP HTTP worker
@@ -81,7 +92,19 @@ class CostGuardHook(Hook):
 
     async def execute(self, context: HookContext) -> HookResponse:
         """Check if operation would exceed budget."""
-        estimated_cost = max(0.0, context.arguments.get("estimated_cost_usd", 0.0))
+        import math
+
+        raw_est = context.arguments.get("estimated_cost_usd", 0.0)
+        if (
+            isinstance(raw_est, bool)
+            or not isinstance(raw_est, (int, float))
+            or not math.isfinite(raw_est)
+        ):
+            return HookResponse(
+                result=HookResult.BLOCK,
+                message=f"Invalid estimated_cost_usd: {raw_est!r}",
+            )
+        estimated_cost = max(0.0, float(raw_est))
 
         with self._lock:
             spent_snapshot = self._spent
@@ -106,8 +129,17 @@ class CostGuardHook(Hook):
         Args:
             cost: Cost in USD to record
         """
+        import math
+
+        if (
+            isinstance(cost, bool)
+            or not isinstance(cost, (int, float))
+            or not math.isfinite(cost)
+            or cost < 0
+        ):
+            raise ValueError(f"cost must be a finite non-negative number, got {cost!r}")
         with self._lock:
-            self._spent += cost
+            self._spent += float(cost)
             total = self._spent
         logger.debug(f"CostGuard: recorded ${cost:.2f}, total ${total:.2f}")
 
@@ -118,8 +150,16 @@ class CostGuardHook(Hook):
         worker threads; a separate reset() + record_cost() pair can interleave
         and double-count, so the replacement must be a single locked write.
         """
+        import math
+
+        if (
+            isinstance(total_cost, bool)
+            or not isinstance(total_cost, (int, float))
+            or not math.isfinite(total_cost)
+        ):
+            raise ValueError(f"total_cost must be a finite number, got {total_cost!r}")
         with self._lock:
-            self._spent = max(0.0, total_cost)
+            self._spent = max(0.0, float(total_cost))
 
     def reset(self) -> None:
         """Reset the spent counter."""

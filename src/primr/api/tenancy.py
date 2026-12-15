@@ -720,7 +720,14 @@ class TenantManager:
         Returns:
             Path to tenant's workspace
         """
-        base = Path(base_path) if base_path else Path("workspaces")
+        import re
+
+        if not isinstance(tenant_id, str) or not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}", tenant_id
+        ):
+            raise ValueError(f"Invalid tenant_id: {tenant_id!r}")
+
+        base = (Path(base_path) if base_path else Path("workspaces")).resolve()
 
         row = self._fetchone(
             "SELECT workspace_path FROM tenant_workspaces WHERE tenant_id = ?",
@@ -728,11 +735,18 @@ class TenantManager:
         )
 
         if row:
-            return Path(row["workspace_path"])
+            existing = Path(row["workspace_path"])
+            if existing.is_symlink() or not existing.resolve().is_relative_to(base):
+                raise ValueError(f"Tenant workspace escapes base directory: {tenant_id}")
+            return existing
 
-        # Create new workspace
+        # Create new workspace confined strictly under base
         workspace_path = base / tenant_id
+        if workspace_path.is_symlink() or not workspace_path.resolve().is_relative_to(base):
+            raise ValueError(f"Tenant workspace escapes base directory: {tenant_id}")
         workspace_path.mkdir(parents=True, exist_ok=True)
+        if workspace_path.is_symlink():
+            raise ValueError(f"Tenant workspace cannot be a symlink: {tenant_id}")
 
         # Create subdirectories
         (workspace_path / "cache").mkdir(exist_ok=True)

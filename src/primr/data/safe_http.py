@@ -128,8 +128,8 @@ def safe_http_get(
         }
 
     current = url
-    initial_origin = _origin(url)
     try:
+        initial_origin = _origin(url)
         with httpx.Client(
             timeout=timeout,
             follow_redirects=False,
@@ -213,7 +213,10 @@ async def async_safe_http_head(
         return (scheme, (parts.hostname or "").lower(), parts.port or default_port)
 
     current = url
-    initial_origin = _head_origin(url)
+    try:
+        initial_origin = _head_origin(url)
+    except ValueError:
+        return None, None, True
     async with httpx.AsyncClient(
         timeout=timeout,
         follow_redirects=False,

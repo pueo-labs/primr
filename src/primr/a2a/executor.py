@@ -259,6 +259,30 @@ class PrimrAgentExecutor(AgentExecutor):
                 await self._enqueue_scope_denial("cancel_task", decision, context, event_queue)
                 return
 
+            rate_limiter = getattr(self._mcp, "rate_limiter", None)
+            if rate_limiter is not None and hasattr(rate_limiter, "check_and_record"):
+                rate_result = rate_limiter.check_and_record(_a2a_client_id(self._mcp), "cancel_job")
+                if not getattr(rate_result, "allowed", True):
+                    retry_after = getattr(rate_result, "retry_after_seconds", 60)
+                    audit_payload = {
+                        "error": True,
+                        "error_type": "rate_limit_exceeded",
+                        "retry_after_seconds": retry_after,
+                    }
+                    await event_queue.enqueue_event(
+                        new_agent_text_message(
+                            json.dumps(
+                                {
+                                    "error": True,
+                                    "error_type": "rate_limit_exceeded",
+                                    "message": f"Rate limit exceeded. Retry after {retry_after}s.",
+                                    "retry_after_seconds": retry_after,
+                                }
+                            )
+                        )
+                    )
+                    return
+
             audit_payload = await handle_cancel_request(
                 mcp_server=self._mcp,
                 task_store=self._task_store,
