@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
@@ -203,6 +204,7 @@ class ModelCircuitBreaker:
             )
         )
         self._health_listener = health_listener
+        self._quota_lock = threading.RLock()
         self._quota_exhausted: dict[str, QuotaStatus] = {}
         # Wire up state change listener to emit ModelHealthEvents
         self._breaker.add_state_change_listener(self._on_state_change)
@@ -289,12 +291,13 @@ class ModelCircuitBreaker:
 
         resets_at = tomorrow + timedelta(days=1)
 
-        self._quota_exhausted[provider] = QuotaStatus(
-            provider=provider,
-            is_exhausted=True,
-            exhausted_at=now,
-            resets_at=resets_at,
-        )
+        with self._quota_lock:
+            self._quota_exhausted[provider] = QuotaStatus(
+                provider=provider,
+                is_exhausted=True,
+                exhausted_at=now,
+                resets_at=resets_at,
+            )
         logger.warning(
             "Provider '%s' marked as quota-exhausted until %s UTC",
             provider,
@@ -303,31 +306,34 @@ class ModelCircuitBreaker:
 
     def get_quota_status(self) -> dict[str, QuotaStatus]:
         """Return per-provider quota status for diagnostics."""
-        self._reset_daily_quotas()
-        return dict(self._quota_exhausted)
+        with self._quota_lock:
+            self._reset_daily_quotas()
+            return dict(self._quota_exhausted)
 
     def _reset_daily_quotas(self) -> None:
         """Check if midnight UTC has passed and clear expired quota entries."""
         now = datetime.now(timezone.utc)
-        expired = [
-            provider
-            for provider, status in self._quota_exhausted.items()
-            if status.resets_at is not None and now >= status.resets_at
-        ]
-        for provider in expired:
-            del self._quota_exhausted[provider]
-            logger.info("Provider '%s' quota reset (midnight UTC passed)", provider)
+        with self._quota_lock:
+            expired = [
+                provider
+                for provider, status in self._quota_exhausted.items()
+                if status.resets_at is not None and now >= status.resets_at
+            ]
+            for provider in expired:
+                del self._quota_exhausted[provider]
+                logger.info("Provider '%s' quota reset (midnight UTC passed)", provider)
 
     def is_provider_quota_exhausted(self, provider: str) -> bool:
         """Return True if the provider's quota is currently exhausted.
 
         Calls _reset_daily_quotas() first to clear any expired entries.
         """
-        self._reset_daily_quotas()
-        status = self._quota_exhausted.get(provider)
-        if status is None:
-            return False
-        return status.is_exhausted
+        with self._quota_lock:
+            self._reset_daily_quotas()
+            status = self._quota_exhausted.get(provider)
+            if status is None:
+                return False
+            return status.is_exhausted
 
     def execute_with_fallback(
         self,

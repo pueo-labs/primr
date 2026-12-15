@@ -244,7 +244,7 @@ def build_base_tools() -> list[Tool]:
                             "nvidia",
                             "ms",
                         ],
-                        "description": "Platform for AI strategy (CLI: --platform). Aliases: microsoft=azure, amazon=aws, google=gcp, nvidia=private. Default: agnostic.",
+                        "description": "Platform for AI strategy (CLI: --platform). Required for ai_strategy (use 'agnostic' for vendor-neutral). Aliases: microsoft=azure, amazon=aws, google=gcp, nvidia=private.",
                     },
                     "max_estimated_cost_usd": {
                         "type": "number",

@@ -293,12 +293,26 @@ def save_incomplete_markdown_report(
         "> Generation stopped before the full report contract was satisfied. "
         "The paid partial result is preserved below.\n\n" + markdown_content
     )
-    md_path = destination / f"{base_name}.md"
-    md_path.write_text(content, encoding="utf-8")
+    from primr.utils.atomic_io import atomic_write_text
+    from primr.utils.fs_safety import path_is_linked_or_nonregular_file
+
+    resolved_dest = destination.resolve()
+    md_path = (resolved_dest / f"{base_name}.md").resolve()
+    if md_path.parent != resolved_dest or (
+        md_path.exists() and path_is_linked_or_nonregular_file(md_path)
+    ):
+        raise ValueError(f"Output path escapes destination or is linked: {base_name}.md")
+    atomic_write_text(md_path, content)
     if write_txt or diagnostics_dir is not None:
         text_dir = destination if write_txt else Path(diagnostics_dir)
         text_dir.mkdir(parents=True, exist_ok=True)
-        (text_dir / f"{base_name}.txt").write_text(content, encoding="utf-8")
+        resolved_text_dir = text_dir.resolve()
+        txt_path = (resolved_text_dir / f"{base_name}.txt").resolve()
+        if txt_path.parent != resolved_text_dir or (
+            txt_path.exists() and path_is_linked_or_nonregular_file(txt_path)
+        ):
+            raise ValueError(f"Output path escapes destination or is linked: {base_name}.txt")
+        atomic_write_text(txt_path, content)
     console.warn(f"Incomplete report preserved: {md_path}")
     return str(md_path)
 
@@ -365,10 +379,18 @@ def save_report_as_docx_premium(
 
             # Generate sidecar file if requested
             if style == CitationStyle.SIDECAR:
+                from primr.utils.atomic_io import atomic_write_text
+                from primr.utils.fs_safety import path_is_linked_or_nonregular_file
+
                 sidecar_filename, sidecar_content = processor.generate_sidecar_file(company_name)
-                sidecar_path = destination_dir / sidecar_filename
-                with open(sidecar_path, "w", encoding="utf-8") as f:
-                    f.write(sidecar_content)
+                sidecar_path = (resolved_dest / sidecar_filename).resolve()
+                if sidecar_path.parent != resolved_dest or (
+                    sidecar_path.exists() and path_is_linked_or_nonregular_file(sidecar_path)
+                ):
+                    raise ValueError(
+                        f"Sidecar path escapes destination or is linked: {sidecar_filename}"
+                    )
+                atomic_write_text(sidecar_path, sidecar_content)
                 console.ok(f"Sources file: {sidecar_filename}")
 
         builder = DocumentBuilder(
@@ -572,6 +594,7 @@ def zip_research_files(company_name):
                 path_is_linked_or_nonregular_file,
             )
 
+            resolved_working = Path(WORKING_DIR).resolve()
             with zipfile.ZipFile(zip_filepath, "w", zipfile.ZIP_DEFLATED) as zipf:
                 for root, dirnames, files in os.walk(company_folder, followlinks=False):
                     dirnames[:] = [
@@ -586,7 +609,10 @@ def zip_research_files(company_name):
                             candidate
                         ) or path_is_linked_or_nonregular_file(candidate):
                             continue
-                        archive_name = os.path.relpath(file_path, WORKING_DIR)
+                        resolved_candidate = candidate.resolve()
+                        if not resolved_candidate.is_relative_to(resolved_working):
+                            continue
+                        archive_name = resolved_candidate.relative_to(resolved_working).as_posix()
                         zipf.write(file_path, archive_name)
 
             console.ok("Research files archived")

@@ -154,7 +154,15 @@ def score_description(
         return TriggerScore()
 
     for ev, fired_raw in zip(evals, triggers, strict=True):
-        fired = bool(fired_raw)
+        if isinstance(fired_raw, bool):
+            fired = fired_raw
+        elif isinstance(fired_raw, str):
+            normalized = fired_raw.strip().lower()
+            fired = normalized in {"true", "yes", "1", "y", "fired"}
+        elif isinstance(fired_raw, int | float):
+            fired = fired_raw != 0
+        else:
+            fired = False
         score.total += 1
         if ev.should_trigger and fired:
             score.true_pos += 1

@@ -78,9 +78,11 @@ def extract_json(text: str) -> dict:
 
     # If the text is exactly JSON, parse directly.
     try:
-        return json.loads(text)
+        parsed = json.loads(text)
     except json.JSONDecodeError:
-        pass
+        parsed = None
+    if isinstance(parsed, dict):
+        return parsed
 
     # Otherwise locate the outermost {...} span.
     start = text.find("{")
@@ -89,12 +91,15 @@ def extract_json(text: str) -> dict:
         raise ValueError(f"No JSON object found in LLM response (first 200 chars: {text[:200]!r})")
     candidate = text[start : end + 1]
     try:
-        return json.loads(candidate)
+        parsed = json.loads(candidate)
     except json.JSONDecodeError as exc:
         raise ValueError(
             f"Failed to parse JSON from LLM response: {exc} "
             f"(candidate first 200 chars: {candidate[:200]!r})"
         ) from exc
+    if not isinstance(parsed, dict):
+        raise ValueError(f"Expected JSON object in LLM response, got {type(parsed).__name__}")
+    return parsed
 
 
 __all__ = ["SkillPackPrompt", "extract_json", "load_skill_pack_prompt"]

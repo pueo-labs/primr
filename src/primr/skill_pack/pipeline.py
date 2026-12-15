@@ -69,7 +69,14 @@ def _enforce_total_cost(
         return
     from primr.ai.stage_routing import stage_usage_delta
 
-    spent = float(stage_usage_delta(usage_start).get("actual_cost_usd", 0.0))
+    raw_cost = stage_usage_delta(usage_start).get("actual_cost_usd", 0.0)
+    if raw_cost is None:
+        logger.warning(
+            "Skipping skill-pack cost ceiling check before %s: unpriced model usage encountered",
+            before_phase,
+        )
+        return
+    spent = float(raw_cost)
     if spent + 1e-9 >= config.max_total_cost_usd:
         raise RuntimeError(
             f"Skill-pack cost ceiling reached before {before_phase}: "
@@ -330,8 +337,6 @@ def _run_skill_pack_pipeline_body(
         industry_context=industry_context,
     )
 
-    _enforce_total_cost(config, usage_start, before_phase="refinement")
-
     pack = SkillPack(
         company_name=company_name,
         company_url=company_url,
@@ -350,6 +355,7 @@ def _run_skill_pack_pipeline_body(
 
     # -- Phase 5: per-skill refinement ------------------------------------
     if pack.validation.hard_issues and config.max_refine_iterations > 0:
+        _enforce_total_cost(config, usage_start, before_phase="refinement")
         logger.info("[skill_pack] Phase 5: refining failing skills")
         company_context = _build_company_context(company_name, company_url, roles)
         for role in pack.roles:
@@ -370,10 +376,9 @@ def _run_skill_pack_pipeline_body(
             len(pack.validation.soft_issues),
         )
 
-    _enforce_total_cost(config, usage_start, before_phase="pack coherence")
-
     # -- Phase 5b: pack-level coherence -----------------------------------
     if config.run_pack_coherence_pass and pack.roles:
+        _enforce_total_cost(config, usage_start, before_phase="pack coherence")
         logger.info("[skill_pack] Phase 5b: pack coherence pass")
         coherence: dict[str, Any] | None = None
         try:
@@ -402,9 +407,10 @@ def _run_skill_pack_pipeline_body(
                     # can fail on a later pair. Revalidate every exit path so
                     # partially mutated agent instructions never bypass gates.
                     pack.validation = validate_pack(pack)
-            pack.validation = attach_coherence_findings_as_issues(pack, coherence)
-
-    _enforce_total_cost(config, usage_start, before_phase="optional quality passes")
+            try:
+                pack.validation = attach_coherence_findings_as_issues(pack, coherence)
+            except Exception as exc:
+                logger.warning("Failed to attach pack coherence findings (non-fatal): %s", exc)
 
     pack_level_hard_findings = [
         issue for issue in pack.validation.hard_issues if issue.role_name is None
@@ -427,6 +433,7 @@ def _run_skill_pack_pipeline_body(
 
     # -- Phase 5c: trigger-description optimization (opt-in) ---------------
     if config.optimize_triggers and pack.roles:
+        _enforce_total_cost(config, usage_start, before_phase="optional quality passes")
         logger.info("[skill_pack] Phase 5c: trigger-description optimization")
         coherence_issues = [
             issue
@@ -457,10 +464,9 @@ def _run_skill_pack_pipeline_body(
                 "Inspect the validation report for HARD findings."
             )
 
-    _enforce_total_cost(config, usage_start, before_phase="behavioral evaluation")
-
     # -- Phase 5d: behavioral evaluation (opt-in, expensive) --------------
     if config.with_evals and pack.roles:
+        _enforce_total_cost(config, usage_start, before_phase="behavioral evaluation")
         logger.info("[skill_pack] Phase 5d: behavioral eval (with-skill vs baseline)")
         try:
             pack.behavioral_results = run_pack_behavioral_evals(

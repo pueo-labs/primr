@@ -30,9 +30,14 @@ class RunBudget:
     total rather than incrementing it.
     """
 
-    def __init__(self, max_cost_usd: float) -> None:
+    def __init__(self, max_cost_usd: float, *, baseline_spend_usd: float = 0.0) -> None:
         if not isfinite(max_cost_usd) or max_cost_usd <= 0:
             raise ValueError(f"Run budget must be a finite positive number, got {max_cost_usd}")
+        if not isfinite(baseline_spend_usd) or baseline_spend_usd < 0:
+            raise ValueError(
+                f"Run budget baseline must be a finite non-negative number, got {baseline_spend_usd}"
+            )
+        self._baseline_spend_usd = float(baseline_spend_usd)
         self._hook = CostGuardHook(max_cost_usd=max_cost_usd)
 
     @property
@@ -54,7 +59,8 @@ class RunBudget:
         threads, and a reset-then-record pair could interleave to double the
         recorded spend and falsely skip stages that had headroom.
         """
-        self._hook.set_spent(total_spent_usd)
+        delta = max(0.0, float(total_spent_usd) - self._baseline_spend_usd)
+        self._hook.set_spent(delta)
 
     def exceeded(self) -> bool:
         """True when spend has reached or passed the ceiling."""
@@ -82,10 +88,10 @@ _active_budget: RunBudget | None = None
 _budget_lock = threading.Lock()
 
 
-def set_run_budget(max_cost_usd: float) -> RunBudget:
+def set_run_budget(max_cost_usd: float, *, baseline_spend_usd: float = 0.0) -> RunBudget:
     """Activate a budget for the upcoming run. Returns the budget object."""
     global _active_budget
-    budget = RunBudget(max_cost_usd)
+    budget = RunBudget(max_cost_usd, baseline_spend_usd=baseline_spend_usd)
     with _budget_lock:
         _active_budget = budget
     logger.info("Run budget set: $%.2f", max_cost_usd)

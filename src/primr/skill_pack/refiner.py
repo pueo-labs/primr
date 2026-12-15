@@ -425,30 +425,40 @@ def attach_coherence_findings_as_issues(pack: SkillPack, coherence: dict) -> Val
     """Convert pack coherence verdict into SkillIssue objects for the
     validation report shown in the pack report markdown.
     """
+    if not isinstance(coherence, dict):
+        return pack.validation
     issues: list[SkillIssue] = []
 
-    for entry in coherence.get("trigger_collisions") or []:
-        issues.append(
-            SkillIssue(
-                code="PACK-TRIGGER",
-                severity=IssueSeverity.SOFT,
-                message=(
-                    f"Trigger collision between {entry.get('skill_a')} and "
-                    f"{entry.get('skill_b')}: {entry.get('fix') or 'differentiate triggers'}"
-                ),
+    raw_collisions = coherence.get("trigger_collisions")
+    if isinstance(raw_collisions, list):
+        for entry in raw_collisions:
+            if not isinstance(entry, dict):
+                continue
+            issues.append(
+                SkillIssue(
+                    code="PACK-TRIGGER",
+                    severity=IssueSeverity.SOFT,
+                    message=(
+                        f"Trigger collision between {entry.get('skill_a')} and "
+                        f"{entry.get('skill_b')}: {entry.get('fix') or 'differentiate triggers'}"
+                    ),
+                )
             )
-        )
-    for entry in coherence.get("semantic_overlaps") or []:
-        issues.append(
-            SkillIssue(
-                code="PACK-OVERLAP-LLM",
-                severity=IssueSeverity.SOFT,
-                message=(
-                    f"Semantic overlap between {entry.get('skill_a')} and "
-                    f"{entry.get('skill_b')}: {entry.get('overlap_summary')}"
-                ),
+    raw_overlaps = coherence.get("semantic_overlaps")
+    if isinstance(raw_overlaps, list):
+        for entry in raw_overlaps:
+            if not isinstance(entry, dict):
+                continue
+            issues.append(
+                SkillIssue(
+                    code="PACK-OVERLAP-LLM",
+                    severity=IssueSeverity.SOFT,
+                    message=(
+                        f"Semantic overlap between {entry.get('skill_a')} and "
+                        f"{entry.get('skill_b')}: {entry.get('overlap_summary')}"
+                    ),
+                )
             )
-        )
     if coherence.get("voice_drift"):
         issues.append(
             SkillIssue(
@@ -457,16 +467,21 @@ def attach_coherence_findings_as_issues(pack: SkillPack, coherence: dict) -> Val
                 message=str(coherence["voice_drift"]),
             )
         )
-    for entry in coherence.get("strategic_inconsistencies") or []:
-        issues.append(
-            SkillIssue(
-                code="PACK-STRAT",
-                severity=IssueSeverity.HARD,  # contradictions are ship-blocking
-                message=(
-                    f"Strategic inconsistency in {entry.get('skills')}: {entry.get('description')}"
-                ),
+    raw_inconsistencies = coherence.get("strategic_inconsistencies")
+    if isinstance(raw_inconsistencies, list):
+        for entry in raw_inconsistencies:
+            if not isinstance(entry, dict):
+                continue
+            issues.append(
+                SkillIssue(
+                    code="PACK-STRAT",
+                    severity=IssueSeverity.HARD,  # contradictions are ship-blocking
+                    message=(
+                        f"Strategic inconsistency in {entry.get('skills')}: "
+                        f"{entry.get('description')}"
+                    ),
+                )
             )
-        )
     return ValidationReport(issues=pack.validation.issues + issues)
 
 

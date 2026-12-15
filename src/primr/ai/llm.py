@@ -188,8 +188,13 @@ def llm(
             call_kwargs["retries"] = retries
         if not allow_failover:
             return grok_llm(prompt, model=model_name, **call_kwargs)
+        failover_role = (
+            LLMRole.REASONING
+            if str(model_type).strip().lower() in {"analysis", "reasoning", "pro", "research"}
+            else LLMRole.WRITING
+        )
         return call_with_failover(
-            LLMRole.WRITING,
+            failover_role,
             prompt,
             preferred_model=model_name,
             **call_kwargs,

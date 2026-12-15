@@ -389,9 +389,9 @@ class PricingConfig:
     Update these when pricing changes.
     """
 
-    # Gemini API pricing (per 1M tokens)
-    gemini_input_per_million: float = 2.00
-    gemini_output_per_million: float = 12.00
+    # Gemini API pricing (per 1M tokens - Gemini 4 Carbon default)
+    gemini_input_per_million: float = 4.00
+    gemini_output_per_million: float = 20.00
 
     # Deep Research estimated costs (based on typical usage)
     deep_research_base_cost: float = 2.50  # ~$2-3 per standard task
@@ -400,7 +400,7 @@ class PricingConfig:
     search_cost_per_query: float = 0.035
 
     # Last updated date for tracking staleness
-    last_updated: str = "2026-02-18"
+    last_updated: str = "2026-12-15"
 
     def calculate_cost(self, input_tokens: int, output_tokens: int) -> float:
         """

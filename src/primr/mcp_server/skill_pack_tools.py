@@ -402,6 +402,7 @@ def _validate_skill_pack_inputs(
     company_url: str | None,
     report_path: str | None,
     from_jd_path: str | None,
+    from_plan_path: str | None,
     career_urls: list[str],
 ) -> TextContent | None:
     """Validate required inputs and SSRF-check URLs before consuming approvals."""
@@ -419,16 +420,105 @@ def _validate_skill_pack_inputs(
             return _error_response(
                 f"Invalid career_urls entry: {career_result.error_message or 'URL blocked by SSRF guard'}"
             )
-    if not company_url and not report_path and not from_jd_path and not career_urls:
+    if (
+        not company_url
+        and not report_path
+        and not from_jd_path
+        and not from_plan_path
+        and not career_urls
+    ):
         return _error_response(
-            "Either company_url, report_path, from_jd_path, or career_urls must be provided "
-            "(company_url runs a standalone evidence collection; "
+            "Either company_url, report_path, from_jd_path, from_plan_path, or career_urls "
+            "must be provided (company_url runs a standalone evidence collection; "
             "report_path reuses an existing primr run's evidence; "
             "from_jd_path adds a local job description / role brief as "
-            "the evidence source; career_urls provide exact hiring boards "
-            "for segmented career sites)."
+            "the evidence source; from_plan_path resumes a saved role plan; "
+            "career_urls provide exact hiring boards for segmented career sites)."
         )
     return None
+
+
+def _relocate_plan_artifacts_into_output(pack: Any, output_dir: Path) -> None:
+    """Copy persisted plan files into ``output_dir`` so remote registration and reuse work."""
+    from primr.utils.atomic_io import atomic_write_text
+    from primr.utils.fs_safety import path_is_linked_or_nonregular_file
+
+    plan = getattr(pack, "plan", None)
+    if plan is None:
+        return
+    resolved_output = output_dir.resolve()
+    for attr in ("plan_md_path", "plan_json_path"):
+        raw_path = getattr(plan, attr, None)
+        if not raw_path:
+            continue
+        src = Path(raw_path).resolve()
+        if not src.is_file() or path_is_linked_or_nonregular_file(src):
+            continue
+        if src.is_relative_to(resolved_output):
+            continue
+        dest = (resolved_output / src.name).resolve()
+        if dest.parent != resolved_output:
+            continue
+        atomic_write_text(dest, src.read_text(encoding="utf-8"))
+        setattr(plan, attr, dest)
+
+
+def _validate_report_dir_input(
+    mcp_server: MCPServerContext, report_path: str | None
+) -> tuple[Path | None, TextContent | None]:
+    """Validate optional report_path before consuming single-use approval tokens."""
+    if not report_path:
+        return None, None
+    path_result = validate_artifact_input(mcp_server, report_path, directory=True)
+    if not path_result.valid or path_result.resolved_path is None:
+        return None, _error_response(
+            f"report_path rejected: {path_result.error_message or 'invalid path'}"
+        )
+    if not path_result.resolved_path.exists():
+        logger.warning("report_path missing: %s", path_result.resolved_path)
+        return None, _error_response("report_path does not exist")
+    return path_result.resolved_path, None
+
+
+def _prepare_skill_pack_working_dir(
+    *,
+    validated_report_dir: Path | None,
+    company_name: str,
+    company_url: str | None,
+    config: SkillPackConfig,
+    from_jd_path: str | None,
+    from_plan_path: str | None,
+) -> tuple[Path, Path | None, TextContent | None]:
+    """Return ``(working_dir, cleanup_tempdir, optional_error)`` for pipeline execution."""
+    if validated_report_dir is not None:
+        return validated_report_dir, None, None
+    from primr.skill_pack.evidence import collect_evidence
+
+    tmp = Path(tempfile.mkdtemp(prefix="primr-skill-pack-mcp-"))
+    if company_url or config.career_urls:
+        outcome = collect_evidence(
+            company_name=company_name,
+            company_url=company_url,
+            working_dir=tmp,
+            career_urls=config.career_urls,
+        )
+        if (
+            not outcome.get("recon")
+            and not outcome.get("hiring")
+            and not from_jd_path
+            and not from_plan_path
+        ):
+            return (
+                tmp,
+                tmp,
+                _error_response(
+                    "Could not collect any evidence (recon and hiring both "
+                    "failed). Supply report_path, supply from_jd_path with "
+                    "a role brief, add exact career_urls for segmented "
+                    "career sites, or check that the URL is reachable."
+                ),
+            )
+    return tmp, tmp, None
 
 
 async def _handle_generate_skill_pack(
@@ -441,6 +531,7 @@ async def _handle_generate_skill_pack(
     from_jd_path = (
         str(arguments.get("from_jd_path") or arguments.get("from_jd") or "").strip() or None
     )
+    from_plan_path = str(arguments.get("from_plan_path") or "").strip() or None
 
     career_urls_raw = _coerce_list(arguments.get("career_urls") or arguments.get("career_url"))
     try:
@@ -454,6 +545,7 @@ async def _handle_generate_skill_pack(
         company_url=company_url,
         report_path=report_path,
         from_jd_path=from_jd_path,
+        from_plan_path=from_plan_path,
         career_urls=career_urls,
     ):
         return [input_error]
@@ -485,7 +577,6 @@ async def _handle_generate_skill_pack(
     emit_agent_metadata = bool(arguments.get("emit_agent_metadata") or False)
     remote_icons = bool(arguments.get("remote_icons") or False)
     plan_only = bool(arguments.get("plan_only") or False)
-    from_plan_path = arguments.get("from_plan_path") or None
 
     roles_override = _coerce_list(arguments.get("roles_override"))
     roles_add = _coerce_list(arguments.get("roles_add"))
@@ -541,6 +632,12 @@ async def _handle_generate_skill_pack(
         config.from_plan_path = resolved_plan_path
         config.roles_count = len(prepared_plan.final_roster)
 
+    # Validate report_path before consuming a single-use approval token so a
+    # bad path fails cleanly without burning the caller's approval.
+    validated_report_dir, report_path_error = _validate_report_dir_input(mcp_server, report_path)
+    if report_path_error is not None:
+        return [report_path_error]
+
     # Cost gate. Estimate on the EFFECTIVE roster size that will actually be
     # authored, not the raw roles_count: roles_override replaces the count and
     # roles_add augments it, so estimating on roles_count alone let a caller
@@ -555,7 +652,7 @@ async def _handle_generate_skill_pack(
         saved_plan_approval_basis(prepared_plan) if prepared_plan is not None else (None, 0)
     )
     cost_uses_existing_evidence = bool(
-        report_path or (from_jd_path and not company_url and not career_urls)
+        report_path or ((from_jd_path or from_plan_path) and not company_url and not career_urls)
     )
     estimate = _estimate_skill_pack_cost(
         effective_roles,
@@ -592,49 +689,7 @@ async def _handle_generate_skill_pack(
     if bound_ceiling is not None:
         config.max_total_cost_usd = bound_ceiling
 
-    # Working directory: existing report path or fresh temp dir + standalone evidence.
-    if report_path:
-        # Validate through the shared MCP PathValidator (allowed roots only,
-        # traversal/symlink/null-byte/system-dir checks) — same containment
-        # every other path-taking MCP tool uses. Previously report_path was
-        # resolved straight from caller input, letting an authenticated client
-        # point the run at any server-side directory.
-        path_result = validate_artifact_input(mcp_server, report_path, directory=True)
-        if not path_result.valid or path_result.resolved_path is None:
-            return [
-                _error_response(
-                    f"report_path rejected: {path_result.error_message or 'invalid path'}"
-                )
-            ]
-        working_dir = path_result.resolved_path
-        if not working_dir.exists():
-            logger.warning("report_path missing: %s", working_dir)
-            return [_error_response("report_path does not exist")]
-        cleanup_tempdir: Path | None = None
-    else:
-        from primr.skill_pack.evidence import collect_evidence
-
-        tmp = Path(tempfile.mkdtemp(prefix="primr-skill-pack-mcp-"))
-        working_dir = tmp
-        cleanup_tempdir = tmp
-        if company_url or config.career_urls:
-            outcome = collect_evidence(
-                company_name=company_name,
-                company_url=company_url,
-                working_dir=working_dir,
-                career_urls=config.career_urls,
-            )
-            if not outcome.get("recon") and not outcome.get("hiring") and not from_jd_path:
-                return [
-                    _error_response(
-                        "Could not collect any evidence (recon and hiring both "
-                        "failed). Supply report_path, supply from_jd_path with "
-                        "a role brief, add exact career_urls for segmented "
-                        "career sites, or check that the URL is reachable."
-                    )
-                ]
-
-    # Destination is caller-controlled too — contain it to allowed roots before
+    # Destination is caller-controlled too -- contain it to allowed roots before
     # creating directories and writing the SKILL.md tree / Cowork zip / report.
     dest_result = mcp_server.path_validator.validate(str(output_dir))
     if not dest_result.valid or dest_result.resolved_path is None:
@@ -646,7 +701,19 @@ async def _handle_generate_skill_pack(
 
     from primr.skill_pack.pipeline import run_skill_pack_pipeline
 
+    cleanup_tempdir: Path | None = None
     try:
+        working_dir, cleanup_tempdir, evidence_error = _prepare_skill_pack_working_dir(
+            validated_report_dir=validated_report_dir,
+            company_name=company_name,
+            company_url=company_url,
+            config=config,
+            from_jd_path=from_jd_path,
+            from_plan_path=from_plan_path,
+        )
+        if evidence_error is not None:
+            return [evidence_error]
+
         pack, artifacts = run_skill_pack_pipeline(
             company_name=company_name,
             company_url=company_url,
@@ -655,6 +722,8 @@ async def _handle_generate_skill_pack(
             output_dir=output_dir,
             prepared_plan=prepared_plan,
         )
+        if cleanup_tempdir is not None:
+            _relocate_plan_artifacts_into_output(pack, output_dir)
         generated = [artifacts.report_md_path, artifacts.cowork_zip_path, *artifacts.skill_md_paths]
         if pack.plan:
             generated.extend([pack.plan.plan_md_path, pack.plan.plan_json_path])
@@ -665,7 +734,7 @@ async def _handle_generate_skill_pack(
         logger.exception("generate_skill_pack failed")
         return [_error_response("Skill-pack execution failed with an unexpected error.")]
     finally:
-        if cleanup_tempdir is not None and not config.plan_only:
+        if cleanup_tempdir is not None:
             import shutil
 
             shutil.rmtree(cleanup_tempdir, ignore_errors=True)
