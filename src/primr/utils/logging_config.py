@@ -248,6 +248,7 @@ class SecretMaskingFilter(logging.Filter):
 
                 record.extra = mask_dict_values(extra_payload)
             except Exception:
+                # Masking structured extra fields must never break logging.
                 pass
         return True
 

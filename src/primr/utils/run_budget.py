@@ -140,7 +140,6 @@ def observed_session_usage() -> dict[str, float | int]:
 
     from primr.ai.client import get_client
 
-    flash_cost = 0.0
     try:
         client_usage = get_client().get_usage_summary()
         flash_cost = float(client_usage.get("total_cost", 0.0) or 0.0)

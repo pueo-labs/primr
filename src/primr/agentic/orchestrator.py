@@ -891,9 +891,9 @@ class ResearchOrchestrator:
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         base_dir = self._config.output_dir.resolve()
         working_dir = (
-            base_dir / f"{safe_name}_{timestamp}_{self._working_dir_sequence:04d}"
-        ).resolve()
-        if not working_dir.is_relative_to(base_dir):
+            self._config.output_dir / f"{safe_name}_{timestamp}_{self._working_dir_sequence:04d}"
+        )
+        if not working_dir.resolve().is_relative_to(base_dir):
             raise ValueError(f"Working directory escapes output_dir: {company_name!r}")
         working_dir.mkdir(parents=True, exist_ok=True)
 

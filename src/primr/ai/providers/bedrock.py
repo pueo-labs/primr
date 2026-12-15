@@ -133,6 +133,7 @@ class BedrockProvider(Provider):
                 retries={"max_attempts": 1},
             )
         except Exception:
+            # Optional botocore Config unavailable in minimal or mocked environments.
             pass
         self._runtime = boto3.client("bedrock-runtime", **client_kwargs)
         return self._runtime

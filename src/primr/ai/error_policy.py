@@ -40,6 +40,7 @@ def extract_retry_after_seconds(error: Exception) -> float | None:
                 if (seconds := _positive_finite_seconds(delta)) is not None:
                     return seconds
             except (TypeError, ValueError, OverflowError):
+                # Ignore malformed HTTP-date Retry-After headers and fall back to text parsing.
                 pass
 
     match = re.search(

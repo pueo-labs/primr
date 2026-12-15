@@ -12,6 +12,7 @@ This module provides:
 
 import hashlib
 import hmac
+import secrets
 import threading
 import uuid
 from dataclasses import dataclass, field
@@ -200,9 +201,18 @@ class ResearchJob:
     api_key: str = ""
 
 
+_OWNER_KEY_SALT = secrets.token_bytes(32)
+_OWNER_KEY_ITERATIONS = 50_000
+
+
 def _hash_owner_key(api_key: str) -> str:
-    """Return a stable non-plaintext owner digest for job ownership checks."""
-    return hashlib.sha256(api_key.encode("utf-8")).hexdigest()
+    """Return a non-plaintext owner digest for in-memory job ownership checks."""
+    return hashlib.pbkdf2_hmac(
+        "sha256",
+        api_key.encode("utf-8"),
+        _OWNER_KEY_SALT,
+        _OWNER_KEY_ITERATIONS,
+    ).hex()
 
 
 def _matches_owner_key(stored_owner: str, api_key: str) -> bool:
