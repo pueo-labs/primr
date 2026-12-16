@@ -167,7 +167,7 @@ def validate_research_request(config: _ResearchConfig) -> ValidatedResearchReque
 
 def ensure_research_approval_transport(config: _ResearchConfig) -> bool:
     """Refuse paid execution when no prompt or explicit approval is available."""
-    if config.skip_confirm or can_prompt_for_input():
+    if config.skip_confirm or (not config.json_output and can_prompt_for_input()):
         return True
     json_modifier = " --json" if config.json_output else ""
     report_command_error(

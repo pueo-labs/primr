@@ -113,11 +113,16 @@ def run_render(args: list[str] | None) -> int:
 
     if not parsed.no_txt:
         txt_path = dest_dir / f"{stem}.txt"
-        try:
-            txt_path.write_text(markdown_text, encoding="utf-8")
-            console.ok(f"TXT:  {txt_path}")
-        except Exception as exc:
-            console.warn(f"TXT sibling skipped: {exc}")
+        if txt_path.resolve() == source.resolve():
+            console.info(f"TXT:  {source} (kept original input file)")
+        else:
+            try:
+                from primr.utils.atomic_io import atomic_write_text
+
+                atomic_write_text(txt_path, markdown_text)
+                console.ok(f"TXT:  {txt_path}")
+            except Exception as exc:
+                console.warn(f"TXT sibling skipped: {exc}")
 
     console.info("Rendered with no model calls or network requests ($0.00).")
     return 0

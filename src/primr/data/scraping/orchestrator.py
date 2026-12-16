@@ -931,9 +931,9 @@ class ScrapeOrchestrator:
             if extracted:
                 self.cache.set_extracted(url, extracted)
 
-            # Content is confirmed usable — now promote this tier as best
             host_state.best_tier = tier.name
             host_state.record_tier_attempt(tier.name, success=True)
+            self.rate_limiter.reset_backoff(host)
             learn_positive_markers(host, access_assessment, expected_markers)
 
             result = ScrapeResult(

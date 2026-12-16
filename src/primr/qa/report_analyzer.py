@@ -306,8 +306,15 @@ class ReportAnalyzer:
         return "unknown"
 
     def _load_content(self) -> str:
-        """Load report content from file."""
+        """Load report content from text, Markdown, or DOCX file."""
         try:
+            if self.report_path.suffix.lower() == ".docx":
+                from primr.qa.report_loader import ReportLoader
+
+                loaded = ReportLoader().load_report_from_path(self.report_path)
+                if loaded is not None:
+                    return loaded.content
+                raise FileNotFoundError(f"Could not extract text from DOCX: {self.report_path}")
             with open(self.report_path, encoding="utf-8") as f:
                 return f.read()
         except Exception as e:

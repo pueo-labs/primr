@@ -356,18 +356,24 @@ class APIKeyAuth:
             Dictionary of key info by name
         """
         with self._lock:
-            return {
-                info.name: {
+            result: dict[str, dict] = {}
+            for info in self._keys.values():
+                in_rotation = info.rotation_grace_until is not None
+                existing = result.get(info.name)
+                if existing is not None:
+                    existing["in_rotation"] = existing["in_rotation"] or in_rotation
+                    existing["is_active"] = existing["is_active"] or info.is_active
+                    continue
+                result[info.name] = {
                     "created_at": info.created_at.isoformat(),
                     "last_used": info.last_used.isoformat() if info.last_used else None,
                     "request_count": info.request_count,
                     "is_active": info.is_active,
                     "rate_limit": info.rate_limit,
                     "expires_at": info.expires_at.isoformat() if info.expires_at else None,
-                    "in_rotation": info.rotation_grace_until is not None,
+                    "in_rotation": in_rotation,
                 }
-                for info in self._keys.values()
-            }
+            return result
 
     def cleanup_expired(self) -> int:
         """

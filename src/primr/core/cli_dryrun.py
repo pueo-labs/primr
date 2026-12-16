@@ -7,8 +7,6 @@ and the human table/recovery preview is skipped.
 
 from __future__ import annotations
 
-import os
-
 from primr.core.cli_contract import CLIConfig
 from primr.core.cli_labels import resolved_full_mode_label as _full_mode_label
 
@@ -49,22 +47,57 @@ def reject_unsupported_dry_run(config: object) -> int | None:
     return 1
 
 
-def _is_full_execution_ready(*, mode: str) -> bool:
-    """Return whether the selected full recipe has an executable provider."""
-    if mode not in ("complete", "structured", "hybrid"):
-        return True
-    from primr.ai.providers.openrouter import openrouter_routing_ready
+def _is_full_execution_ready(
+    *,
+    mode: str,
+    premium_mode: bool = False,
+    fast_mode: bool = False,
+    refresh_vendor_research: bool = False,
+    grok_tier: str = "hybrid",
+) -> bool:
+    """Return whether the selected recipe has executable provider keys."""
+    from primr.core.cli_preflight import _check_model_provider_keys
 
-    return bool(
-        os.environ.get("XAI_API_KEY")
-        or os.environ.get("GEMINI_API_KEY")
-        or openrouter_routing_ready()
+    key_errors, _gemini_key, _requires_gemini, _is_full = _check_model_provider_keys(
+        mode,
+        premium_mode=premium_mode,
+        fast_mode=fast_mode,
+        refresh_vendor_research=refresh_vendor_research,
+        grok_tier=grok_tier,
     )
+    return not key_errors
 
 
-def _annotate_non_executable_full_estimate(estimate, *, mode: str) -> None:
+def _dry_run_provider_errors(
+    *,
+    mode: str,
+    premium_mode: bool = False,
+    fast_mode: bool = False,
+    refresh_vendor_research: bool = False,
+    grok_tier: str = "hybrid",
+) -> list[str]:
+    """Return local provider key errors for the selected dry-run recipe."""
+    from primr.core.cli_preflight import _check_model_provider_keys
+
+    key_errors, _gemini_key, _requires_gemini, _is_full = _check_model_provider_keys(
+        mode,
+        premium_mode=premium_mode,
+        fast_mode=fast_mode,
+        refresh_vendor_research=refresh_vendor_research,
+        grok_tier=grok_tier,
+    )
+    return key_errors
+
+
+def _annotate_non_executable_full_estimate(
+    estimate,
+    *,
+    mode: str,
+    provider_ready: bool | None = None,
+) -> None:
     """Disclose when the quote is planning-only and cannot launch."""
-    if _is_full_execution_ready(mode=mode):
+    ready = _is_full_execution_ready(mode=mode) if provider_ready is None else provider_ready
+    if ready:
         return
     if mode not in ("complete", "structured", "hybrid"):
         return
@@ -151,8 +184,19 @@ def run_dry_run(config: CLIConfig) -> int:
         )
 
     estimate = build_run_estimate(config, fast_mode=use_fast_mode, premium_mode=use_premium_mode)
-    _annotate_non_executable_full_estimate(estimate, mode=config.mode)
-    provider_ready = _is_full_execution_ready(mode=config.mode)
+    provider_errors = _dry_run_provider_errors(
+        mode=config.mode,
+        premium_mode=use_premium_mode,
+        fast_mode=use_fast_mode,
+        refresh_vendor_research=config.refresh_vendor_research,
+        grok_tier=config.grok_tier,
+    )
+    provider_ready = not provider_errors
+    _annotate_non_executable_full_estimate(
+        estimate,
+        mode=config.mode,
+        provider_ready=provider_ready,
+    )
     budget_error = budget_validation_error(config.budget_usd)
     if budget_error:
         return report_command_error(
@@ -278,10 +322,15 @@ def run_dry_run(config: CLIConfig) -> int:
     console.blank()
     console.step("Next steps")
     if not provider_ready:
-        console.muted(
-            "  1. Configure XAI_API_KEY or GEMINI_API_KEY, or explicitly enable "
-            "an OpenRouter route before launching."
+        remediation = (
+            provider_errors[0]
+            if provider_errors
+            else (
+                "Configure XAI_API_KEY or GEMINI_API_KEY, or enable an OpenRouter "
+                "route before launching."
+            )
         )
+        console.muted(f"  1. {remediation}")
         console.muted(
             "  2. Re-run this dry-run after keys are set to confirm the executable recipe."
         )

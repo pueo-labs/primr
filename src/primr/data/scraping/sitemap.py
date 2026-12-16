@@ -32,6 +32,21 @@ class _Budget:
     deadline: float
 
 
+def _local_tag(tag: str) -> str:
+    """Return XML local element name regardless of http/https/absent namespace."""
+    if "}" in tag:
+        return tag.rsplit("}", 1)[1]
+    return tag
+
+
+def _find_child(element: ET.Element, local_name: str) -> ET.Element | None:
+    """Find first direct child matching a local XML tag name across namespaces."""
+    for child in element:
+        if _local_tag(child.tag) == local_name:
+            return child
+    return None
+
+
 def _records(
     content: bytes, config: SitemapConfig, deadline: float
 ) -> Iterator[tuple[bool, ET.Element]]:
@@ -48,9 +63,10 @@ def _records(
             count += 1
             if count > config.max_sitemap_elements or len(stack) > config.max_sitemap_xml_depth:
                 raise ValueError("Sitemap XML structure exceeds its budget")
+            local = _local_tag(element.tag)
             if len(stack) == 1:
-                index = element.tag == _NS + "sitemapindex"
-            if not record_depth and element.tag == _NS + ("sitemap" if index else "url"):
+                index = local == "sitemapindex"
+            if not record_depth and local == ("sitemap" if index else "url"):
                 record_depth = len(stack)
         else:
             if len(stack) == record_depth:
@@ -140,23 +156,25 @@ def collect_sitemap_links(
             used += max(0, len(expanded) - len(content))
             budget.remaining_bytes += limit - used
             for index, element in _records(expanded, config, budget.deadline):
-                loc = element.find(_NS + "loc")
+                loc = _find_child(element, "loc")
                 if loc is None or not loc.text or not loc.text.strip():
                     continue
                 target = loc.text.strip()
                 if index:
                     walk(target, depth + 1)
                 else:
-                    priority_element = element.find(_NS + "priority")
+                    priority_element = _find_child(element, "priority")
                     try:
                         priority = (
-                            float(priority_element.text) if priority_element is not None else None
+                            float(priority_element.text)
+                            if priority_element is not None and priority_element.text
+                            else None
                         )
                         if priority is not None and not math.isfinite(priority):
                             priority = None
                     except (ValueError, TypeError):
                         priority = None
-                    modified = element.find(_NS + "lastmod")
+                    modified = _find_child(element, "lastmod")
                     links.append(
                         DiscoveredLink(
                             url=target,
@@ -171,6 +189,10 @@ def collect_sitemap_links(
                     break
                 if index and budget.remaining_documents <= 0:
                     break
+        except TimeoutError as exc:
+            logger.debug(
+                "Stopped sitemap traversal at deadline (kept %d links): %s", len(links), exc
+            )
         except Exception as exc:
             del links[initial_links:]
             logger.debug("Skipping sitemap outside its parsing/work budget: %s", exc)

@@ -1037,37 +1037,37 @@ def fetch_web_content(
             )
             if _content_hash and _content_hash in _seen_content_hashes:
                 dup_count += 1
-                logger.info(
-                    f"Duplicate content for {page_url} (matches previously scraped page) — skipping"
-                )
+                logger.info(f"Duplicate content for {page_url} - skipping")
                 _append_trace("DUP", page_url, f"tier={result.tier}")
+            else:
+                if _content_hash:
+                    _seen_content_hashes.add(_content_hash)
+
+                scraped_results[normalized] = result
+                raw_pages.append((normalized, result.raw_content))
+                success_count += 1
+                logger.debug(f"Scraped {page_url} via {result.tier}")
+                _append_trace("OK", page_url, f"tier={result.tier}")
                 if pilot_attempts < pilot_count:
                     pilot_success += 1
-                    pilot_attempts += 1
-                return False
-            if _content_hash:
-                _seen_content_hashes.add(_content_hash)
+                    pilot_chars_total += len(result.extracted_text or "")
 
-            scraped_results[normalized] = result
-            raw_pages.append((normalized, result.raw_content))
-            success_count += 1
-            logger.debug(f"Scraped {page_url} via {result.tier}")
-            _append_trace("OK", page_url, f"tier={result.tier}")
-            if pilot_attempts < pilot_count:
-                pilot_success += 1
-                pilot_chars_total += len(result.extracted_text or "")
-
-            if raw_folder and write_executor is not None:
-                try:
-                    structured = extract_structured_content(result.raw_content, page_url)
-                    structured_cache[normalized] = structured
-                    safe_name = sanitize_filename(path, max_length=50)
-                    raw_file = get_safe_path(Path(raw_folder), f"page_{safe_name}.txt")
-                    write_executor.submit(
-                        _write_raw_file, raw_file, page_url, result.tier, structured
-                    )
-                except Exception as e:
-                    logger.warning(f"Failed to save raw scrape: {e}")
+                if raw_folder and write_executor is not None:
+                    try:
+                        structured = extract_structured_content(result.raw_content, page_url)
+                        structured_cache[normalized] = structured
+                        url_tag = hashlib.md5(
+                            normalized.encode(), usedforsecurity=False
+                        ).hexdigest()[:8]
+                        raw_file = get_safe_path(
+                            Path(raw_folder),
+                            f"page_{sanitize_filename(path, max_length=42)}_{url_tag}.txt",
+                        )
+                        write_executor.submit(
+                            _write_raw_file, raw_file, page_url, result.tier, structured
+                        )
+                    except Exception as e:
+                        logger.warning(f"Failed to save raw scrape: {e}")
         else:
             logger.warning(f"Failed to scrape {page_url}: {result.error}")
             _append_trace("FAIL", page_url, _failure_detail(result))
@@ -1588,7 +1588,7 @@ def guess_common_urls(base_url: str) -> set[str]:
 def verify_urls_exist(urls: set[str], timeout_per_url: float = 3.0) -> set[str]:
     """Verify which URLs exist."""
     links = [DiscoveredLink(url=url, source="verify") for url in urls]
-    verified = _verify_urls_exist_new(links)
+    verified = _verify_urls_exist_new(links, timeout_per_url=timeout_per_url)
     return {link.url for link in verified}
 
 
@@ -1604,21 +1604,15 @@ def extract_links_from_html(html_content: str, base_url: str) -> set[str]:
 
 
 # Re-export extract_links_from_homepage
-from primr.data.scraping import (
-    extract_links_from_homepage as _extract_links_from_homepage_new,
-)
+from primr.data.scraping import extract_links_from_homepage as _extract_links_from_homepage_new
 
 
 def extract_links_from_homepage(base_url: str, company_name: str = "") -> list[str]:
     """Extract links from homepage."""
-    links = _extract_links_from_homepage_new(base_url)
-    return [link.url for link in links]
+    return [link.url for link in _extract_links_from_homepage_new(base_url)]
 
 
-# Re-export cache functions
-from primr.data.scraping import (
-    LRUCache,
-)
+from primr.data.scraping import LRUCache
 
 
 def get_cached_content(url: str) -> str | None:
@@ -1635,14 +1629,12 @@ def cache_content(url: str, content: str) -> None:
 
 
 def clear_cache(max_age_hours: float | None = None) -> None:
-    """Clear the scrape cache (both memory and disk)."""
-    global _orchestrator
-    if _orchestrator:
-        _orchestrator.cache.clear_all()
-    else:
-        # Clear disk cache even if orchestrator not initialized
-        cache = ScrapeCache(cache_dir=str(CACHE_DIR))
+    """Clear the scrape cache (all entries when max_age_hours is None, else older disk entries)."""
+    cache = _orchestrator.cache if _orchestrator else ScrapeCache(cache_dir=str(CACHE_DIR))
+    if max_age_hours is None:
         cache.clear_all()
+    else:
+        cache.clear_disk(max_age_hours=int(max_age_hours))
 
 
 # =============================================================================
@@ -1697,7 +1689,15 @@ USER_AGENTS = [p.user_agent for p in HTTP_PROFILES]
 
 def is_excluded_site(url: str) -> bool:
     """Check if URL is in excluded sites list."""
-    return any(excluded in url.lower() for excluded in EXCLUDED_SITES)
+    url_lower = url.lower()
+    host = (urlparse(url_lower).hostname or "").rstrip(".")
+    for excluded in EXCLUDED_SITES:
+        if "." in excluded and "/" not in excluded:
+            if host == excluded or host.endswith(f".{excluded}"):
+                return True
+        elif excluded in url_lower:
+            return True
+    return False
 
 
 # Re-export COMMON_PAGE_PATTERNS

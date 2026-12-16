@@ -78,20 +78,61 @@ def post_json_no_redirect(
                     if stream_resp.status_code in (301, 302, 303, 307, 308):
                         body_bytes = b""
                     else:
-                        chunks = bytearray()
-                        for chunk in stream_resp.iter_bytes():
-                            if len(chunks) + len(chunk) > max_response_bytes:
+                        import time
+
+                        from primr.data.http_body import read_bounded_chunks
+
+                        encoding = (
+                            stream_resp.headers.get("content-encoding", "identity").strip().lower()
+                        )
+                        if getattr(stream_resp, "is_stream_consumed", False):
+                            body_bytes = stream_resp.content
+                            if len(body_bytes) > max_response_bytes:
                                 logger.info(
                                     "hiring-signals: dropped oversized %s response from %s",
                                     label,
                                     redact_url_for_log(url),
                                 )
                                 return None
-                            chunks.extend(chunk)
-                        body_bytes = bytes(chunks)
+                        elif hasattr(stream_resp, "iter_raw") and encoding in {
+                            "identity",
+                            "gzip",
+                            "deflate",
+                        }:
+                            try:
+                                body_bytes = read_bounded_chunks(
+                                    stream_resp.iter_raw(),
+                                    stream_resp.headers,
+                                    max_response_bytes,
+                                    time.monotonic() + max(1.0, float(timeout)),
+                                )
+                            except ValueError:
+                                logger.info(
+                                    "hiring-signals: dropped oversized or invalid %s response from %s",
+                                    label,
+                                    redact_url_for_log(url),
+                                )
+                                return None
+                        else:
+                            chunks = bytearray()
+                            for chunk in stream_resp.iter_bytes():
+                                if len(chunks) + len(chunk) > max_response_bytes:
+                                    logger.info(
+                                        "hiring-signals: dropped oversized %s response from %s",
+                                        label,
+                                        redact_url_for_log(url),
+                                    )
+                                    return None
+                                chunks.extend(chunk)
+                            body_bytes = bytes(chunks)
+                    clean_headers = [
+                        (k, v)
+                        for k, v in stream_resp.headers.multi_items()
+                        if k.lower() not in {"content-encoding", "content-length"}
+                    ]
                     response = httpx.Response(
                         status_code=stream_resp.status_code,
-                        headers=stream_resp.headers,
+                        headers=clean_headers,
                         content=body_bytes,
                         request=stream_resp.request,
                     )

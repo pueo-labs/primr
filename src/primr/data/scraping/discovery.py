@@ -833,7 +833,20 @@ def discover_links(
             base_url, homepage_text=homepage_text
         ).organization_type
 
-    # 2. Guessed URLs - only if we have few links
+    # 2. Sitemap discovery - run before adding unverified guessed patterns so
+    # large guess lists cannot shadow real site structure.
+    if len(all_links) < min_links_before_sitemap:
+        logger.debug(f"Checking sitemap for {base_url} (fallback)")
+        sitemap_links = fetch_sitemap_links(base_url, sitemap_config, rate_limiter)
+        add_links(sitemap_links)
+        if sitemap_links:
+            logger.debug(f"Found {len(sitemap_links)} links from sitemap")
+        else:
+            logger.debug(f"No sitemap found for {base_url}")
+    else:
+        logger.debug(f"Skipping sitemap - already have {len(all_links)} links from homepage")
+
+    # 3. Guessed URLs - only if we still have few links
     if len(all_links) < min_links_before_sitemap:
         guessed_links: list[DiscoveredLink] = []
         if inferred_org_type == "government":
@@ -852,18 +865,6 @@ def discover_links(
                 guessed_links = []  # Don't add unverified guesses
 
         add_links(guessed_links)
-
-    # 3. Sitemap as FALLBACK - only if we still have few links
-    if len(all_links) < min_links_before_sitemap:
-        logger.debug(f"Checking sitemap for {base_url} (fallback)")
-        sitemap_links = fetch_sitemap_links(base_url, sitemap_config, rate_limiter)
-        add_links(sitemap_links)
-        if sitemap_links:
-            logger.debug(f"Found {len(sitemap_links)} links from sitemap")
-        else:
-            logger.debug(f"No sitemap found for {base_url}")
-    else:
-        logger.debug(f"Skipping sitemap - already have {len(all_links)} links from homepage")
 
     # Score and sort
     logger.debug(f"Scoring {len(all_links)} total links")

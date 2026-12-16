@@ -447,6 +447,28 @@ def _truncate_utf8(value: str, byte_limit: int) -> str:
     return value.encode()[: max(0, byte_limit)].decode("utf-8", errors="ignore")
 
 
+def _fence_within_budget(label: str, text: str, byte_budget: int) -> bytes:
+    """Truncate raw untrusted text BEFORE fencing so the closing fence stays intact."""
+    if not text or not text.strip() or byte_budget <= 0:
+        return b""
+    from primr.utils.content_sanitizer import fence_untrusted
+
+    overhead = len(fence_untrusted(label, "x").encode()) - 1
+    raw_budget = byte_budget - overhead
+    if raw_budget <= 0:
+        return b""
+    fenced = fence_untrusted(label, _truncate_utf8(text, raw_budget)).encode()
+    if len(fenced) > byte_budget:
+        excess = len(fenced) - byte_budget
+        raw_budget = max(0, raw_budget - excess - 16)
+        if raw_budget <= 0:
+            return b""
+        fenced = fence_untrusted(label, _truncate_utf8(text, raw_budget)).encode()
+        if len(fenced) > byte_budget:
+            return b""
+    return fenced
+
+
 def build_website_lookup_prompt(
     company_name: str,
     context_hint: str,
@@ -466,18 +488,14 @@ Instructions:
         safe_name = _truncate_utf8(company_name, 1_000)
         header = f'What is the official corporate website for "{safe_name}"?\n'.encode()
 
-    from primr.utils.content_sanitizer import fence_untrusted
-
     remaining = WEBSITE_LOOKUP_MAX_INPUT_BYTES - len(header) - len(suffix)
-    fenced_context = (
-        fence_untrusted("COMPANY_CONTEXT", context_hint) if context_hint.strip() else ""
+    context_bytes = _fence_within_budget(
+        "COMPANY_CONTEXT", context_hint, min(remaining // 3, 5_000)
     )
-    context_bytes = _truncate_utf8(fenced_context, min(remaining // 3, 5_000)).encode()
     remaining -= len(context_bytes)
     results_prefix = b"\nHere are web search results that may help:\n"
     result_budget = max(0, remaining - len(results_prefix))
-    fenced_results = fence_untrusted("WEB_SEARCH_RESULTS", results_text)
-    result_bytes = _truncate_utf8(fenced_results, result_budget).encode()
+    result_bytes = _fence_within_budget("WEB_SEARCH_RESULTS", results_text, result_budget)
     prompt = header + context_bytes + results_prefix + result_bytes + suffix
     if len(prompt) > WEBSITE_LOOKUP_MAX_INPUT_BYTES:
         raise AssertionError("Website lookup prompt exceeded its governed byte limit")

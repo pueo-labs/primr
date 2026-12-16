@@ -188,22 +188,24 @@ class MetricsCollector:
         name: str,
         labels: dict[str, str] | None = None,
     ) -> float:
-        """Get counter value."""
+        """Get counter value without mutating internal maps on misses."""
         label_key = self._labels_to_key(labels)
 
         with self._lock:
-            return self._counters[name][label_key]
+            metric = self._counters.get(name)
+            return metric.get(label_key, 0.0) if metric is not None else 0.0
 
     def get_gauge(
         self,
         name: str,
         labels: dict[str, str] | None = None,
     ) -> float:
-        """Get gauge value."""
+        """Get gauge value without mutating internal maps on misses."""
         label_key = self._labels_to_key(labels)
 
         with self._lock:
-            return self._gauges[name][label_key]
+            metric = self._gauges.get(name)
+            return metric.get(label_key, 0.0) if metric is not None else 0.0
 
     def export_prometheus(self) -> str:
         """
@@ -236,7 +238,8 @@ class MetricsCollector:
                     base_labels = self._key_to_labels_str(label_key)
 
                     for bucket in hist.buckets:
-                        le_label = f'le="{bucket.le}"'
+                        le_val = "+Inf" if bucket.le == float("inf") else str(bucket.le)
+                        le_label = f'le="{le_val}"'
                         if base_labels:
                             bucket_labels = base_labels[:-1] + "," + le_label + "}"
                         else:
@@ -257,14 +260,20 @@ class MetricsCollector:
         """
         with self._lock:
             return {
-                "counters": dict(self._counters),
-                "gauges": dict(self._gauges),
+                "counters": {name: dict(values) for name, values in self._counters.items()},
+                "gauges": {name: dict(values) for name, values in self._gauges.items()},
                 "histograms": {
                     name: {
                         label_key: {
                             "sum": hist.sum,
                             "count": hist.count,
-                            "buckets": [{"le": b.le, "count": b.count} for b in hist.buckets],
+                            "buckets": [
+                                {
+                                    "le": "+Inf" if b.le == float("inf") else b.le,
+                                    "count": b.count,
+                                }
+                                for b in hist.buckets
+                            ],
                         }
                         for label_key, hist in histograms.items()
                     }
@@ -283,20 +292,26 @@ class MetricsCollector:
         self._init_default_metrics()
 
     def _labels_to_key(self, labels: dict[str, str] | None) -> str:
-        """Convert labels dict to a hashable key."""
+        """Convert labels dict to a collision-free hashable key."""
         if not labels:
             return ""
-        return ",".join(f"{k}={v}" for k, v in sorted(labels.items()))
+        import json
+
+        return json.dumps(
+            sorted((str(k), str(v)) for k, v in labels.items()), separators=(",", ":")
+        )
 
     def _key_to_labels_str(self, key: str) -> str:
-        """Convert key back to Prometheus labels string."""
+        """Convert key back to an escaped Prometheus labels string."""
         if not key:
             return ""
-        parts = key.split(",")
+        import json
+
+        pairs = json.loads(key)
         label_parts = []
-        for part in parts:
-            k, v = part.split("=")
-            label_parts.append(f'{k}="{v}"')
+        for k, v in pairs:
+            escaped = str(v).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+            label_parts.append(f'{k}="{escaped}"')
         return "{" + ",".join(label_parts) + "}"
 
 

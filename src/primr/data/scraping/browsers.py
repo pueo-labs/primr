@@ -158,6 +158,7 @@ class SharedBrowser:
         )
         if stealth_script:
             context.add_init_script(stealth_script)
+        install_playwright_egress_guard(context, "playwright")
         self._contexts[key] = context
         logger.info("Shared Playwright context started for %s", host)
         return context
@@ -454,6 +455,7 @@ class PlaywrightSession(BrowserSession):
 
             if self._persistent_context and use_shared_browser and self._context_host:
                 shared = SharedBrowser.get()
+                self._owns_context = False
                 self._context = shared.get_context(
                     self._context_host,
                     headless=self._headless,
@@ -468,10 +470,7 @@ class PlaywrightSession(BrowserSession):
                     stealth_script=stealth_script,
                 )
             else:
-                # Create context with profile settings. bypass_csp /
-                # ignore_https_errors removed: see chromium_config.
-                # Primr scrapes untrusted sites and should not weaken
-                # CSP or TLS validation by default.
+                self._owns_context = True
                 self._context = self._browser.new_context(
                     viewport={
                         "width": self._profile.viewport_width,
@@ -486,8 +485,8 @@ class PlaywrightSession(BrowserSession):
                 )
                 if stealth_script:
                     self._context.add_init_script(stealth_script)
+                install_playwright_egress_guard(self._context, self._tier_name)
 
-            install_playwright_egress_guard(self._context, self._tier_name)
             self._page = self._context.new_page()
 
         except ImportError as e:
@@ -681,20 +680,21 @@ class PlaywrightSession(BrowserSession):
             return self._original_url or ""
 
     def close(self) -> None:
-        """Close page and context. Browser stays alive in SharedBrowser for reuse."""
+        """Close page and owned browser resources without aborting later steps on error."""
         self._closed = True
-        try:
-            if self._page:
+        if self._page:
+            with contextlib.suppress(Exception):
                 self._page.close()
-            if self._context and not self._persistent_context:
+        if self._context and getattr(self, "_owns_context", not self._persistent_context):
+            with contextlib.suppress(Exception):
                 self._context.close()
-            if getattr(self, "_owns_browser", False):
-                if self._browser:
+        if getattr(self, "_owns_browser", False):
+            if self._browser:
+                with contextlib.suppress(Exception):
                     self._browser.close()
-                if hasattr(self, "_playwright") and self._playwright:
+            if getattr(self, "_playwright", None):
+                with contextlib.suppress(Exception):
                     self._playwright.stop()
-        except Exception as e:
-            logger.debug(f"Error closing browser: {e}")
 
 
 # =============================================================================

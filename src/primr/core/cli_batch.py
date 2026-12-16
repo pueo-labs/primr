@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from primr.utils.console import console
@@ -237,3 +238,18 @@ def _prepare_batch_df(
         df = df.head(limit)
 
     return df, col_map
+
+
+def _enrich_output_path(
+    file_path: str,
+    industry: str | None,
+    output_dir: str | Path | None,
+) -> Path:
+    """Build a traversal-safe, cross-platform filename for enriched batch CSV output."""
+    base = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(file_path).stem).strip("._-") or "batch"
+    slug = re.sub(r"[^a-z0-9_-]+", "_", industry.lower()).strip("_-") if industry else ""
+    destination = (Path(output_dir) if output_dir is not None else Path.cwd()).resolve()
+    candidate = (destination / f"{base}{f'_{slug}' if slug else ''}_enriched.csv").resolve()
+    if not candidate.is_relative_to(destination):
+        raise ValueError("Enriched output path escapes destination directory")
+    return candidate

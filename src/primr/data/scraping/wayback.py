@@ -83,7 +83,7 @@ def find_wayback_snapshots(
         "output": "json",
         "filter": "statuscode:200",
         "collapse": "digest",  # drop duplicate content
-        "limit": str(limit),
+        "limit": f"-{abs(limit)}",  # negative limit returns the most recent captures
     }
     status, body, _ = _fetch(WAYBACK_CDX_API, timeout=timeout, params=params)
     if status != 200 or not body:
@@ -204,12 +204,13 @@ def scrape_with_wayback(
 
     # Step 2: try captures newest-first
     for ts, original_url, _ in captures[:3]:
-        remaining = max(5.0, timeout - (time.time() - start_time))
+        remaining = timeout - (time.time() - start_time)
         if remaining < 3.0:
             break
+        fetch_timeout = max(5.0, remaining)
 
         replay_url = _make_replay_url(ts, original_url)
-        status, body, final_url = _fetch(replay_url, timeout=remaining)
+        status, body, _replay_final_url = _fetch(replay_url, timeout=fetch_timeout)
 
         if status != 200 or not body:
             attempts.append(
@@ -252,7 +253,7 @@ def scrape_with_wayback(
             tier=tier_name,
             http_status=status,
             content_type="text/html",
-            final_url=final_url or replay_url,
+            final_url=original_url or url,
             elapsed_ms=elapsed_ms,
             attempts=attempts,
         )

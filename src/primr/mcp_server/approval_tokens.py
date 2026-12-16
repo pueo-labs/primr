@@ -101,6 +101,9 @@ def issue_approval_token(
     max_cost_usd: float,
 ) -> dict[str, Any]:
     """Return serializable approval-token fields for an estimate response."""
+    numeric_max = float(max_cost_usd)
+    if not math.isfinite(numeric_max) or numeric_max < 0:
+        raise ValueError("max_cost_usd must be a finite non-negative number")
     now = int(time.time())
     expires_at = now + APPROVAL_TOKEN_TTL_SECONDS
     token_id = secrets.token_urlsafe(16)
@@ -110,7 +113,7 @@ def issue_approval_token(
         "instance": _PROCESS_INSTANCE_ID,
         "tool": tool_name,
         "args_hash": _hash_approval_args(approval_args),
-        "max_cost_usd": round(float(max_cost_usd), 4),
+        "max_cost_usd": round(numeric_max, 4),
         "iat": now,
         "exp": expires_at,
     }
@@ -279,7 +282,9 @@ def _validate_payload(
         raise ValueError("token expired")
     if not math.isfinite(max_cost_usd) or max_cost_usd < 0:
         raise ValueError("invalid approved cost")
-    if estimated_cost_usd > max_cost_usd:
+    if not math.isfinite(estimated_cost_usd) or estimated_cost_usd < 0:
+        raise ValueError("invalid estimated cost")
+    if round(float(estimated_cost_usd), 4) > max_cost_usd:
         raise ValueError("estimated cost exceeds approved token cost")
     if not isinstance(payload.get("jti"), str) or not payload["jti"]:
         raise ValueError("missing token id")

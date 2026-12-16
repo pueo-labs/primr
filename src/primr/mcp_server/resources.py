@@ -765,7 +765,7 @@ def _read_research_modes() -> list[ReadResourceContents]:
         "schema_version": "1.0",
         "default_mode": "full",
         "default_mode_behavior": (
-            "Standard research pipeline. With xAI or explicitly enabled OpenRouter routing, Primr uses the "
+            "Standard research pipeline. With xAI or OpenRouter configured, Primr uses the "
             "routed fast pipeline by default. Use premium to force Gemini Deep Research."
         ),
         "cost_warning": (

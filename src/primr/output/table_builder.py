@@ -5,9 +5,18 @@ Creates professionally styled tables for company snapshots, metrics,
 and callout boxes.
 """
 
+import re
 from typing import Any
 
 from docx import Document
+
+_XML_ILLEGAL_RE = re.compile(r"[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]")
+
+
+def _sanitize_cell_text(value: Any) -> str:
+    return _XML_ILLEGAL_RE.sub("", str(value)) if value is not None else ""
+
+
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
@@ -78,14 +87,14 @@ class TableBuilder:
             # Label cell (bold)
             label_cell = row.cells[0]
             label_para = label_cell.paragraphs[0]
-            label_run = label_para.add_run(label)
+            label_run = label_para.add_run(_sanitize_cell_text(label))
             label_run.bold = True
             label_run.font.size = Pt(10)
 
             # Value cell
             value_cell = row.cells[1]
             value_para = value_cell.paragraphs[0]
-            value_run = value_para.add_run(str(value) if value else "")
+            value_run = value_para.add_run(_sanitize_cell_text(value) if value else "")
             value_run.font.size = Pt(10)
 
         self.apply_table_style(table, "snapshot")
@@ -110,7 +119,7 @@ class TableBuilder:
 
         # Add title
         title_para = cell.paragraphs[0]
-        title_run = title_para.add_run(title)
+        title_run = title_para.add_run(_sanitize_cell_text(title))
         title_run.bold = True
         title_run.font.size = Pt(11)
         title_run.font.color.rgb = self.TABLE_HEADER_BG
@@ -118,7 +127,7 @@ class TableBuilder:
         # Add highlights as bullet points
         for highlight in highlights:
             para = cell.add_paragraph()
-            para.add_run("• " + highlight)
+            para.add_run("• " + _sanitize_cell_text(highlight))
             para.paragraph_format.space_after = Pt(4)
             para.paragraph_format.left_indent = Inches(0.15)
 
@@ -153,8 +162,10 @@ class TableBuilder:
         # Data rows
         for i, (metric, value) in enumerate(metrics.items(), 1):
             row = table.rows[i]
-            row.cells[0].paragraphs[0].add_run(metric.replace("_", " ").title())
-            row.cells[1].paragraphs[0].add_run(str(value))
+            row.cells[0].paragraphs[0].add_run(
+                _sanitize_cell_text(metric.replace("_", " ").title())
+            )
+            row.cells[1].paragraphs[0].add_run(_sanitize_cell_text(value))
 
         self.apply_table_style(table, "professional")
         return table
@@ -261,7 +272,7 @@ class TableBuilder:
             for col_idx, header_text in enumerate(headers[:num_cols]):
                 cell = header_row.cells[col_idx]
                 para = cell.paragraphs[0]
-                run = para.add_run(header_text)
+                run = para.add_run(_sanitize_cell_text(header_text))
                 run.bold = True
                 run.font.size = Pt(10)
             row_idx = 1
@@ -274,7 +285,7 @@ class TableBuilder:
             for col_idx, cell_text in enumerate(data_row[:num_cols]):
                 cell = table_row.cells[col_idx]
                 para = cell.paragraphs[0]
-                run = para.add_run(cell_text)
+                run = para.add_run(_sanitize_cell_text(cell_text))
                 run.font.size = Pt(10)
             row_idx += 1
 

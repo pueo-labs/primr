@@ -17,6 +17,9 @@ UTILITY_COMMAND_VALUES = frozenset(
         "enrich",
         "eval",
         "improve",
+        "company",
+        "memory",
+        "roadmap",
     }
 )
 
@@ -33,6 +36,8 @@ def should_include_api_keys(config: Any) -> bool:
         include_api_keys = False
     if command_value == "improve" and getattr(config, "improve_agentic", False):
         include_api_keys = True
+    if getattr(config, "dry_run_requested", False) and command_value != "dry-run":
+        include_api_keys = False
     return include_api_keys
 
 

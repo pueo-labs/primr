@@ -565,7 +565,7 @@ def resume_pending_jobs(output_dir: str | Path | None = None) -> int:
         description = str(job_info.get("description", "Unknown"))[:60]
         console.step(f"Resuming: {description}...")
         result = client.check_job(interaction_id)
-        status = result.get("status", "unknown")
+        status = str(result.get("status") or "unknown").lower()
         error = result.get("error")
 
         if status == "completed":

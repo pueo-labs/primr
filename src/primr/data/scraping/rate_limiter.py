@@ -99,7 +99,15 @@ class RateLimiter:
             )
             delay = random.uniform(0, exp_delay)
             if retry_after is not None:
-                delay = max(float(retry_after), delay)
+                import math
+
+                try:
+                    ra = float(retry_after)
+                except (TypeError, ValueError):
+                    ra = 0.0
+                if math.isfinite(ra) and ra > 0:
+                    retry_after_cap = max(cap, 300.0)
+                    delay = max(min(ra, retry_after_cap), delay)
 
             self._backoff_until[host] = time.time() + delay
 
@@ -188,7 +196,7 @@ class NoOpRateLimiter:
     def release(self, host: str) -> None:
         """No-op release."""
 
-    def backoff(self, host: str) -> None:
+    def backoff(self, host: str, retry_after: float | None = None) -> None:
         """No-op backoff."""
 
     def reset_backoff(self, host: str) -> None:

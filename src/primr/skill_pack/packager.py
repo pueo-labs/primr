@@ -221,7 +221,8 @@ def _build_manifest(
     """
     safe_short = company_short_name[:30]
     safe_full = f"{company_name} Skills for Copilot Cowork"[:100]
-    slug = re.sub(r"[^a-z0-9.-]+", "-", company_name.lower())[:60].strip("-.")
+    slug = re.sub(r"[^a-z0-9.-]+", "-", company_name.lower())
+    slug = re.sub(r"\.{2,}", ".", slug)[:60].strip("-.")
     if not slug:
         slug = pack_uuid.hex[:8]
     package_name = f"com.primr.skill-pack.{slug}"

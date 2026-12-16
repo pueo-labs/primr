@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from primr.utils.atomic_io import atomic_replace
 from primr.utils.security import mask_sensitive_data
 from primr.utils.user_cache import get_user_data_subdir
 from primr.utils.validators import InputValidationError, validate_company_name, validate_url
@@ -442,9 +441,9 @@ def _yaml_string(value: str) -> str:
 
 
 def _atomic_write_text(path: Path, content: str) -> None:
-    tmp_path = path.with_suffix(".tmp")
-    tmp_path.write_text(content, encoding="utf-8")
-    atomic_replace(tmp_path, path)
+    from primr.utils.atomic_io import atomic_write_text
+
+    atomic_write_text(path, content)
 
 
 def _raise_if_secret_payload(value: Any, path: str = "profile") -> None:

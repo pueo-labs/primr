@@ -243,6 +243,12 @@ class ResearchMemory:
         """Get the storage path."""
         return self._storage_path
 
+    _WINDOWS_RESERVED_NAMES = frozenset(
+        {"con", "prn", "aux", "nul"}
+        | {f"com{i}" for i in range(1, 10)}
+        | {f"lpt{i}" for i in range(1, 10)}
+    )
+
     def _sanitize_filename(self, company: str) -> str:
         """
         Convert company name to safe filename.
@@ -258,6 +264,8 @@ class ResearchMemory:
         safe = re.sub(r"[\s]+", "_", safe)
         if not safe.strip("._-"):
             raise ValueError("Company name must contain at least one alphanumeric character")
+        if safe.split(".", 1)[0] in self._WINDOWS_RESERVED_NAMES:
+            safe = f"company_{safe}"
         return safe[:128]
 
     def _company_path(self, company: str) -> Path:

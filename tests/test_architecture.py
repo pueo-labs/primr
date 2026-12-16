@@ -57,7 +57,7 @@ FILE_LINE_CEILINGS: dict[str, int] = {
     # research_agent.py and cli.py remain below their committed-main baselines.
     # These ceilings track the current measured sizes and may only shrink.
     "core/research_agent.py": 3968,
-    "core/cli.py": 2437,
+    "core/cli.py": 2436,
     "ai/deep_research.py": 3797,
     "data/scraping/browsers.py": 1825,
     "data/hiring_signals.py": 1571,
@@ -66,8 +66,7 @@ FILE_LINE_CEILINGS: dict[str, int] = {
     "data/fallback_sources.py": 1026,
     # cli_batch_runtime.py received extracted batch-runtime code during the
     # cli.py decomposition; pinned here now that it exceeds the new-file cap.
-    "core/cli_batch_runtime.py": 1040,
-    "agentic/hooks.py": 1010,
+    "core/cli_batch_runtime.py": 1038,
     "data/scraping/orchestrator.py": 1051,
     "data/scraping/structured_content.py": 1023,
 }
