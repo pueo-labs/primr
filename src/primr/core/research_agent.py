@@ -3614,12 +3614,9 @@ def _generate_strategy_section(
     strategy_task_observer: Callable[[str], None] | None = None,
 ) -> str | None:
     """Dispatch one YAML-backed strategy and report its durable artifact."""
-    strategy_map = {
-        "customer_experience": "customer_experience",
-        "modern_security_compliance": "modern_security_compliance",
-        "data_fabric_strategy": "data_fabric_strategy",
-        "skills": "skills",
-    }
+    from primr.core.strategy_estimate import GENERIC_STRATEGY_IDS
+
+    strategy_map = {name: name for name in GENERIC_STRATEGY_IDS}
 
     if strategy_name == "ai":
         return _generate_ai_strategy_section(

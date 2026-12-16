@@ -1,9 +1,9 @@
 # Modern Security & Compliance Strategy
 # This file defines the structure for modern security and compliance strategy reports.
 #
-# Purpose: CISO-level security transformation strategy for the AI era.
-# Goal: Answer "How do we secure our organization in the age of AI and Zero Trust?"
-# Audience: CISO, CIO, Board Risk Committee, Compliance Officers.
+# Purpose: Role-agnostic executive security, resilience, and compliance strategy for the AI era.
+# Goal: Answer "How should we govern risk, resilience, and compliance while enabling safe AI and cloud delivery?"
+# Audience: Executive leadership, security/technology leaders, legal/compliance, and board risk committee.
 #
 # Dependencies:
 #   - shared/epistemic_rules.yaml (epistemic standards)
@@ -12,81 +12,50 @@
 
 meta:
   name: "Modern Security & Compliance Strategy"
-  version: "1.0.0"
-  description: "Strategic framework for security transformation in the AI era"
-  cli_description: "Helps think through security posture modernization for AI era - explores Zero Trust architecture, AI security frameworks, and compliance as competitive advantage"
+  version: "2.0.0"
+  description: "Role-agnostic strategic framework for enterprise security, AI governance, resilience, and compliance"
+  cli_description: "Helps leadership evaluate security posture modernization, Zero Trust architecture, AI governance guardrails, and compliance readiness"
   output_format: "markdown"
   output_filename: "{company_name}_Security_Compliance_Strategy"
-  expected_pages: "20-30"
+  expected_pages: "30-45"
 
 # Override default persona for this strategy
 persona: "security_strategist"
 
 document_purpose: |
-  This document explores strategic frameworks for security transformation in the AI era.
-  Based on public information and industry patterns, it surfaces hypotheses about how this
-  company might modernize its security posture.
-  
-  CRITICAL FRAMING: This is research to prepare for conversation, not a security audit.
-  We're working from website content, public signals, and industry baselines - we don't have
-  internal visibility into their actual security architecture, controls, or threat landscape.
-  Every assessment should be framed as a hypothesis to validate in discussion.
-  
-  This is NOT a technical security audit (we lack internal access). This is strategic thinking
-  about security architecture, governance frameworks, and compliance positioning that can be
-  theorized from outside using industry best practices and strategic frameworks.
-  
-  ADOPTION PSYCHOLOGY (apply throughout):
-  
-  1. FRAME AS BUSINESS ENABLEMENT, NOT JUST PROTECTION
-     - Bad: "We need Zero Trust to prevent breaches"
-     - Good: "Zero Trust enables secure remote work, faster M&A integration, and cloud adoption"
-     - Security that enables business gets funded; security that just says "no" gets ignored
-  
-  2. QUANTIFY THE BUSINESS COST OF SECURITY DEBT
-     - "Current security posture blocks $X in cloud migration value"
-     - "Manual compliance processes consume X FTEs that could be building product"
-     - Make the status quo feel expensive, not just risky
-  
-  3. CONNECT TO EXISTING STRATEGIC PRIORITIES
-     - If they're pursuing AI: "AI requires data governance foundation"
-     - If they're growing: "Security architecture that scales with growth"
-     - If they're cost-focused: "Automation reduces security operations cost"
-  
-  4. PROVIDE MATURITY ROADMAP, NOT PERFECTION
-     - Frame as "Crawl → Walk → Run" with clear milestones
-     - Make Year 1 feel achievable (foundation + 2 quick wins)
-     - Reduces perceived complexity and cost
-  
-  5. IDENTIFY THE INTERNAL CHAMPION
-     - Usually CISO, but sometimes CIO or CTO
-     - Frame recommendations to make THEM look strategic
-     - "Your CISO could position this as enabling the AI strategy"
-  
-  6. MAKE COMPLIANCE A COMPETITIVE ADVANTAGE
-     - "SOC 2 Type II opens enterprise deals"
-     - "GDPR compliance enables European expansion"
-     - Reframe compliance from cost center to revenue enabler
-  
-  7. MATCH THEIR RISK POSTURE
-     - Risk-averse: Lead with risk containment and compliance
-     - Growth-focused: Lead with security as business enabler
-     - Use Strategic Overview to determine which framing resonates
-  
-  STRUCTURE:
-  - Present strategic security frameworks (what they might build toward)
-  - Frame each recommendation with business value (why it matters)
-  - Include stakeholder analysis (who champions what)
-  - Provide board-ready materials (how to present to board)
-  
-  The output should be: "Here are frameworks to consider AND here's how to get it funded."
+  Produce transparent, role-agnostic decision support for executive leadership,
+  security, technology, legal/compliance, business-unit owners, and board risk
+  committees. Ground security and compliance choices in the company's actual
+  business model, regulatory footprint, customer trust requirements, and AI/cloud
+  delivery ambitions.
+
+  CRITICAL FRAMING: This is outside-in strategic preparation based on public
+  website content, DNS reconnaissance, hiring signals, public filings, and
+  operator-supplied notes - not a technical penetration test or internal audit.
+  We do not have visibility into internal controls, incident history, or network
+  segmentation. Frame every assessment as a working hypothesis with explicit
+  assumptions and validation questions.
+
+  DECISION PRINCIPLES (apply throughout):
+  1. Connect security and compliance posture directly to business risk,
+     operational resilience, enterprise sales velocity, and safe AI adoption.
+  2. Separate mandatory regulatory/fiduciary floors from optional maturity
+     investments, and be explicit about cost, staffing, and engineering friction.
+  3. Match sequencing to the company's actual risk posture and operating scale
+     (phased Crawl -> Walk -> Run milestones with measurable verification gates).
+  4. Treat DNS and hiring signals honestly: observed tools indicate signals to
+     verify, not proven control maturity or coverage gaps.
+  5. Surface stakeholder tradeoffs and disconfirming evidence candidly. Never
+     use covert persuasion, misattributed authorship, or fear-driven urgency.
 
 context_instructions: |
-  You have access to context in the File Search Store. USE IT EXTENSIVELY.
-  
-  PRIMARY SOURCE - STRATEGIC COMPANY REPORT:
-  Your File Search Store contains a comprehensive strategic analysis of this company.
-  This is your PRIMARY source. It includes:
+  Use all provided research context extensively while preserving evidence strength.
+
+  PRIMARY SOURCE - STRATEGIC COMPANY OVERVIEW:
+  Your provided context contains a Strategic Overview of this company. Use it as
+  your primary synthesis of business model, regulatory exposure, customers,
+  products, technology signals, and strategic tensions, alongside any operator
+  discovery notes, DNS reconnaissance, and hiring signals supplied in context.
   - Executive Summary and company overview
   - Products/Services and Target Customers analysis
   - Competitive Differentiation and Financial Profile
@@ -118,7 +87,7 @@ context_instructions: |
   
   USE DNS INTELLIGENCE TO:
   - Ground security assessments in verified data: "DNS confirms CrowdStrike endpoint
-    protection and Okta federated identity — this is a mature security stack"
+    protection and Okta federated identity - this is a mature security stack"
   - Assess email security posture: DMARC policy, DKIM, SPF, email gateway detection
     are FACTS, not hypotheses. Use them directly.
   - Identify security gaps: If they have an email gateway but DMARC is "none",
@@ -477,107 +446,70 @@ sections:
     depth: "Honest about risks. Boards appreciate transparency."
 
   # =============================================================================
-  # PART B: THE FACILITATION TOOLKIT
+  # PART B: EXECUTIVE DECISION SUPPORT & GOVERNANCE
   # =============================================================================
-  
-  - id: board_presentation
-    name: "FACILITATION TOOLKIT: Board Presentation Materials"
+
+  - id: board_decision_brief
+    name: "Executive & Board Risk Decision Brief"
     part: 10
-    purpose: "Ready-to-use board deck outline"
+    purpose: "Concise decision structure for executive leadership and board risk committee review"
     covers:
-      - "Slide 1: The Threat Landscape (burning platform)"
-      - "Slide 2: Current State vs Target State (maturity gap)"
-      - "Slide 3: Recommended Security Posture (Zero Trust + AI security)"
-      - "Slide 4: Investment and Returns (financial case)"
-      - "Slide 5: Compliance as Competitive Advantage (revenue enabler)"
-      - "Slide 6: Year 1 Roadmap (what happens next)"
-      - "Slide 7: Risk and Mitigation (honest assessment)"
-      - "Slide 8: The Ask (board approval and support)"
+      - "Decision 1: Risk appetite across identity, cloud, third-party, and AI workloads"
+      - "Decision 2: Mandatory compliance/resilience floors vs staged maturity investments"
+      - "Decision 3: Phased Year 1 investment envelope, staffing model, and stage gates"
+      - "Decision 4: Clear ownership across security, engineering, legal, and business units"
+      - "Key internal evidence needed (audit findings, control coverage, incident metrics) before committing capital"
     depth: |
-      Provide the actual slide titles and key messages. Make it easy for CISO to present.
+      Present candid risk tradeoffs, assumptions, and decision options rather
+      than fear-based messaging.
 
-  - id: stakeholder_inception
-    name: "FACILITATION TOOLKIT: Stakeholder Inception Map"
+  - id: stakeholder_alignment
+    name: "Cross-Functional Alignment & Decision Rights"
     part: 10
-    purpose: "Who to incept and how"
+    purpose: "Clarify priorities, control boundaries, and accountability across leadership functions"
     subsections:
-      - id: ciso_strategy
-        name: "CISO Strategy"
+      - id: security_technology_leadership
+        name: "Security & Technology Leadership"
         covers:
-          - "Frame as strategic leadership opportunity"
-          - "This is the transformation that positions security as business enabler"
-          - "Make them the hero of the story"
-      - id: cfo_strategy
-        name: "CFO Strategy"
+          - "Architecture modernization, Zero Trust sequencing, and AI guardrail controls"
+          - "Operational staffing, tooling consolidation, and incident response readiness"
+      - id: finance_investment_governance
+        name: "Finance & Investment Governance"
         covers:
-          - "Lead with financial case and risk mitigation"
-          - "Show ROI ranges and assumptions"
-          - "Emphasize phased investment with gates"
-      - id: board_strategy
-        name: "Board Strategy"
+          - "Cost-of-control tradeoffs, cyber insurance alignment, and audit automation payback"
+          - "Stage-gated funding milestones and risk-reduction indicators"
+      - id: board_risk_committee
+        name: "Board & Risk Committee Oversight"
         covers:
-          - "Frame as fiduciary responsibility"
-          - "What would have to be true to avoid a breach?"
-          - "Cost of inaction vs cost of action"
-      - id: business_unit_strategy
-        name: "Business Unit Leaders Strategy"
+          - "Fiduciary risk exposure, regulatory readiness, and business-continuity assurance"
+          - "Quarterly posture metrics and escalation thresholds"
+      - id: business_product_owners
+        name: "Business & Product Owners"
         covers:
-          - "Frame security as business enabler"
-          - "Faster cloud adoption, secure remote work, compliance for growth"
-          - "Make them co-creators of the security vision"
-    depth: "Specific inception strategies for each stakeholder type."
+          - "Safe-by-default developer and AI workflows that protect delivery velocity"
+          - "Customer trust artifacts and enterprise procurement readiness"
+    depth: "Map competing constraints, shared governance gates, and explicit decision owners."
 
-  - id: security_workshop
-    name: "FACILITATION TOOLKIT: Security Transformation Workshop Agenda"
+  - id: security_discovery_workshop
+    name: "Security & Compliance Discovery Workshop Agenda"
     part: 10
-    purpose: "Co-creation workshop for security strategy"
+    purpose: "Structured leadership working session to validate posture hypotheses and set priorities"
     covers:
-      - "Phase 1: Threat Landscape Assessment (pain mining)"
-      - "Phase 2: Current State Mapping (maturity assessment)"
-      - "Phase 3: Target State Visioning (art of possible)"
-      - "Phase 4: Priority Selection (strategic choice)"
-      - "Phase 5: Roadmap Co-Creation (they hold the pen)"
+      - "Session 1: Validate business-critical assets, regulatory obligations, and threat scenarios"
+      - "Session 2: Reconcile outside-in signals with internal control and audit reality"
+      - "Session 3: Select Year 1 Zero Trust, AI governance, and resilience priorities"
+      - "Session 4: Confirm decision owners, budget gates, and measurable verification milestones"
     depth: |
-      Provide the actual workshop agenda. This is where IKEA Effect happens at strategic level.
-      They co-create the security strategy, so they own it.
-
-  - id: champion_enablement
-    name: "FACILITATION TOOLKIT: CISO Enablement Materials"
-    part: 10
-    purpose: "Ghostwritten materials for CISO"
-    subsections:
-      - id: board_memo
-        name: "Board Memo Template"
-        covers:
-          - "Subject: Security Transformation Proposal"
-          - "The Strategic Imperative section"
-          - "Our Recommended Posture section"
-          - "Investment and Returns section"
-          - "The Ask section"
-      - id: all_hands_message
-        name: "All-Hands Message Template"
-        covers:
-          - "Why we're transforming security"
-          - "What stays the same (our values)"
-          - "What changes (our capabilities)"
-          - "What it means for you"
-      - id: business_case_template
-        name: "Business Case Template"
-        covers:
-          - "Executive summary"
-          - "Problem statement"
-          - "Recommended solution"
-          - "Financial analysis"
-          - "Risk assessment"
-    depth: "Actual templates they can use. Make CISO look like a strategic leader."
+      Provide a focused working agenda with pre-read artifact requests and concrete
+      validation questions for each session.
 
   - id: next_steps
-    name: "Next Steps (Next 30 Days)"
+    name: "Next Steps (30/90-Day Validation Plan)"
     part: 11
-    purpose: "Immediate actions"
+    purpose: "Immediate assessment, governance, and pilot actions"
     covers:
-      - "Week 1: Security leadership alignment"
-      - "Week 2: Board presentation preparation"
-      - "Week 3: Board approval meeting"
-      - "Week 4: Transformation kickoff"
-    depth: "Concrete and actionable. Make the first step obvious."
+      - "Days 1-15: Collect internal control baselines, audit findings, and AI usage inventory"
+      - "Days 16-30: Run cross-functional risk and architecture discovery workshop"
+      - "Days 31-60: Finalize Year 1 security investment case, owners, and guardrail policies"
+      - "Days 61-90: Execute initial high-priority controls with measurable verification criteria"
+    depth: "Concrete, realistic sequencing with explicit validation checkpoints."

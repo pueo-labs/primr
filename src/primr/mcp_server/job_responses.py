@@ -85,6 +85,10 @@ def classify_output_artifact(path: Path) -> str:
         return "security_strategy"
     if "data_fabric" in name_lower:
         return "data_fabric_strategy"
+    if "cloud_migration" in name_lower:
+        return "cloud_migration_strategy"
+    if "data_strategy" in name_lower:
+        return "data_strategy"
     if "strategic_overview" in name_lower or "company_overview" in name_lower:
         return "strategic_overview"
     return "report"

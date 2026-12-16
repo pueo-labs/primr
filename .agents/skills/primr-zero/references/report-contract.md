@@ -31,7 +31,7 @@ report also passes the QA gate:
 - Put an inline `[cite: N]` marker right after each material claim, where `N` is
   the source number.
 - Finish with a `## Sources` appendix (`## References` or `## Citations` also
-  work) listing each numbered source on its own line as `[cite: N] Title — URL`.
+  work) listing each numbered source on its own line as `[cite: N] Title - URL`.
 - A plain Markdown hyperlink alone is not counted by the gate. Pair it with a
   `[cite: N]` marker and a numbered `## Sources` entry.
 
@@ -42,8 +42,8 @@ Acme grew headcount 40% in 2025 [cite: 1] and now lists a dedicated AI
 platform team [cite: 2].
 
 ## Sources
-[cite: 1] Acme FY2025 report — https://acme.example/annual
-[cite: 2] Acme careers, AI Platform — https://acme.example/careers
+[cite: 1] Acme FY2025 report - https://acme.example/annual
+[cite: 2] Acme careers, AI Platform - https://acme.example/careers
 ```
 
 ## Depth rules

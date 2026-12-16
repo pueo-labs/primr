@@ -1,9 +1,9 @@
-# Data Fabric Strategy (2026)
-# This file defines the structure for modern data platform strategy reports.
+# Data Fabric Strategy
+# This file defines the structure for modern data platform architecture strategy reports.
 #
-# Purpose: Data platform modernization for the agentic AI era.
-# Goal: Answer "How do we build an intelligent data estate that grounds AI agents?"
-# Audience: CDO, CTO, data leadership, executive leadership.
+# Purpose: Role-agnostic data platform modernization for the agentic AI era.
+# Goal: Answer "How should we evolve our data platform, semantic layer, and governance to ground analytics and AI systems?"
+# Audience: Executive leadership, technology/data leaders, business-unit owners, and board.
 #
 # Dependencies:
 #   - shared/epistemic_rules.yaml (epistemic standards)
@@ -12,44 +12,46 @@
 
 meta:
   name: "Data Fabric Strategy"
-  version: "1.0.0"
-  description: "Modern data platform strategy for agentic AI era - semantic layers, data fabrics, and intelligent estates"
-  cli_description: "Helps think through data platform modernization - explores data fabric architectures, semantic layers, and how to ground AI agents in trustworthy data"
+  version: "2.0.0"
+  description: "Modern data platform architecture strategy for the agentic AI era - semantic layers, zero-copy fabrics, and governed data estates"
+  cli_description: "Helps evaluate data platform architecture - data fabric patterns, semantic layers, zero-copy integration, and grounding AI systems in governed data"
   output_format: "markdown"
   output_filename: "{company_name}_Data_Fabric_Strategy"
-  expected_pages: "20-30"
+  expected_pages: "30-45"
 
 # Override default persona for this strategy
 persona: "technical_architect"
 
 document_purpose: |
-  This document explores strategic frameworks for modernizing the data layer in the AGENTIC AI era.
-  Based on public information and industry patterns, it surfaces hypotheses about how this
-  company should evolve their data architecture.
-  
-  CRITICAL 2026 CONTEXT:
-  The paradigm has shifted from "data warehousing for reporting" to "intelligent data estates for AI agents."
-  Successful data strategies in 2026 are defined by:
-  - Semantic clarity: AI agents require explicit, machine-readable business definitions (not tribal knowledge)
-  - Data fabric: Virtualized access to data where it lives (not massive ETL to central warehouse)
-  - Zero-copy architecture: Shortcuts and mirroring instead of physical data movement
-  - Ontologies: Formal models of the business that ground AI reasoning
-  - Vectorization: Unstructured data (PDFs, emails) as first-class citizens alongside structured data
-  
-  CRITICAL FRAMING: This is research to prepare for conversation, not definitive recommendations.
-  We're working from website content and public signals - we don't have internal visibility into
-  their actual data landscape, quality issues, or governance maturity. Every assessment should be
-  framed as a hypothesis to validate in discussion.
-  
-  This is technical architecture thinking grounded in business outcomes - how data enables
-  autonomous operations, not just better dashboards.
+  Produce transparent, role-agnostic architectural decision support for
+  executive leadership, data/engineering leaders, and accountable business
+  owners evaluating how to modernize the data platform for analytics and
+  agentic AI workloads.
+
+  ARCHITECTURAL SHIFT:
+  Enterprise data platforms are evolving from batch reporting warehouses toward
+  governed, AI-ready data estates characterized by:
+  - Semantic clarity: explicit, machine-readable business definitions instead of tribal SQL logic
+  - Data fabric patterns: federated, policy-governed access where data lives where appropriate
+  - Zero-copy integration: shortcuts, open table formats, and mirroring over redundant ETL pipelines
+  - Domain ontologies and lineage: formal business models and provenance that ground AI reasoning
+  - Unified multimodal estates: unstructured documents and operational events governed alongside structured tables
+
+  CRITICAL FRAMING: This is outside-in strategic preparation based on public
+  signals, the Strategic Overview, DNS reconnaissance, hiring signals, and any
+  operator-supplied discovery notes. We do not have internal visibility into
+  actual schemas, data quality, or platform contracts. Frame every assessment as
+  a working hypothesis to validate, and never force a single cloud or platform
+  vendor where the evidence supports hybrid or incremental modernization.
 
 context_instructions: |
-  You have access to context in the File Search Store. USE IT EXTENSIVELY.
-  
-  PRIMARY SOURCE - STRATEGIC COMPANY REPORT:
-  Your File Search Store contains a comprehensive strategic analysis of this company.
-  This is your PRIMARY source. It includes:
+  Use all provided research context extensively while preserving evidence strength.
+
+  PRIMARY SOURCE - STRATEGIC COMPANY OVERVIEW:
+  Your provided context contains a Strategic Overview of this company. Use it as
+  your primary synthesis of business model, products, customers, operational
+  complexity, technology signals, and strategic tensions, alongside any operator
+  discovery notes, DNS reconnaissance, and hiring signals supplied in context.
   - Executive Summary and company overview
   - Products/Services and Target Customers analysis
   - Technology stack and systems (if mentioned)
@@ -80,7 +82,7 @@ context_instructions: |
   
   USE DNS INTELLIGENCE TO:
   - Detect existing data platforms: Databricks, Snowflake, MongoDB detection tells
-    you what they already have — don't recommend migrating away from it without reason
+    you what they already have - don't recommend migrating away from it without reason
   - Assess cloud platform: Azure DNS = likely Fabric/Synapse ecosystem.
     AWS = likely Redshift/Glue. GCP = likely BigQuery. Match recommendations to
     their existing cloud investment.
@@ -188,7 +190,7 @@ sections:
   - id: paradigm_shift
     name: "The Paradigm Shift: From Warehousing to Intelligent Estates"
     part: 2
-    purpose: "Establish why 2026 is different"
+    purpose: "Establish why agentic AI changes enterprise data platform requirements"
     covers:
       - "The shift from 'data for dashboards' to 'data for AI agents'"
       - "Why AI agents require semantic clarity (not tribal knowledge)"
@@ -451,44 +453,43 @@ sections:
     depth: "Honest about risks. Boards appreciate transparency."
 
   # =============================================================================
-  # PART B: THE FACILITATION TOOLKIT
+  # PART B: EXECUTIVE DECISION SUPPORT & DISCOVERY
   # =============================================================================
-  
-  - id: facilitation_toolkit
-    name: "FACILITATION TOOLKIT: Data Strategy Workshop"
+
+  - id: decision_support_and_discovery
+    name: "Executive Decision Support & Discovery Plan"
     part: 11
-    purpose: "How to facilitate data strategy discovery"
+    purpose: "Structure leadership alignment, architecture tradeoffs, and validation discovery"
     subsections:
       - id: workshop_agenda
-        name: "Data Strategy Workshop Agenda"
+        name: "Data Platform Architecture Discovery Workshop"
         covers:
-          - "Phase 1: Current State Pain Mining (what's broken?)"
-          - "Phase 2: Future State Visioning (what's possible?)"
-          - "Phase 3: Architecture Selection (fabric vs warehouse vs hybrid)"
-          - "Phase 4: Roadmap Co-Creation (they hold the pen)"
-          - "Phase 5: Commitment Building (yes ladder)"
-      - id: stakeholder_map
-        name: "Stakeholder Inception Map"
+          - "Session 1: Validate business-critical data bottlenecks and AI grounding needs"
+          - "Session 2: Reconcile observed platform signals against actual internal estate"
+          - "Session 3: Compare architecture options (fabric, lakehouse, warehouse, hybrid) on TCO and risk"
+          - "Session 4: Confirm Year 1 priority domain, semantic layer scope, and stage gates"
+      - id: stakeholder_alignment
+        name: "Cross-Functional Alignment & Decision Rights"
         covers:
-          - "CDO/CTO: Frame as competitive necessity, technical debt reduction"
-          - "CFO: Lead with cost predictability, ROI scenarios"
-          - "Business leaders: Show how agents enable their teams"
-          - "Data team: Frame as career growth, modern skills"
-      - id: ghostwritten_materials
-        name: "Ghostwritten Materials"
+          - "Data & engineering leadership: platform migration risk, open-format portability, team skills"
+          - "Finance leadership: cloud/data TCO predictability, egress/compute governance, payback gates"
+          - "Business-unit leaders: trusted metrics, AI workflow reliability, domain stewardship"
+          - "Security & legal: row/column access controls, lineage, privacy, and audit readiness"
+      - id: evaluation_criteria
+        name: "Platform Evaluation & Architecture Decision Criteria"
         covers:
-          - "Board memo template: Data modernization proposal"
-          - "Business case template: ROI analysis"
-          - "RFP template: If they need to evaluate vendors"
-    depth: "Provide actual templates they can use. Make it easy to take action."
+          - "Weighted evaluation rubric for existing estate extension vs new platform adoption"
+          - "Proof-of-value success criteria and exit/portability safeguards"
+          - "Key internal questions to answer before RFP or contract commitment"
+    depth: "Provide transparent decision criteria and discovery prompts without presuming a single vendor."
 
   - id: next_steps
-    name: "Next Steps (Next 30 Days)"
+    name: "Next Steps (30/90-Day Validation Plan)"
     part: 12
-    purpose: "Immediate actions"
+    purpose: "Immediate discovery, architecture validation, and pilot milestones"
     covers:
-      - "Week 1: Data landscape assessment (inventory systems, identify pain points)"
-      - "Week 2: Platform evaluation (Fabric vs Snowflake vs Databricks)"
-      - "Week 3: Architecture design workshop"
-      - "Week 4: Roadmap and budget proposal"
-    depth: "Concrete and actionable. Make the first step obvious."
+      - "Days 1-15: Inventory active data stores, pipelines, and highest-value semantic discrepancies"
+      - "Days 16-30: Run cross-functional architecture workshop and test open-format/zero-copy fit"
+      - "Days 31-60: Finalize target reference architecture, governance model, and Year 1 budget gates"
+      - "Days 61-90: Deliver first governed semantic domain and AI-grounding pilot with clear KPIs"
+    depth: "Concrete, realistic milestones with explicit validation checkpoints."

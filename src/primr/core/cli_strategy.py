@@ -206,6 +206,8 @@ def _strategy_display_name(strategy_type: str) -> str:
         "customer_experience": "Customer Experience Strategy",
         "modern_security_compliance": "Security & Compliance Strategy",
         "data_fabric_strategy": "Data Fabric Strategy",
+        "cloud_migration": "Cloud Migration Strategy",
+        "data_strategy": "Enterprise Data Strategy",
     }
     return names.get(strategy_type, strategy_type.replace("_", " ").title())
 

@@ -71,6 +71,7 @@ def test_primr_zero_references_are_present() -> None:
         "long-form-workflow.md",
         "overview-section-briefs.md",
         "report-contract.md",
+        "strategy-library-briefs.md",
         "subscription-boundaries.md",
     }
     actual = {path.name for path in (SOURCE / "references").glob("*.md")}
@@ -132,6 +133,7 @@ def test_installed_package_exposes_primr_zero_skill() -> None:
         "long-form-workflow.md",
         "overview-section-briefs.md",
         "report-contract.md",
+        "strategy-library-briefs.md",
         "subscription-boundaries.md",
     }
 

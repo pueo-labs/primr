@@ -290,6 +290,8 @@ class TestStrategyPipelineSpecific:
             "customer_experience",
             "modern_security_compliance",
             "data_fabric_strategy",
+            "cloud_migration",
+            "data_strategy",
         }
 
     def test_has_estimate_step(self, strategy_pipeline: dict) -> None:

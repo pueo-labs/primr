@@ -234,7 +234,7 @@ Include tables for financials, competitors, timelines
   - Medium-term (1-3 years): Technology disruption, competitive dynamics shifts, customer behavior evolution
   - Long-term (3-5+ years): Structural industry changes, demographic shifts, platform transitions, new entrant threats
   - Wildcards: Low-probability but high-impact events (geopolitical, technology breakthroughs, black swan scenarios)
-- Depth: For each time horizon, include: - Specific trends with evidence and sources (not generic platitudes) - How this company is positioned relative to the trend (advantage, neutral, exposed) - What a smart executive at this company should be watching REQUIRED: Include a timeline table with columns: Horizon, Trend, Impact on Company, Positioning (Advantage/Neutral/Exposed), Source. Cite recent industry reports, analyst coverage, and news. Avoid generic "AI will change everything" statements — be specific about WHICH AI capabilities affect WHICH part of their business.
+- Depth: For each time horizon, include: - Specific trends with evidence and sources (not generic platitudes) - How this company is positioned relative to the trend (advantage, neutral, exposed) - What a smart executive at this company should be watching REQUIRED: Include a timeline table with columns: Horizon, Trend, Impact on Company, Positioning (Advantage/Neutral/Exposed), Source. Cite recent industry reports, analyst coverage, and news. Avoid generic "AI will change everything" statements - be specific about WHICH AI capabilities affect WHICH part of their business.
 
 ### 10. Competitive Landscape
 

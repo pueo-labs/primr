@@ -11,7 +11,7 @@ meta:
   description: "Evidence-grounded enterprise AI strategy that preserves a complete company-specific opportunity inventory, names the smallest useful intervention, prioritizes transparently, and translates current AI developments into ideas without fabricating company facts"
   output_format: "markdown"
   output_filename: "{company_name}_AI_Strategy"
-  expected_pages: "18-30"
+  expected_pages: "30-45"
 
 persona: "ai_strategist"
 

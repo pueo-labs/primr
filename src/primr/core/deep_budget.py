@@ -6,7 +6,14 @@ from primr.config.models import DEEP_RESEARCH_COST
 
 _DEEP_RESEARCH_MODES = frozenset({"deep-research", "complete", "hybrid"})
 _DEEP_RESEARCH_STRATEGIES = frozenset(
-    {"customer_experience", "modern_security_compliance", "data_fabric_strategy", "skills"}
+    {
+        "customer_experience",
+        "modern_security_compliance",
+        "data_fabric_strategy",
+        "cloud_migration",
+        "data_strategy",
+        "skills",
+    }
 )
 
 

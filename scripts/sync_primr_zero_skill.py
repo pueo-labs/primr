@@ -7,7 +7,11 @@ import shutil
 from collections.abc import Callable
 from pathlib import Path
 
-from primr.core.host_briefs import render_ai_strategy_briefs, render_overview_briefs
+from primr.core.host_briefs import (
+    render_ai_strategy_briefs,
+    render_overview_briefs,
+    render_strategy_library_briefs,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SOURCE = REPO_ROOT / ".agents" / "skills" / "primr-zero"
@@ -21,6 +25,7 @@ TARGETS = (
 GENERATED: dict[str, Callable[[], str]] = {
     "references/overview-section-briefs.md": render_overview_briefs,
     "references/ai-strategy-briefs.md": render_ai_strategy_briefs,
+    "references/strategy-library-briefs.md": render_strategy_library_briefs,
 }
 
 

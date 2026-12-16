@@ -95,11 +95,15 @@ def _build_recovered_basename(interaction_id: str, job_info: dict[str, Any]) -> 
         "customer_experience",
         "modern_security_compliance",
         "data_fabric_strategy",
+        "cloud_migration",
+        "data_strategy",
     }:
         labels = {
             "customer_experience": "Customer_Experience_Strategy",
             "modern_security_compliance": "Modern_Security_Compliance_Strategy",
             "data_fabric_strategy": "Data_Fabric_Strategy",
+            "cloud_migration": "Cloud_Migration_Strategy",
+            "data_strategy": "Data_Strategy",
         }
         label = labels.get(report_kind, _sanitize_output_stem(report_kind))
         return f"{company_name}_{label}_{date_str}"
