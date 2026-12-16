@@ -131,6 +131,8 @@ class CLIConfig:
     banner_explicit: bool = False
     memory_company: str | None = None
     memory_list: bool = False
+    memory_clear: str | None = None
+    memory_clear_all: bool = False
     company_profile_track: str | None = None
     company_profile_url: str | None = None
     company_profile_show: str | None = None

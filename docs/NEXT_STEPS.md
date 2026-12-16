@@ -95,10 +95,10 @@ rates and records the Gemini 4 Argon shutdown on 2026-12-15. Defaults stay
 Overview read. v1.39.41 keeps doctor and the skill-pack MCP schema honest,
 and the cost checks follow the Gemini 4 rate in effect since 2026-12-01. v1.39.40 refreshes the source and deployment
 dependencies. Since v1.39.39, a completed research run with `--execs`
-writes a leadership brief beside the report and records that the run supplied
-no structured leadership sources. The brief does not search the web, call a
-model, or change the Strategic Overview. The leadership comparison remains
-later. v1.40 still waits on the side-by-side read. v1.39.38 repeats a role
+writes a leadership brief beside the report. When the run folder already
+holds first-party leadership pages, the brief uses those local records. It
+still does not search the web, call a model, or change the Strategic Overview.
+The leadership comparison remains later. v1.40 still waits on the side-by-side read. v1.39.38 repeats a role
 plan's recorded opportunity links and refusals on the skill-pack report. A
 recorded skill is marked included or not included, and a refusal is not
 written into a skill body. v1.39.37 names the smallest useful intervention
@@ -198,8 +198,10 @@ citations, valid Markdown and Word artifacts, and spend and egress limits. Any
 paid run needs a fresh estimate, explicit approval, and a cost cap.
 
 **Explicitly outside this card:** shortening the report, provider promotion,
-unapproved paid runs, a deterministic prose-quality gate, memory, and a new
-public command.
+unapproved paid runs, a deterministic prose-quality gate, and a new public
+command whose purpose is the Overview read. A parallel patch may still add
+`primr memory clear`, skill-pack `--strategy-report` / `--opportunity-links`,
+and local `--execs` extraction. Those do not finish step 5.
 
 **Implementation status (2026-11-16):** steps 1 to 4 below shipped in v1.39.35
 for the standard writer, the fast-mode system prompt, and the deep-research

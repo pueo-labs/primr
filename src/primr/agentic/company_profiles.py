@@ -5,12 +5,14 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from primr.utils.fs_safety import path_contains_link_or_reparse_point
 from primr.utils.security import mask_sensitive_data
 from primr.utils.user_cache import get_user_data_subdir
 from primr.utils.validators import InputValidationError, validate_company_name, validate_url
@@ -21,6 +23,7 @@ EXPORT_JSON_NAME = "profile-export.json"
 EXPORT_MARKDOWN_NAME = "profile-export.md"
 MAX_RUN_POINTERS = 20
 MAX_ARTIFACT_POINTERS = 12
+DEFAULT_STALE_AFTER_DAYS = 30
 
 
 def get_default_company_profile_path() -> Path:
@@ -90,8 +93,36 @@ class CompanyProfile:
 
     @property
     def freshness_status(self) -> str:
-        """Return a deterministic freshness label until run timestamps exist."""
+        """Return a deterministic tracking label for backwards compatibility."""
         return "unrun" if self.last_run_at is None else "tracked"
+
+    def staleness_status(
+        self,
+        stale_after_days: int = DEFAULT_STALE_AFTER_DAYS,
+        *,
+        now: datetime | None = None,
+    ) -> str:
+        """Return timestamp-based freshness ('unrun', 'fresh', 'stale', or 'unknown')."""
+        if self.last_run_at is None:
+            return "unrun"
+        last_dt = _parse_iso_utc(self.last_run_at)
+        if last_dt is None:
+            return "unknown"
+        reference = now if now is not None else datetime.now(UTC)
+        if reference.tzinfo is None:
+            reference = reference.replace(tzinfo=UTC)
+        age_days = max(0, (reference - last_dt).days)
+        threshold = max(1, int(stale_after_days))
+        return "stale" if age_days > threshold else "fresh"
+
+    def is_stale(
+        self,
+        stale_after_days: int = DEFAULT_STALE_AFTER_DAYS,
+        *,
+        now: datetime | None = None,
+    ) -> bool:
+        """Return True when the last run timestamp exceeds stale_after_days."""
+        return self.staleness_status(stale_after_days=stale_after_days, now=now) == "stale"
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the profile to a stable JSON-safe mapping."""
@@ -258,6 +289,32 @@ class CompanyProfileStore:
             markdown_path=markdown_path,
             payload=payload,
         )
+
+    def delete_profile(self, name: str) -> bool:
+        """Delete one tracked company profile directory safely inside root_path."""
+        clean_name = validate_company_name(name)
+        profile = self.get_profile(clean_name)
+        if profile is None:
+            return False
+        target = self.profile_dir(profile)
+        root_resolved = self.root_path.resolve()
+        if path_contains_link_or_reparse_point(target):
+            raise OSError(f"Refusing to delete linked company profile path: {target}")
+        resolved_target = target.resolve()
+        if resolved_target.parent != root_resolved:
+            raise OSError(f"Company profile directory escapes root path: {target}")
+        if not target.exists():
+            return False
+        shutil.rmtree(target)
+        return True
+
+    def clear_all(self) -> int:
+        """Delete all readable tracked company profiles inside root_path."""
+        removed = 0
+        for profile in self.list_profiles():
+            if self.delete_profile(profile.name):
+                removed += 1
+        return removed
 
     def profile_dir(self, profile: CompanyProfile) -> Path:
         """Return the directory that contains a profile."""
@@ -461,6 +518,20 @@ def _raise_if_secret_payload(value: Any, path: str = "profile") -> None:
     if isinstance(value, list | tuple):
         for index, item in enumerate(value):
             _raise_if_secret_payload(item, f"{path}[{index}]")
+
+
+def _parse_iso_utc(raw: str) -> datetime | None:
+    text = raw.strip()
+    if not text:
+        return None
+    normalized = f"{text[:-1]}+00:00" if text.endswith(("Z", "z")) else text
+    try:
+        parsed = datetime.fromisoformat(normalized)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
 
 
 def _utc_now() -> str:

@@ -32,8 +32,17 @@ from primr.skill_pack.archetypes import match_archetype
 from primr.skill_pack.authoring import author_all_roles
 from primr.skill_pack.behavioral_eval import run_pack_behavioral_evals
 from primr.skill_pack.config import MAX_ROLES, SkillPackConfig
-from primr.skill_pack.discovery import _read_trusted_evidence_file
+from primr.skill_pack.discovery import (
+    _read_trusted_evidence_file,
+    attach_strategy_report_evidence,
+)
+from primr.skill_pack.opportunity_link import (
+    OpportunityNeed,
+    apply_opportunity_links,
+    load_opportunity_needs,
+)
 from primr.skill_pack.packager import package_skill_pack
+from primr.skill_pack.plan_artifacts import persist_plan
 from primr.skill_pack.planner import plan_roles
 from primr.skill_pack.refiner import (
     attach_coherence_findings_as_issues,
@@ -204,12 +213,17 @@ def run_skill_pack_pipeline(
     """
     config.validate()
     company_url = company_url or None
+    opportunity_needs: list[OpportunityNeed] = (
+        load_opportunity_needs(config.opportunity_links_path)
+        if config.opportunity_links_path
+        else []
+    )
     from primr.ai.stage_routing import capture_stage_usage
 
     usage_start = capture_stage_usage()
 
     with ExitStack() as stack:
-        if config.from_jd_path:
+        if config.from_jd_path or config.strategy_report_path:
             if working_dir.is_file():
                 staged_dir = Path(
                     stack.enter_context(
@@ -219,11 +233,18 @@ def run_skill_pack_pipeline(
                 report_text = _read_trusted_evidence_file(working_dir, working_dir.parent)
                 (staged_dir / "report.md").write_text(report_text, encoding="utf-8")
                 working_dir = staged_dir
-            attach_role_brief_evidence(
-                working_dir=working_dir,
-                role_brief_path=config.from_jd_path,
-                company_name=company_name,
-            )
+            if config.from_jd_path:
+                attach_role_brief_evidence(
+                    working_dir=working_dir,
+                    role_brief_path=config.from_jd_path,
+                    company_name=company_name,
+                )
+            if config.strategy_report_path:
+                attach_strategy_report_evidence(
+                    working_dir=working_dir,
+                    strategy_report_path=config.strategy_report_path,
+                    company_name=company_name,
+                )
 
         return _run_skill_pack_pipeline_body(
             company_name=company_name,
@@ -235,6 +256,7 @@ def run_skill_pack_pipeline(
             industry_context=industry_context,
             reasoning_session=reasoning_session,
             prepared_plan=prepared_plan,
+            opportunity_needs=opportunity_needs,
         )
 
 
@@ -249,6 +271,7 @@ def _run_skill_pack_pipeline_body(
     industry_context: str,
     reasoning_session: Any | None,
     prepared_plan: RolePlan | None,
+    opportunity_needs: list[OpportunityNeed],
 ) -> tuple[SkillPack, SkillPackArtifacts]:
 
     plan: RolePlan | None = None
@@ -478,6 +501,13 @@ def _run_skill_pack_pipeline_body(
         except Exception as exc:
             logger.warning("Behavioral eval failed (non-fatal): %s", exc)
 
+    _record_opportunity_links(
+        pack,
+        opportunity_needs,
+        company_name=company_name,
+        roles_count=config.roles_count,
+    )
+
     # -- Phase 6: packaging ----------------------------------------------
     logger.info(
         "[skill_pack] Phase 6: packaging %d roles / %d skills",
@@ -486,6 +516,34 @@ def _run_skill_pack_pipeline_body(
     )
     artifacts = package_skill_pack(pack, config, output_dir)
     return pack, artifacts
+
+
+def _record_opportunity_links(
+    pack: SkillPack,
+    opportunity_needs: list[OpportunityNeed],
+    *,
+    company_name: str,
+    roles_count: int,
+) -> None:
+    """Link authored skills to supplied needs and refresh the saved plan."""
+    if not opportunity_needs:
+        return
+    if pack.plan is None:
+        logger.warning(
+            "[skill_pack] --opportunity-links ignored because --roles-override has no RolePlan"
+        )
+        return
+    authored_skill_names = [skill.name for role in pack.roles for skill in role.skills]
+    apply_opportunity_links(pack.plan, authored_skill_names, opportunity_needs)
+    if not pack.plan.plan_json_path:
+        return
+    persist_plan(
+        pack.plan,
+        Path(pack.plan.plan_json_path).parent,
+        company_name,
+        pack.generated_at,
+        roles_count,
+    )
 
 
 __all__ = ["run_skill_pack_pipeline"]
