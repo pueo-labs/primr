@@ -159,7 +159,11 @@ def test_export_profile_writes_json_and_markdown_bundle(tmp_path):
     assert payload["company"]["name"] == "Acme Corp"
     assert payload["hypotheses"][0]["confidence"] == "validated"
     markdown = export.markdown_path.read_text(encoding="utf-8")
+    assert payload["company"]["freshness"]["status"] == "unrun"
+    assert payload["company"]["freshness"]["staleness"] == "unrun"
     assert "type: Company" in markdown
+    assert 'staleness: "unrun"' in markdown
+    assert "- Staleness: unrun" in markdown
     assert "[validated] Acme is testing AI logistics" in markdown
 
 

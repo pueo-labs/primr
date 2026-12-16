@@ -353,6 +353,23 @@ early when its existing quality conditions are met. Runtime reservations occur
 before each quoted model-backed stage so the accepted ceiling cannot be
 silently expanded.
 
+## Optional leadership brief
+
+`--execs` is off by default. A completed research run writes a separate
+leadership brief from first-party pages already saved in that run's folder.
+When none are there, the brief says so. The flag does not search the web, call
+a model, edit the Strategic Overview, or add spend. Supplying executive names
+is not required. The fuller leadership comparison remains later work.
+
+```bash
+primr "Company" https://company.com --execs --dry-run
+```
+
+Tracked companies and local research memory are a separate surface:
+`primr company --help` and `primr memory --help`. Clearing memory requires
+`--yes` when the terminal cannot prompt. See
+[research memory](design/2.0-research-memory.md).
+
 ## Output Locations
 
 Default output:

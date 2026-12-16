@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.39.51] - 2026-12-16
+
 ### Added
 
 - `primr memory clear "Company"` and `primr memory clear --all` delete research
@@ -21,6 +23,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--execs` fills the leadership brief from first-party pages already saved in
   the run folder. The brief still does not search the web, call a model, or
   edit the Strategic Overview.
+- `primr company --help` and `primr memory --help` show those local commands.
+  Root help lists them and `--execs`.
+
+### Changed
+
+- `--execs` help and dry-run text describe the local first-party brief. A run
+  with no saved leadership pages still records that none were supplied.
+  `--dry-run --json` names that source as `first_party_pages_in_run_folder`.
+- `company export` includes the same 30-day staleness label as `company show`.
 
 ## [1.39.50] - 2026-12-15
 

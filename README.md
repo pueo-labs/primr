@@ -146,6 +146,8 @@ Keys and settings: [API Key Setup](docs/API_KEYS.md) |
 | Site corpus only | `primr "Company" https://company.com --mode scrape` | [Run Modes](docs/RUN_MODES.md) |
 | DNS only (no keys) | `primr recon company.com` | [Run Modes](docs/RUN_MODES.md) |
 | Skills pack | `primr skills "Company" https://company.com` | [Skill Packs](docs/SKILL_PACK.md) |
+| Tracked companies and memory | `primr company list` / `primr memory "Company"` | [Research memory](docs/design/2.0-research-memory.md) |
+| Optional leadership brief | `primr "Company" https://company.com --execs` | [Run Modes](docs/RUN_MODES.md#optional-leadership-brief) |
 | Markdown to DOCX/TXT ($0) | `primr render "output/report.md"` | [Artifacts](docs/ARTIFACTS.md) |
 | Strategy on existing report | `primr --ai-strategy-only "output/report.md" --dry-run` | [Strategy Portfolio](docs/STRATEGY_PORTFOLIO.md) |
 | Check or install an update | `primr update --check` / `primr update` | [Installation](docs/INSTALLATION.md) |

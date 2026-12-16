@@ -16,7 +16,7 @@ primr skills "ExampleCo" https://example.co
 #   working/ExampleCo/.../role_plan.md  +  role_plan.json
 ```
 
-`primr skills` requires `company_url` (standalone evidence collection), `--from-report <dir-or-file>` (reuse evidence from an existing primr run directory or direct report file such as `output/<Company>_Strategic_Overview_<date>.md`), `--from-jd <path>` (use a local job description / role brief as operator-supplied hiring evidence), or at least one `--career-url <url>` (use exact career / ATS boards as hiring evidence).
+`primr skills` requires one evidence source: `company_url` (standalone evidence collection), `--from-report <dir-or-file>` (reuse evidence from an existing primr run directory or direct report file such as `output/<Company>_Strategic_Overview_<date>.md`), `--from-plan <role_plan.json>` (author from a saved plan), `--from-jd <path>` (a local job description or role brief as operator-supplied hiring evidence), `--strategy-report <path>` (an existing strategy report as bounded supporting context, not instructions), or at least one `--career-url <url>` (an exact career or ATS board). `--strategy-report` and `--opportunity-links` add no model spend.
 
 ## When to use it
 
@@ -415,6 +415,8 @@ Planning + roster:
 - `--from-report PATH` - reuse evidence from an existing primr working dir
 - `--from-jd PATH` - add a local job description / role brief as sanitized hiring evidence
 - `--career-url URL` - exact career / ATS board to use as hiring evidence; repeat for segmented sites
+- `--strategy-report PATH` - existing strategy report (`.md` or `.txt`) as bounded supporting context. No extra model spend.
+- `--opportunity-links PATH` - bounded JSON of opportunity needs. A strong `strategy_card` need links only to a skill this pack already authored. A weak basis, such as a job ad, stays an explicit refusal and is not written into a skill body. No extra model spend.
 - `--plan-only` - plan, persist, exit before authoring
 - `--from-plan PATH` - author from a saved `role_plan.json`; skip planning
 - `--roles-add "A, B"` - augment the discovered roster

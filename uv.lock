@@ -3214,7 +3214,7 @@ wheels = [
 
 [[package]]
 name = "primr"
-version = "1.39.50"
+version = "1.39.51"
 source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },
