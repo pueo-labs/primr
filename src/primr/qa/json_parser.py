@@ -179,7 +179,9 @@ class SimpleJSONParser:
                 if isinstance(parsed_obj, dict):
                     return response[json_start:end_idx]
             except json.JSONDecodeError:
-                pass
+                # Opening brace was prose or partial text; scan forward to next '{'.
+                search_pos = json_start + 1
+                continue
             search_pos = json_start + 1
 
         # Strategy 4: Look for JSON-like patterns without proper braces
