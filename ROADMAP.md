@@ -180,7 +180,10 @@ the same companies. Frozen evidence can skip a new collection. The rewrite
 still needs an approved, capped paid run. The AI Strategy card, the
 skill-pack link record, the v1.39.39 leadership brief, and the v1.39.41
 through v1.39.50 operator patches shipped as patches and do not finish that read.
-Open issues 302, 301, and 287 stay open and do not move ahead of it. A patch
+Unreleased work records a run pointer for a company that is already tracked,
+accepts `primr skills --strategy-report` and `--opportunity-links`, and fills
+`--execs` from first-party pages already in the run folder. Issues 302, 301,
+and 287 stay open and do not move ahead of the Overview read. A patch
 may still carry client-facing report polish, a model-catalog recheck before a
 release, or a reviewed dependency update. The ordered work and exit criteria
 live in the [execution brief](docs/NEXT_STEPS.md). A candidate version is not a
@@ -2065,10 +2068,11 @@ Make research compound across runs by persisting extracted claims, citations, an
 
 **Layer 1 - Persistent company tracking + run-ledger history (v1.46+ entry point):**
 - `primr company track <name> <url>` - creates persistent local profile folder; shipped foundation stores URL, freshness status, retention classification, and bounded body-free run pointers under the per-user data directory
-- `primr company list` / `primr company show <name>` - show tracked company profiles; shipped foundation reports tracked freshness once a local run pointer is recorded
+- `primr company list` / `primr company show <name>` - show tracked company profiles; shipped foundation reports tracked freshness and whether the last run is fresh, stale, or unknown on a 30-day window
 - `primr improve --track` - auto-runs improvement pass on stale profiles (configurable staleness threshold)
-- Profile folders store bounded body-free run pointers; automatic pipeline
-  attachment plus pointer/hash metadata for the shadow run ledger remain planned
+- Profile folders store bounded body-free run pointers. A completed or partial
+  research run records one automatically when the company is already tracked.
+  Pointer/hash metadata for the shadow run ledger remains planned
 - `primr company export <name>` - shipped foundation writes structured MD/JSON with profile metadata, stored run pointers when present, persisted hypotheses, confidence tags, and explicit missing-data gaps. It is an OKF-shaped precursor, not a conformant OKF v0.2 bundle; the full claim graph waits for layer 2
 
 **Layer 2 - Indexed claim/proposition store + priming (2.0 pillar):**
