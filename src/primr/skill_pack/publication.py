@@ -8,6 +8,7 @@ import logging
 import os
 import shutil
 import stat
+import sys
 import time
 import uuid
 from pathlib import Path
@@ -232,13 +233,18 @@ def validate_replace_target(
         raise ValueError("refusing to replace an output directory without Primr ownership proof")
 
 
-def _remove_readonly_path(function: Any, path: str, exc: BaseException) -> None:
+def _remove_readonly_path(
+    function: Any,
+    path: str,
+    exc_info: BaseException | tuple[type[BaseException], BaseException, Any],
+) -> None:
     """Let rmtree retry a read-only path without swallowing its failure."""
+    original = exc_info[1] if isinstance(exc_info, tuple) else exc_info
     try:
         os.chmod(path, stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
         function(path)
     except OSError:
-        raise exc from None
+        raise original from None
 
 
 def cleanup_owned_tree(path: Path, *, context: str) -> str | None:
@@ -246,7 +252,10 @@ def cleanup_owned_tree(path: Path, *, context: str) -> str | None:
     last_error: Exception | None = None
     for attempt in range(3):
         try:
-            shutil.rmtree(path, onexc=_remove_readonly_path)
+            if sys.version_info >= (3, 12):
+                shutil.rmtree(path, onexc=_remove_readonly_path)
+            else:
+                shutil.rmtree(path, onerror=_remove_readonly_path)
             return None
         except Exception as exc:  # cleanup must not turn a committed publish into failure
             last_error = exc

@@ -34,11 +34,12 @@ def test_console_proxy_propagates_set_console_and_quiet_spinner(capsys):
         quiet_console = Console(quiet=True)
         set_console(quiet_console)
         assert console.quiet is True
-        with console.spinner("Silent operation"):
+        console.info("Suppressed stdout info")
+        with console.spinner("Diagnostic fallback"):
             pass
         captured = capsys.readouterr()
-        assert "Silent operation" not in captured.out
-        assert "Silent operation" not in captured.err
+        assert "Suppressed stdout info" not in captured.out
+        assert "Diagnostic fallback" not in captured.out
     finally:
         set_console(original)
     assert get_console() is original
@@ -482,14 +483,18 @@ def test_parse_final_markdown_ignores_headings_inside_fenced_code_blocks():
     assert parsed.sources_body == "[1] https://acme.example"
 
 
-def test_citation_processor_preserves_images_and_code_spans():
+def test_citation_processor_preserves_images_and_code_fences():
     from primr.output.citation_processor import CitationProcessor
 
     proc = CitationProcessor()
-    md = "See ![Diagram](https://acme.example/img.png), `[code](https://acme.example/code)`, and [Report](https://acme.example/report)."
+    md = (
+        "See ![Diagram](https://acme.example/img.png),\n"
+        "```md\n[fenced](https://acme.example/code)\n```\n"
+        "and [Report](https://acme.example/report)."
+    )
     res = proc.process_content(md)
     assert "![Diagram](https://acme.example/img.png)" in res.transformed_content
-    assert "`[code](https://acme.example/code)`" in res.transformed_content
+    assert "[fenced](https://acme.example/code)" in res.transformed_content
     assert "Report [1]" in res.transformed_content
     assert len(res.citations) == 1
 

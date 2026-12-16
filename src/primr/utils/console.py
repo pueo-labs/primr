@@ -601,11 +601,9 @@ class Console:
     @contextmanager
     def spinner(self, message="Working"):
         """Simple spinner context manager."""
-        if self.quiet:
-            yield lambda m: None
-            return
         if (
-            not self._caps.supports_cursor
+            self.quiet
+            or not self._caps.supports_cursor
             or not self._caps.is_interactive
             or not self._diagnostic_interactive
         ):

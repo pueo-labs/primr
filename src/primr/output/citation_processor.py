@@ -61,7 +61,7 @@ class CitationProcessor:
     # truncated at the first ")" (which corrupted the stored source URL and left
     # a stray ")" in the prose).
     MARKDOWN_LINK_PATTERN = re.compile(r"(?<!!)\[([^\]]+)\]\(([^()]*(?:\([^()]*\)[^()]*)*)\)")
-    _CODE_SPAN_OR_FENCE_RE = re.compile(r"(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)")
+    _CODE_FENCE_RE = re.compile(r"(```[\s\S]*?```|~~~[\s\S]*?~~~)")
 
     def __init__(self, style: CitationStyle = CitationStyle.NUMBERED):
         """
@@ -109,8 +109,9 @@ class CitationProcessor:
             ref_num = self.get_reference_number(safe_url, text)
             return f"{text} [{ref_num}]"
 
-        # Preserve fenced code blocks and inline code spans verbatim.
-        parts = self._CODE_SPAN_OR_FENCE_RE.split(content)
+        # Preserve fenced code blocks verbatim; inline code inside link labels
+        # (e.g. [`primr.yaml`](https://...)) remains a valid Markdown link.
+        parts = self._CODE_FENCE_RE.split(content)
         for idx in range(0, len(parts), 2):
             parts[idx] = self.MARKDOWN_LINK_PATTERN.sub(replace_link, parts[idx])
         transformed = "".join(parts)
