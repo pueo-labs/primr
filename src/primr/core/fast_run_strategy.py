@@ -196,9 +196,6 @@ def run_strategy_phase(
 
     writing_model = grok_writing
     reasoning_model = grok_reasoning
-    provider_label = model_provider_label(writing_model)
-    phase_label = f"Strategy ({provider_label})"
-    console.phase_banner(6, total_phases, phase_label, "Generating strategy documents", "3-8 min")
     strategy_route = None
     strategy_usage_before = None
     strategy_route_start = time.monotonic()
@@ -221,7 +218,7 @@ def run_strategy_phase(
                 duration_seconds=time.monotonic() - strategy_route_start,
                 failure_class=failure,
             )
-            console.warn(f"Strategy generation skipped ({failure}) — no writing backend available")
+            console.warn(f"Strategy generation skipped ({failure}) - no writing backend available")
             outcome_tracker.mark_remaining_skipped()
             refresh_tracker.mark_remaining_skipped()
             refresh_outcome = refresh_tracker.snapshot()
@@ -251,6 +248,10 @@ def run_strategy_phase(
         strategy_usage_before = stage_routing.capture_stage_usage()
     except Exception as e:
         logger.warning("Strategy generation route resolution failed: %s", e, exc_info=True)
+
+    provider_label = model_provider_label(writing_model)
+    phase_label = f"Strategy ({provider_label})"
+    console.phase_banner(6, total_phases, phase_label, "Generating strategy documents", "3-8 min")
 
     # --- AI Strategy (per vendor) ---
     # When multiple platforms are active (common when recon detects
@@ -500,14 +501,15 @@ def run_strategy_phase(
         # with one worker per platform, capped at 3 for rate-limit
         # safety. grok_llm + network IO releases the GIL so threads
         # genuinely overlap.
-        if len(platforms) == 1:
-            _run_ai_strategy_for_vendor(platforms[0])
+        unique_platforms = list(dict.fromkeys(platforms))
+        if len(unique_platforms) == 1:
+            _run_ai_strategy_for_vendor(unique_platforms[0])
         else:
             from concurrent.futures import ThreadPoolExecutor, as_completed
 
-            with ThreadPoolExecutor(max_workers=min(len(platforms), 3)) as _strat_pool:
+            with ThreadPoolExecutor(max_workers=min(len(unique_platforms), 3)) as _strat_pool:
                 _strat_futures = {
-                    _strat_pool.submit(_run_ai_strategy_for_vendor, v): v for v in platforms
+                    _strat_pool.submit(_run_ai_strategy_for_vendor, v): v for v in unique_platforms
                 }
                 for _sf in as_completed(_strat_futures):
                     v = _strat_futures[_sf]
@@ -561,6 +563,11 @@ def run_strategy_phase(
                     strategy_config = _yaml.safe_load(f)
             except Exception as e:
                 console.warn(f"Failed to load {stype}.yaml: {e} - skipping")
+                outcome_tracker.mark_failed(target)
+                continue
+
+            if not isinstance(strategy_config, dict):
+                console.warn(f"Invalid strategy YAML structure in {stype}.yaml - skipping")
                 outcome_tracker.mark_failed(target)
                 continue
 

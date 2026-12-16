@@ -160,7 +160,8 @@ class Hypothesis:
         """
         if self.expires_at is None:
             return False
-        return datetime.now() > self.expires_at
+        now = datetime.now(self.expires_at.tzinfo) if self.expires_at.tzinfo else datetime.now()
+        return now > self.expires_at
 
     def to_dict(self) -> dict[str, Any]:
         """

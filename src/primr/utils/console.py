@@ -752,14 +752,32 @@ class Theme:
     INDICATOR_INFO = property(lambda s: ".")
 
 
+class _GlobalConsole(Console):
+    """Singleton Console that delegates to the active instance set by set_console()."""
+
+    def __getattribute__(self, name: str):
+        active = _active_console
+        if active is not None and active is not self and not name.startswith("__"):
+            return getattr(active, name)
+        return object.__getattribute__(self, name)
+
+    def __setattr__(self, name: str, value) -> None:
+        active = _active_console
+        if active is not None and active is not self and not name.startswith("__"):
+            setattr(active, name, value)
+            return
+        object.__setattr__(self, name, value)
+
+
 # Global console instance
-console = Console()
+_active_console: Console | None = None
+console: Console = _GlobalConsole()
 
 
 def set_console(new_console):
-    global console
-    console = new_console
+    global _active_console
+    _active_console = None if new_console is console else new_console
 
 
 def get_console():
-    return console
+    return _active_console if _active_console is not None else console

@@ -101,12 +101,24 @@ def parse_final_markdown(markdown_content: str) -> FinalDocument:
         current_heading = None
         current_body = []
 
+    active_fence: tuple[str, int] | None = None
     for line in lines:
-        match = _SECTION_HEADING_RE.match(line)
-        if match:
-            flush_current()
-            current_heading = match.group(1)
-            continue
+        stripped = line.lstrip()
+        if active_fence is None:
+            fence_match = re.match(r"^(`{3,}|~{3,})", stripped)
+            if fence_match:
+                active_fence = (fence_match.group(1)[0], len(fence_match.group(1)))
+        else:
+            fence_char, fence_len = active_fence
+            if re.match(rf"^{re.escape(fence_char)}{{{fence_len},}}\s*$", stripped):
+                active_fence = None
+
+        if active_fence is None:
+            match = _SECTION_HEADING_RE.match(line)
+            if match:
+                flush_current()
+                current_heading = match.group(1)
+                continue
         if current_heading is None:
             preamble_lines.append(line)
         else:

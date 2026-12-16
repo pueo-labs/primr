@@ -266,7 +266,7 @@ def _authority(parsed: ParseResult, *, default_port: int) -> str:
 def _relay_bidirectional(client: socket.socket, upstream: socket.socket) -> None:
     active = [client, upstream]
     for sock in active:
-        sock.settimeout(None)
+        sock.settimeout(_TUNNEL_IDLE_TIMEOUT_SECONDS)
     while active:
         readable, _writable, errored = select.select(
             active,

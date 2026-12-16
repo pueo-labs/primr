@@ -221,38 +221,32 @@ def get_manual_research_path(vendor: str) -> Path | None:
     return None
 
 
+def _latest_vendor_research_path(vendor: str) -> Path:
+    """Return current-month cache path, or newest prior-month file when current is absent."""
+    current = get_vendor_research_path(vendor)
+    if current.exists() or not current.parent.is_dir():
+        return current
+    prefix = f"vendor-research-{vendor.strip().lower()}-"
+    candidates = [p for p in current.parent.glob(f"{prefix}*.txt") if p.is_file()]
+    return max(candidates, key=lambda p: p.stat().st_mtime) if candidates else current
+
+
 def is_vendor_research_current(vendor: str, max_age_days: int | None = None) -> bool:
-    """
-    Check if we have fresh vendor research (within max_age_days).
-
-    AI moves fast. Monthly is too stale and biweekly is borderline. The
-    default TTL is weekly, overridable via ``PRIMR_VENDOR_NEWS_TTL_DAYS``
-    (see :func:`get_vendor_news_ttl_days`).
-
-    Args:
-        vendor: Cloud vendor
-        max_age_days: Maximum age in days before research is considered
-            stale. ``None`` (default) resolves the configured TTL.
-
-    Returns:
-        True if current research exists and is fresh enough
-    """
+    """Check if fresh vendor research exists within max_age_days (across month boundaries)."""
     if max_age_days is None:
         max_age_days = get_vendor_news_ttl_days()
-    # Check manually curated files. They are preferred but still age-checked.
     manual_path = get_manual_research_path(vendor)
     if manual_path and manual_path.exists():
-        mtime = datetime.fromtimestamp(manual_path.stat().st_mtime)
-        age_days = (datetime.now() - mtime).days
-        if age_days <= max_age_days:
+        if (
+            datetime.now() - datetime.fromtimestamp(manual_path.stat().st_mtime)
+        ).days <= max_age_days:
             return True
-
-    research_path = get_vendor_research_path(vendor)
+    research_path = _latest_vendor_research_path(vendor)
     if not research_path.exists():
         return False
-    mtime = datetime.fromtimestamp(research_path.stat().st_mtime)
-    age_days = (datetime.now() - mtime).days
-    return age_days <= max_age_days
+    return (
+        datetime.now() - datetime.fromtimestamp(research_path.stat().st_mtime)
+    ).days <= max_age_days
 
 
 def get_or_generate_vendor_research_sync(
@@ -294,7 +288,7 @@ def get_or_generate_vendor_research_sync(
 
     # See get_or_generate_vendor_research (async) for the cost-cap-driven
     # reason this defaults to reusing stale rather than auto-refreshing.
-    research_path = get_vendor_research_path(vendor)
+    research_path = _latest_vendor_research_path(vendor)
     research_exists, age_days = _vendor_research_age(research_path)
     is_fresh = research_exists and age_days is not None and age_days <= get_vendor_news_ttl_days()
     is_stale = research_exists and not is_fresh
@@ -398,7 +392,14 @@ def _acknowledge_vendor_research_output(interaction_id: object, research_path: P
     )
 
 
-def _record_vendor_research_usage(vendor: str, duration_seconds: float, cost: float) -> None:
+def _record_vendor_research_usage(
+    vendor: str,
+    duration_seconds: float,
+    cost: float,
+    *,
+    input_tokens: int = 0,
+    output_tokens: int = 0,
+) -> None:
     """Persist standalone vendor-research usage without failing the deliverable."""
     try:
         from primr.utils.usage_tracker import get_usage_tracker
@@ -407,8 +408,8 @@ def _record_vendor_research_usage(vendor: str, duration_seconds: float, cost: fl
         tracker.record_usage(
             mode=f"vendor_research_{vendor.lower()}",
             company=vendor.upper(),
-            input_tokens=0,
-            output_tokens=0,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
             duration_seconds=max(0.0, duration_seconds),
             deep_research_cost=cost,
         )
@@ -441,7 +442,7 @@ async def get_or_generate_vendor_research(
         if manual_path:
             files.append(_vendor_research_file(manual_path, vendor, "manual", is_manual=True))
 
-    research_path = get_vendor_research_path(vendor)
+    research_path = _latest_vendor_research_path(vendor)
     research_exists, age_days = _vendor_research_age(research_path)
     is_fresh = research_exists and age_days is not None and age_days <= get_vendor_news_ttl_days()
     is_stale = research_exists and not is_fresh
@@ -770,9 +771,12 @@ def generate_vendor_news_lite(
 
     provider = GeminiProvider()
     if not provider.is_available():
+        _notify_task_observer(task_observer, "failed")
         if emit_console:
             get_console().warn("Grounded AI-news engine unavailable (no Gemini key)")
         return None
+
+    import time
 
     prompt = _build_vendor_prompt(vendor)
     model = PrimrModels.PRO_MODEL
@@ -781,7 +785,9 @@ def generate_vendor_news_lite(
     if on_progress:
         on_progress(f"Searching the live web for {vendor.upper()} AI updates")
 
+    _record_vendor_research_task_started()
     _notify_task_observer(task_observer, "started")
+    started_at = time.monotonic()
     try:
         result = provider.search_and_summarize(prompt, model=model, max_tokens=12_000)
     except Exception as exc:
@@ -803,7 +809,13 @@ def generate_vendor_news_lite(
     research_path = get_vendor_research_path(vendor)
     research_path.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_text(research_path, result.text)
-    _record_vendor_research_usage(vendor, 0.0, cost)
+    _record_vendor_research_usage(
+        vendor,
+        time.monotonic() - started_at,
+        cost,
+        input_tokens=result.input_tokens,
+        output_tokens=result.output_tokens,
+    )
     if emit_console:
         get_console().ok(
             f"AI news saved: {research_path.name} "

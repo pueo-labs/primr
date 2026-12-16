@@ -5,7 +5,7 @@ Simplified QA analyzer focused on practical assessment: "Is this report ready fo
 import logging
 import re
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from ..config.models import PrimrModels
 from ..utils.content_sanitizer import fence_untrusted
@@ -89,15 +89,29 @@ class SimpleQAAnalyzer:
             prompt = self._build_assessment_prompt(report)
 
             # Try primary model with retry logic
-            result = self._try_assessment_with_retry(prompt, report.company_name, is_primary=True)
-            if result:
-                return result
+            primary_result = self._try_assessment_with_retry(
+                prompt, report.company_name, is_primary=True
+            )
+            if primary_result and primary_result.parsing_success:
+                return primary_result
 
-            # Try fallback model with retry logic
-            logger.info(f"Primary model failed, trying fallback model for {report.company_name}")
-            result = self._try_assessment_with_retry(prompt, report.company_name, is_primary=False)
-            if result:
-                return result
+            # Try fallback model when primary failed or exhausted rate limits
+            if self.fallback_model and self.fallback_model != self.model_name:
+                logger.info(
+                    f"Primary model failed, trying fallback model for {report.company_name}"
+                )
+                fallback_result = self._try_assessment_with_retry(
+                    prompt, report.company_name, is_primary=False
+                )
+                if fallback_result and fallback_result.parsing_success:
+                    return fallback_result
+                if primary_result:
+                    return primary_result
+                if fallback_result:
+                    return fallback_result
+
+            if primary_result:
+                return primary_result
 
             # If both models fail completely, return diagnostic result
             return self._create_error_result(
@@ -127,16 +141,27 @@ class SimpleQAAnalyzer:
         import time
 
         model_type = "primary" if is_primary else "fallback"
+        selected_model = self.model_name if is_primary else self.fallback_model
 
         for attempt in range(max_retries):
             try:
                 logger.debug(
-                    f"Assessment attempt {attempt + 1}/{max_retries} using {model_type} model for {company_name}"
+                    f"Assessment attempt {attempt + 1}/{max_retries} using {model_type} model ({selected_model}) for {company_name}"
                 )
 
-                response = self.ai_client.generate(
-                    prompt, model_type="research", thinking_level="high", temperature=0.3
-                )
+                generate_kwargs: dict[str, Any] = {
+                    "model_type": "research",
+                    "thinking_level": "high",
+                    "temperature": 0.3,
+                }
+                if selected_model:
+                    generate_kwargs["model"] = selected_model
+                try:
+                    response = self.ai_client.generate(prompt, **generate_kwargs)
+                except TypeError:
+                    # Preserve compatibility with test stubs that do not accept model=
+                    generate_kwargs.pop("model", None)
+                    response = self.ai_client.generate(prompt, **generate_kwargs)
 
                 if response and len(response.strip()) > 20:
                     result = self._parse_json_response(response)
@@ -432,10 +457,12 @@ Key questions:
         if not isinstance(raw_scores, dict):
             return None
 
+        import math
+
         converted: dict[str, int] = {}
         for dim in QA_DIMENSIONS:
             val = raw_scores.get(dim)
-            if not isinstance(val, (int, float)):
+            if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
                 logger.debug(f"Dimension score missing or non-numeric: {dim}={val!r}")
                 return None
             val_int = round(val)

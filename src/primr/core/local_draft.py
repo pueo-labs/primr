@@ -231,6 +231,11 @@ def _reduce_batches(section: str, claims: list[DraftClaim]) -> tuple[list[list[D
     return batches, len(claims) - retained
 
 
+def _safe_url(url: str) -> str:
+    """Sanitize a URL for Markdown/text emission without escaping valid URL chars."""
+    return "".join(char for char in url.strip() if ord(char) >= 32 and not char.isspace())
+
+
 def _safe_text(text: str) -> str:
     text = _normalized(text).replace("\u2014", "-").replace("\u2013", "-")
     text = "".join(char for char in text if ord(char) >= 32)
@@ -414,7 +419,7 @@ def run_local_draft(plan: DraftPlan) -> LocalDraftResult:
         used = {claim.source_id for claim in final_claims}
         for source in plan.evidence.sources:
             if source.source_id in used:
-                lines.append(f"[{source.source_id}] {_safe_text(source.url)}")
+                lines.append(f"[{source.source_id}] {_safe_url(source.url)}")
         markdown = "\n".join(lines) + "\n"
         stem = f"{sanitize_filename(plan.evidence.company)}_Local_Draft_Strategic_Overview_{timestamp[:8]}"
         markdown_path = staging / f"{stem}.md"
@@ -430,7 +435,7 @@ def run_local_draft(plan: DraftPlan) -> LocalDraftResult:
             values = [claim for claim in final_claims if claim.source_id == source.source_id]
             if values:
                 summary.extend(
-                    [f"### Source: {_safe_text(source.url)}", *[_claim_line(c) for c in values], ""]
+                    [f"### Source: {_safe_url(source.url)}", *[_claim_line(c) for c in values], ""]
                 )
         atomic_write_text(staging / "scraped_website_summary.txt", "\n".join(summary))
         atomic_write_text(staging / "scraped_content.txt", plan.evidence.scraped_content)

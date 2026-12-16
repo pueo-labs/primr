@@ -6,6 +6,7 @@ Large workflows stay in their owning modules; this file composes them.
 # PYTHON_ARGCOMPLETE_OK  (lets the global argcomplete script offer tab completion)
 
 import argparse
+import io
 import os
 import re
 import sys
@@ -408,7 +409,7 @@ def _run_recon(args: list[str] | None) -> int:
         recon_app(standalone_mode=False)
         return 0
     except SystemExit as exc:
-        return int(exc.code) if exc.code is not None else 0
+        return exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
     except Exception as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
@@ -1607,12 +1608,10 @@ def _handle_eval(config: CLIConfig) -> int:
     generated_stage_quality_path: Path | None = None
     manifest_path = Path(config.eval_manifest) if config.eval_manifest else None
     if config.eval_company and manifest_path is None:
-        company_manifest = eval_dir / "eval_company_manifest.csv"
-        company_manifest.write_text(
-            "company\n" + config.eval_company.strip() + "\n",
-            encoding="utf-8",
-        )
-        manifest_path = company_manifest
+        buf = io.StringIO()
+        csv.writer(buf, lineterminator="\n").writerows([["company"], [config.eval_company.strip()]])
+        manifest_path = eval_dir / "eval_company_manifest.csv"
+        manifest_path.write_text(buf.getvalue(), encoding="utf-8")
 
     if config.eval_auto_stage:
         staged = auto_stage_existing_reports(

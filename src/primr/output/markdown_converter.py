@@ -10,6 +10,8 @@ Design decision: Converter owns the header.
 - If markdown has a header block, it gets stripped automatically
 """
 
+import contextlib
+import os
 import re
 import string
 from collections.abc import Callable
@@ -44,7 +46,7 @@ def sanitize_text(text: str) -> str:
         return text
     # Remove NULL and control characters (except tab, newline, carriage return)
     # XML 1.0 allows: #x9 (tab), #xA (newline), #xD (carriage return), #x20-#xD7FF, etc.
-    return re.sub(r"[\x00-\x08\x0B\x0C\x0E-\x1F]", "", text)
+    return re.sub(r"[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]", "", text)
 
 
 def _safe_hyperlink_url(url: str) -> str | None:
@@ -473,7 +475,7 @@ def markdown_to_docx(
     # Add title if provided (converter owns the header)
     # Using 20pt for cleaner "memo" feel vs 24pt "report cover page" look
     if title:
-        p = doc.add_heading(title, level=0)
+        p = doc.add_heading(sanitize_text(title), level=0)
         p.alignment = WD_PARAGRAPH_ALIGNMENT.CENTER
         for run in p.runs:
             run.font.size = Pt(20)
@@ -482,7 +484,7 @@ def markdown_to_docx(
     if subtitle:
         p = doc.add_paragraph()
         p.alignment = WD_PARAGRAPH_ALIGNMENT.CENTER
-        run = p.add_run(subtitle)
+        run = p.add_run(sanitize_text(subtitle))
         run.font.size = Pt(12)  # Smaller than body, muted
         run.font.color.rgb = RGBColor(0x5F, 0x63, 0x68)
         run.font.name = "Calibri"
@@ -496,7 +498,24 @@ def markdown_to_docx(
     _render_body_lines(doc, content.split("\n"), allow_h1=True)
     if coverage is not None:
         add_docx_collection_note(doc, coverage)
-    doc.save(output_path)
+    import tempfile
+
+    from primr.utils.atomic_io import atomic_replace
+
+    target = Path(output_path)
+    if target.is_symlink():
+        raise OSError(f"Refusing to overwrite symlink: {target}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=target.parent, prefix=".tmp_docx_", suffix=".docx")
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+    try:
+        doc.save(tmp_path)
+        atomic_replace(tmp_path, target)
+    except Exception:
+        with contextlib.suppress(OSError):
+            tmp_path.unlink(missing_ok=True)
+        raise
     return output_path
 
 

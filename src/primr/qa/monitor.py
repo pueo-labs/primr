@@ -150,10 +150,8 @@ class QAMonitor:
         except Exception as e:
             logger.error(f"Failed to log QA assessment for {company_name}: {e}")
 
-    def _update_session_metrics(self, log_entry: QAAssessmentLog) -> None:
-        """Update in-memory session metrics."""
-        metrics = self.session_metrics
-
+    def _apply_log_to_metrics(self, metrics: QAMetrics, log_entry: QAAssessmentLog) -> None:
+        """Apply one assessment log entry to a QAMetrics accumulator."""
         metrics.total_assessments += 1
 
         if log_entry.error_type:
@@ -161,7 +159,7 @@ class QAMonitor:
 
             # Categorize error types
             error_lower = log_entry.error_type.lower()
-            if "rate limit" in error_lower or "429" in error_lower:
+            if "rate limit" in error_lower or "rate_limit" in error_lower or "429" in error_lower:
                 metrics.rate_limit_errors += 1
             elif "quota" in error_lower:
                 metrics.quota_errors += 1
@@ -195,6 +193,10 @@ class QAMonitor:
             if not log_entry.parsing_success:
                 metrics.parsing_failures += 1
 
+    def _update_session_metrics(self, log_entry: QAAssessmentLog) -> None:
+        """Update in-memory session metrics."""
+        self._apply_log_to_metrics(self.session_metrics, log_entry)
+
     def _append_to_log_file(self, log_entry: QAAssessmentLog) -> None:
         """Append log entry to persistent JSONL file."""
         try:
@@ -216,26 +218,14 @@ class QAMonitor:
                         if hasattr(persistent_metrics, key):
                             setattr(persistent_metrics, key, value)
 
-            # Add session metrics to persistent metrics
-            persistent_metrics.total_assessments += 1
+            # Add latest assessment to persistent metrics using the same accounting
             if self.session_logs:
-                latest_log = self.session_logs[-1]
-                if latest_log.error_type:
-                    persistent_metrics.failed_assessments += 1
-                else:
-                    persistent_metrics.successful_assessments += 1
+                self._apply_log_to_metrics(persistent_metrics, self.session_logs[-1])
 
-                    # Update running average
-                    total = persistent_metrics.successful_assessments
-                    if total > 0:
-                        current_avg = persistent_metrics.average_grade
-                        persistent_metrics.average_grade = (
-                            (current_avg * (total - 1)) + latest_log.grade
-                        ) / total
+            # Save updated metrics atomically
+            from primr.utils.atomic_io import atomic_write_text
 
-            # Save updated metrics
-            with open(self.metrics_file, "w", encoding="utf-8") as f:
-                json.dump(asdict(persistent_metrics), f, indent=2)
+            atomic_write_text(self.metrics_file, json.dumps(asdict(persistent_metrics), indent=2))
 
         except Exception as e:
             logger.error(f"Failed to update persistent metrics: {e}")
@@ -275,9 +265,11 @@ class QAMonitor:
                     try:
                         data = json.loads(line.strip())
                         log_time = datetime.fromisoformat(data["timestamp"])
+                        if log_time.tzinfo is not None:
+                            log_time = log_time.astimezone().replace(tzinfo=None)
                         if log_time >= cutoff_time:
                             recent_logs.append(QAAssessmentLog(**data))
-                    except (json.JSONDecodeError, ValueError, KeyError):
+                    except (json.JSONDecodeError, ValueError, KeyError, TypeError):
                         continue
 
             return recent_logs

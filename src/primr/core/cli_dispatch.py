@@ -45,7 +45,7 @@ def run_mcp(args: list[str] | None) -> int:
         mcp_main()
         return 0
     except SystemExit as exc:
-        return int(exc.code) if exc.code is not None else 0
+        return exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
     finally:
         sys.argv = saved_argv
 

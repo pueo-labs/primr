@@ -95,7 +95,7 @@ def finalize_research_command(
             "A later batch run will require a fresh estimate."
         )
 
-    if open_after and result_path:
+    if open_after and result_path and not json_output:
         open_result(result_path)
     _write_requested_leadership_brief(
         run_context,

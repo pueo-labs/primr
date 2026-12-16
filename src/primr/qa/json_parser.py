@@ -167,23 +167,22 @@ class SimpleJSONParser:
                 if potential_json.startswith("{") and potential_json.endswith("}"):
                     return potential_json
 
-        # Strategy 3: Find JSON object boundaries with proper brace matching
-        json_start = response.find("{")
-        if json_start != -1:
-            brace_count = 0
-            json_end = json_start
-
-            for i, char in enumerate(response[json_start:], json_start):
-                if char == "{":
-                    brace_count += 1
-                elif char == "}":
-                    brace_count -= 1
-                    if brace_count == 0:
-                        json_end = i + 1
-                        break
-
-            if brace_count == 0:
-                return response[json_start:json_end]
+        # Strategy 3: Decode the first valid JSON object (handles braces inside string literals)
+        decoder = json.JSONDecoder()
+        search_pos = 0
+        while True:
+            json_start = response.find("{", search_pos)
+            if json_start == -1:
+                break
+            try:
+                parsed_obj, end_idx = decoder.raw_decode(response, json_start)
+                if isinstance(parsed_obj, dict):
+                    return response[json_start:end_idx]
+            except json.JSONDecodeError:
+                # Opening brace was prose or partial text; scan forward to next '{'.
+                search_pos = json_start + 1
+                continue
+            search_pos = json_start + 1
 
         # Strategy 4: Look for JSON-like patterns without proper braces
         json_pattern = re.search(r'\{[^{}]*"ready_for_use"[^{}]*\}', response, re.DOTALL)
@@ -237,14 +236,20 @@ class SimpleJSONParser:
             logger.warning("recommendation must be a non-empty string")
             return False
 
-        # Optional: validate scores if present (absence is OK — backward compat)
+        # Optional: validate scores if present (absence is OK - backward compat)
         if "scores" in data:
             if not isinstance(data["scores"], dict):
                 logger.warning("scores must be a dict if present, ignoring")
                 del data["scores"]  # Remove invalid scores so downstream gets None
             else:
+                import math
+
                 for key, val in data["scores"].items():
-                    if not isinstance(val, (int, float)):
+                    if (
+                        isinstance(val, bool)
+                        or not isinstance(val, (int, float))
+                        or not math.isfinite(val)
+                    ):
                         logger.warning(f"scores.{key} is not numeric, ignoring all scores")
                         del data["scores"]
                         break

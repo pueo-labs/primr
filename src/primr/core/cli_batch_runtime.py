@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import glob
+import io
 import json
 import logging
 import os
@@ -16,7 +17,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from primr.core.cli_batch import _ColumnMap, _csv_safe, _ensure_valid_url, _prepare_batch_df
+from primr.core.cli_batch import (
+    _ColumnMap,
+    _csv_safe,
+    _enrich_output_path,
+    _ensure_valid_url,
+    _prepare_batch_df,
+)
 from primr.utils.console import console
 from primr.utils.terminal import prompt_for_approval
 
@@ -866,17 +873,6 @@ def estimate_website_lookup(count: int) -> dict[str, object]:
     }
 
 
-def _enrich_output_path(
-    file_path: str,
-    industry: str | None,
-    output_dir: str | Path | None,
-) -> Path:
-    base = Path(file_path).stem
-    suffix = f"_{industry.lower().replace(' ', '_')}" if industry else ""
-    destination = Path(output_dir) if output_dir is not None else Path.cwd()
-    return destination / f"{base}{suffix}_enriched.csv"
-
-
 def enrich_batch(
     file_path: str,
     industry: str | None = None,
@@ -1013,15 +1009,17 @@ def enrich_batch(
     finally:
         clear_run_budget()
 
+    from primr.utils.atomic_io import atomic_write_text
+
     output_path.parent.mkdir(parents=True, exist_ok=True)
     safe_rows = [{key: _csv_safe(value) for key, value in row.items()} for row in rows]
-    with output_path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(
-            handle,
-            fieldnames=["company_name", "website", "industry"],
-        )
-        writer.writeheader()
-        writer.writerows(safe_rows)
+    buf = io.StringIO()
+    writer = csv.DictWriter(
+        buf, fieldnames=["company_name", "website", "industry"], lineterminator="\n"
+    )
+    writer.writeheader()
+    writer.writerows(safe_rows)
+    atomic_write_text(output_path, buf.getvalue())
     console.ok(f"Saved: {output_path}")
     if unresolved:
         console.warn(f"{unresolved} website(s) remain unresolved; add them before research.")

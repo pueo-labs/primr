@@ -14,9 +14,16 @@ def rewrite_company_command_args(
     args: list[str] | None,
     parser: argparse.ArgumentParser,
 ) -> list[str]:
-    """Rewrite leading `company ...` syntax into explicit flags."""
+    """Rewrite leading `company ...` and `orchestrate ...` syntax into explicit flags."""
     raw_args = list(sys.argv[1:] if args is None else args)
-    if not raw_args or raw_args[0].casefold() != "company":
+    if not raw_args:
+        return raw_args
+
+    lead = raw_args[0].casefold()
+    if lead == "orchestrate":
+        return ["--orchestrate", *raw_args[1:]]
+
+    if lead != "company":
         return raw_args
 
     if len(raw_args) == 1:
@@ -24,24 +31,38 @@ def rewrite_company_command_args(
 
     action = raw_args[1].casefold()
     if action == "list":
-        if len(raw_args) != 2:
+        trailing = raw_args[2:]
+        if trailing and not trailing[0].startswith("-"):
             parser.error("Usage: primr company list")
-        return ["--company-list"]
+        return ["--company-list", *trailing]
 
     if action == "track":
-        if len(raw_args) != 4:
+        if (
+            len(raw_args) < 4
+            or raw_args[2].startswith("-")
+            or raw_args[3].startswith("-")
+            or (len(raw_args) > 4 and not raw_args[4].startswith("-"))
+        ):
             parser.error('Usage: primr company track "Company Name" https://company.com')
-        return ["--company-track", raw_args[2], "--company-url", raw_args[3]]
+        return ["--company-track", raw_args[2], "--company-url", raw_args[3], *raw_args[4:]]
 
     if action == "show":
-        if len(raw_args) != 3:
+        if (
+            len(raw_args) < 3
+            or raw_args[2].startswith("-")
+            or (len(raw_args) > 3 and not raw_args[3].startswith("-"))
+        ):
             parser.error('Usage: primr company show "Company Name"')
-        return ["--company-show", raw_args[2]]
+        return ["--company-show", raw_args[2], *raw_args[3:]]
 
     if action == "export":
-        if len(raw_args) != 3:
+        if (
+            len(raw_args) < 3
+            or raw_args[2].startswith("-")
+            or (len(raw_args) > 3 and not raw_args[3].startswith("-"))
+        ):
             parser.error('Usage: primr company export "Company Name"')
-        return ["--company-export", raw_args[2]]
+        return ["--company-export", raw_args[2], *raw_args[3:]]
 
     parser.error("Unknown company action. Use track, list, show, or export.")
     return raw_args
@@ -103,14 +124,22 @@ def handle_memory(config: Any) -> int:
             by_confidence[level] = []
         by_confidence[level].append(hypothesis)
 
-    order = ["validated", "high", "medium", "low"]
-    for level in order:
+    order = ["confirmed", "validated", "untested", "invalidated"]
+    extra_levels = [level for level in by_confidence if level not in order]
+    for level in [*order, *sorted(extra_levels)]:
         if level in by_confidence:
             console.step(f"{level.upper()} confidence ({len(by_confidence[level])})")
             for hypothesis in by_confidence[level]:
-                console.info(f"  - {hypothesis.statement}")
+                console.info(f"  - {hypothesis.claim}")
                 if hypothesis.evidence:
-                    console.info(f"    Evidence: {hypothesis.evidence[:100]}...")
+                    if isinstance(hypothesis.evidence, (list, tuple)):
+                        evidence_text = "; ".join(str(item) for item in hypothesis.evidence)
+                    else:
+                        evidence_text = str(hypothesis.evidence)
+                    snippet = (
+                        f"{evidence_text[:100]}..." if len(evidence_text) > 100 else evidence_text
+                    )
+                    console.info(f"    Evidence: {snippet}")
                 if hypothesis.topic:
                     console.info(f"    Topic: {hypothesis.topic}")
             console.blank()
