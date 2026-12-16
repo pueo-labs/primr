@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `primr memory clear "Company"` and `primr memory clear --all` delete research
+  memory and tracked company profiles, with `--yes` required when the terminal
+  cannot prompt. Tracked profiles record a body-free run pointer after a
+  completed or partial research run, and `company show` reports whether the
+  last run is fresh or stale.
+- `primr skills --strategy-report` and `--opportunity-links` take an existing
+  strategy report and a bounded JSON list of opportunity needs. Strong
+  `strategy_card` needs link to authored skills. Weak bases stay explicit
+  refusals. Neither flag adds model spend.
+- `--execs` fills the leadership brief from first-party pages already saved in
+  the run folder. The brief still does not search the web, call a model, or
+  edit the Strategic Overview.
+
 ## [1.39.50] - 2026-12-15
 
 ### Added

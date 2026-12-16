@@ -6,15 +6,69 @@ import argparse
 import sys
 from typing import Any
 
-from primr.utils.console import console
+from primr.utils.console import console, prompt_yes_no
+from primr.utils.terminal import can_prompt_for_input
 from primr.utils.validators import InputValidationError
+
+
+def add_memory_company_arguments(parser: argparse.ArgumentParser) -> None:
+    """Register research-memory and tracked-company profile CLI flags."""
+    parser.add_argument(
+        "--memory",
+        type=str,
+        metavar="COMPANY",
+        help="View research memory (hypotheses) for a company",
+    )
+    parser.add_argument(
+        "--memory-list", action="store_true", help="List all companies with research memory"
+    )
+    parser.add_argument(
+        "--memory-clear",
+        type=str,
+        metavar="COMPANY",
+        help="Clear research memory and tracked profile for one company (use --yes non-interactively)",
+    )
+    parser.add_argument(
+        "--memory-clear-all",
+        action="store_true",
+        help="Clear all research memory and tracked company profiles (use --yes non-interactively)",
+    )
+    parser.add_argument(
+        "--company-track",
+        type=str,
+        metavar="COMPANY",
+        help="Track a company profile in the local per-user data directory",
+    )
+    parser.add_argument(
+        "--company-url",
+        type=str,
+        metavar="URL",
+        help="Company URL for --company-track",
+    )
+    parser.add_argument(
+        "--company-list",
+        action="store_true",
+        help="List tracked company profiles",
+    )
+    parser.add_argument(
+        "--company-show",
+        type=str,
+        metavar="COMPANY",
+        help="Show a tracked company profile",
+    )
+    parser.add_argument(
+        "--company-export",
+        type=str,
+        metavar="COMPANY",
+        help="Export a tracked company profile bundle",
+    )
 
 
 def rewrite_company_command_args(
     args: list[str] | None,
     parser: argparse.ArgumentParser,
 ) -> list[str]:
-    """Rewrite leading `company ...` and `orchestrate ...` syntax into explicit flags."""
+    """Rewrite leading `company ...`, `memory ...`, and `orchestrate ...` syntax into flags."""
     raw_args = list(sys.argv[1:] if args is None else args)
     if not raw_args:
         return raw_args
@@ -22,6 +76,9 @@ def rewrite_company_command_args(
     lead = raw_args[0].casefold()
     if lead == "orchestrate":
         return ["--orchestrate", *raw_args[1:]]
+
+    if lead == "memory":
+        return _rewrite_memory_command_args(raw_args, parser)
 
     if lead != "company":
         return raw_args
@@ -68,6 +125,104 @@ def rewrite_company_command_args(
     return raw_args
 
 
+def _rewrite_memory_command_args(
+    raw_args: list[str],
+    parser: argparse.ArgumentParser,
+) -> list[str]:
+    if len(raw_args) < 2:
+        return raw_args
+
+    action = raw_args[1].casefold()
+    if action == "list":
+        trailing = raw_args[2:]
+        if trailing and not trailing[0].startswith("-"):
+            parser.error("Usage: primr memory list")
+        return ["--memory-list", *trailing]
+
+    if action == "clear":
+        rest = raw_args[2:]
+        if not rest:
+            parser.error('Usage: primr memory clear "Company Name" [--yes] | --all [--yes]')
+        if "--all" in rest:
+            trailing = [token for token in rest if token != "--all"]
+            if any(not token.startswith("-") for token in trailing):
+                parser.error("Usage: primr memory clear --all [--yes]")
+            return ["--memory-clear-all", *trailing]
+        if rest[0].startswith("-") or (len(rest) > 1 and not rest[1].startswith("-")):
+            parser.error('Usage: primr memory clear "Company Name" [--yes]')
+        return ["--memory-clear", rest[0], *rest[1:]]
+
+    return raw_args
+
+
+def _confirm_memory_clear(prompt_text: str, *, assume_yes: bool) -> tuple[bool, int]:
+    if assume_yes:
+        return True, 0
+    if not can_prompt_for_input():
+        console.error("Refusing to clear research memory non-interactively. Re-run with --yes.")
+        return False, 1
+    if not prompt_yes_no(prompt_text, default=False):
+        console.info("Cancelled.")
+        return False, 0
+    return True, 0
+
+
+def _handle_memory_clear(memory: Any, config: Any) -> int:
+    from primr.agentic.company_profiles import CompanyProfileStore
+
+    assume_yes = bool(getattr(config, "init_yes", False))
+    try:
+        store = CompanyProfileStore()
+    except Exception as exc:
+        console.error(f"Failed to initialize company profile store: {exc}")
+        return 1
+
+    if getattr(config, "memory_clear_all", False):
+        proceed, exit_code = _confirm_memory_clear(
+            "Clear all stored research memory and tracked company profiles?",
+            assume_yes=assume_yes,
+        )
+        if not proceed:
+            return exit_code
+        try:
+            cleared_memories = memory.clear_all()
+            cleared_profiles = store.clear_all()
+        except Exception as exc:
+            console.error(f"Failed to clear research memory: {exc}")
+            return 1
+        console.ok(
+            f"Cleared {cleared_memories} research memory file(s) and "
+            f"{cleared_profiles} tracked company profile(s)."
+        )
+        return 0
+
+    company = getattr(config, "memory_clear", None)
+    if not company:
+        return 1
+    proceed, exit_code = _confirm_memory_clear(
+        f"Clear stored research memory and tracked profile for {company}?",
+        assume_yes=assume_yes,
+    )
+    if not proceed:
+        return exit_code
+    try:
+        deleted_memory = memory.delete_company(company)
+        deleted_profile = store.delete_profile(company)
+    except (InputValidationError, ValueError, OSError) as exc:
+        console.error(f"Failed to clear research memory for {company}: {exc}")
+        return 1
+    if not deleted_memory and not deleted_profile:
+        console.info(f"No stored research memory or tracked profile found for {company}.")
+        return 0
+    removed_parts: list[str] = []
+    if deleted_memory:
+        removed_parts.append("research memory")
+    if deleted_profile:
+        removed_parts.append("tracked company profile")
+    console.ok(f"Cleared {' and '.join(removed_parts)} for {company}.")
+    return 0
+
+
 def handle_memory(config: Any) -> int:
     """Handle research memory commands."""
     from primr.agentic.memory import ResearchMemory
@@ -77,6 +232,9 @@ def handle_memory(config: Any) -> int:
     except Exception as e:
         console.error(f"Failed to initialize research memory: {e}")
         return 1
+
+    if getattr(config, "memory_clear_all", False) or getattr(config, "memory_clear", None):
+        return _handle_memory_clear(memory, config)
 
     if config.memory_list:
         console.banner("Research Memory")
@@ -191,6 +349,9 @@ def handle_company(config: Any) -> int:
         console.banner(f"Tracked Company: {profile.name}")
         console.info(f"URL: {profile.url}")
         console.info(f"Freshness: {profile.freshness_status}")
+        staleness = _profile_staleness_label(profile)
+        if staleness:
+            console.info(f"Staleness: {staleness}")
         console.info(f"Last run: {profile.last_run_at or 'none'}")
         console.info(f"Run pointers: {len(profile.run_pointers)}")
         console.info(f"Retention: {profile.retention_policy}")
@@ -246,6 +407,20 @@ def _handle_company_list(store: Any) -> int:
     console.blank()
     for profile in profiles:
         console.ok(f"  {profile.name}: {profile.url}")
-        console.info(f"    Freshness: {profile.freshness_status}")
+        staleness = _profile_staleness_label(profile)
+        freshness_line = (
+            f"{profile.freshness_status} ({staleness})" if staleness else profile.freshness_status
+        )
+        console.info(f"    Freshness: {freshness_line}")
         console.info(f"    Last run: {profile.last_run_at or 'none'}")
     return 0
+
+
+def _profile_staleness_label(profile: Any) -> str | None:
+    if not isinstance(getattr(profile, "last_run_at", None), str):
+        return None
+    fn = getattr(profile, "staleness_status", None)
+    if not callable(fn):
+        return None
+    value = fn()
+    return value if isinstance(value, str) and value != "unrun" else None

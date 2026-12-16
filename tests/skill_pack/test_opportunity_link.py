@@ -229,12 +229,13 @@ def test_savings_figure_is_rejected() -> None:
 
 
 def test_live_planner_does_not_import_the_linker() -> None:
+    """The planner and CLI pass a path. Only the pipeline imports the linker."""
     root = Path(__file__).parents[2] / "src" / "primr" / "skill_pack"
-    offenders = [
-        path.name
-        for path in (root / "planner.py", root / "cli.py")
-        if "opportunity_link" in path.read_text(encoding="utf-8")
-    ]
+    offenders = []
+    for path in (root / "planner.py", root / "cli.py"):
+        text = path.read_text(encoding="utf-8")
+        if "from primr.skill_pack.opportunity_link" in text or "import opportunity_link" in text:
+            offenders.append(path.name)
 
     assert offenders == []
 

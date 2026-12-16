@@ -597,7 +597,7 @@ class ResearchMemory:
 
         # Remove file. Use a try/except instead of exists()+unlink() because
         # the check-then-act has a TOCTOU race (the file can disappear
-        # between the existence check and the unlink call — e.g. a
+        # between the existence check and the unlink call - e.g. a
         # concurrent delete_company on the same name, or a user clearing
         # the storage dir manually). missing_ok=True makes the unlink a
         # no-op if already gone; we use the boolean return to distinguish
@@ -610,6 +610,25 @@ class ResearchMemory:
         except OSError as e:
             logger.warning("Failed to delete memory file for %r: %s", company, e)
             return False
+
+    def clear_all(self) -> int:
+        """Delete all regular YAML memory files in storage_path without following links."""
+        from primr.utils.fs_safety import path_is_linked_or_nonregular_file
+
+        self._cache.clear()
+        removed = 0
+        for path in list(self._storage_path.glob("*.yaml")):
+            if path_is_linked_or_nonregular_file(path):
+                logger.warning("Skipping linked or non-regular memory file: %s", path)
+                continue
+            try:
+                path.unlink(missing_ok=False)
+                removed += 1
+            except FileNotFoundError:
+                continue
+            except OSError as e:
+                logger.warning("Failed to delete memory file %s: %s", path, e)
+        return removed
 
     def list_companies(self) -> list[str]:
         """

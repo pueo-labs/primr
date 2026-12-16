@@ -9,6 +9,9 @@ from pathlib import Path
 from primr.core.strategy_outcome import StrategyOutcome
 from primr.core.vendor_refresh_outcome import VendorRefreshOutcome
 from primr.utils.console import console
+from primr.utils.logging_config import get_logger
+
+logger = get_logger(__name__)
 
 
 @dataclass(frozen=True)
@@ -104,6 +107,13 @@ def finalize_research_command(
         website=website,
         json_output=json_output,
     )
+    _record_tracked_company_run(
+        result_path=result_path,
+        working_folder=working_folder,
+        company_name=company_name,
+        fulfillment_status=fulfillment_status,
+        run_state_path=state_path,
+    )
 
     if json_output:
         from primr.core.cli_output import emit_json, research_result_json
@@ -140,7 +150,7 @@ def _write_requested_leadership_brief(
     website: str,
     json_output: bool,
 ) -> None:
-    """Write the sparse brief beside a completed report. Do not search or edit it."""
+    """Write the leadership brief beside a completed report using local files only."""
 
     if run_context.get("leadership") != "requested" or not result_path:
         return
@@ -148,16 +158,71 @@ def _write_requested_leadership_brief(
     if not report.is_file():
         return
     from primr.core.leadership_brief import write_leadership_artifacts
+    from primr.data.leadership_extraction import extract_first_party_leadership_sources
+
+    working_folder = run_context.get("working_folder")
+    try:
+        sources = extract_first_party_leadership_sources(
+            working_folder,
+            company_name=company_name,
+            website=website,
+        )
+    except Exception as exc:
+        logger.debug("First-party leadership extraction failed for %s: %s", company_name, exc)
+        sources = ()
 
     written = write_leadership_artifacts(
         report.parent,
         company_name,
         website,
-        (),
+        sources,
         enabled=True,
     )
     if written is not None and not json_output:
         console.info(f"Leadership context: {written.markdown_path}")
+
+
+def _record_tracked_company_run(
+    *,
+    result_path: str | None,
+    working_folder: str | None,
+    company_name: str,
+    fulfillment_status: str,
+    run_state_path: str | None,
+) -> None:
+    """Record a body-free run pointer only if the company is already opted-in tracked."""
+
+    if not result_path or not company_name.strip():
+        return
+    if fulfillment_status not in {"completed", "partial"}:
+        return
+    report = Path(result_path)
+    if not report.is_file():
+        return
+
+    try:
+        from primr.agentic.company_profiles import CompanyProfileStore
+
+        store = CompanyProfileStore()
+        if store.get_profile(company_name) is None:
+            return
+        run_id = Path(working_folder).name if working_folder else report.stem
+        artifacts: list[str] = [str(report)]
+        twin_ext = ".docx" if report.suffix.lower() == ".md" else ".md"
+        twin = report.with_suffix(twin_ext)
+        if twin.is_file():
+            artifacts.append(str(twin))
+        manifest = run_state_path if run_state_path and Path(run_state_path).is_file() else None
+        store.record_run(
+            company_name,
+            run_id,
+            status=fulfillment_status,
+            artifacts=artifacts,
+            manifest_path=manifest,
+        )
+    except Exception as exc:
+        logger.debug("Tracked company run recording skipped for %s: %s", company_name, exc)
+        return
 
 
 def _run_state_path(working_folder: str | None) -> str | None:

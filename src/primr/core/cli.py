@@ -61,6 +61,9 @@ from primr.core.cli_init import (
 from primr.core.cli_job_cleanup import run_clear_pending_jobs
 from primr.core.cli_keys import run_keys
 from primr.core.cli_memory import (
+    add_memory_company_arguments,
+)
+from primr.core.cli_memory import (
     handle_company as _handle_company,
 )
 from primr.core.cli_memory import (
@@ -307,6 +310,8 @@ def parse_args(args: list[str] | None = None) -> CLIConfig:
         browser_session_mode=getattr(parsed, "browser_session", "isolated"),
         memory_company=getattr(parsed, "memory", None),
         memory_list=getattr(parsed, "memory_list", False),
+        memory_clear=getattr(parsed, "memory_clear", None),
+        memory_clear_all=getattr(parsed, "memory_clear_all", False),
         company_profile_track=getattr(parsed, "company_track", None),
         company_profile_url=getattr(parsed, "company_url", None),
         company_profile_show=getattr(parsed, "company_show", None),
@@ -885,44 +890,7 @@ def _create_parser() -> argparse.ArgumentParser:
     )
 
     # Agentic architecture commands
-    parser.add_argument(
-        "--memory",
-        type=str,
-        metavar="COMPANY",
-        help="View research memory (hypotheses) for a company",
-    )
-    parser.add_argument(
-        "--memory-list", action="store_true", help="List all companies with research memory"
-    )
-    parser.add_argument(
-        "--company-track",
-        type=str,
-        metavar="COMPANY",
-        help="Track a company profile in the local per-user data directory",
-    )
-    parser.add_argument(
-        "--company-url",
-        type=str,
-        metavar="URL",
-        help="Company URL for --company-track",
-    )
-    parser.add_argument(
-        "--company-list",
-        action="store_true",
-        help="List tracked company profiles",
-    )
-    parser.add_argument(
-        "--company-show",
-        type=str,
-        metavar="COMPANY",
-        help="Show a tracked company profile",
-    )
-    parser.add_argument(
-        "--company-export",
-        type=str,
-        metavar="COMPANY",
-        help="Export a tracked company profile bundle",
-    )
+    add_memory_company_arguments(parser)
     parser.add_argument(
         "--orchestrate",
         action="store_true",
@@ -981,6 +949,8 @@ _FLAG_COMMANDS: list[tuple[str, Command]] = [
     ("company_export", Command.COMPANY),
     ("memory", Command.MEMORY),
     ("memory_list", Command.MEMORY),
+    ("memory_clear", Command.MEMORY),
+    ("memory_clear_all", Command.MEMORY),
     ("orchestrate", Command.ORCHESTRATE),
     ("roadmap", Command.ROADMAP),
     ("roadmap_version", Command.ROADMAP),

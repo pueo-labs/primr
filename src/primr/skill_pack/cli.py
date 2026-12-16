@@ -133,6 +133,25 @@ def _create_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--strategy-report",
+        type=str,
+        default=None,
+        help=(
+            "Path to an existing strategy report (.md/.txt) to include as "
+            "bounded supporting context alongside overview research."
+        ),
+    )
+    parser.add_argument(
+        "--opportunity-links",
+        type=str,
+        default=None,
+        help=(
+            "Path to a bounded JSON file of structured OpportunityNeed records "
+            "to link deterministically against authored skill names ($0 extra "
+            "API spend; weak signals remain explicit refusals)."
+        ),
+    )
+    parser.add_argument(
         "--career-url",
         action="append",
         default=[],
@@ -368,18 +387,21 @@ def run_skills_cli(args: list[str] | None) -> int:
     company_url = parsed.company_url
     from_report = parsed.from_report
     from_jd = parsed.from_jd
+    strategy_report = parsed.strategy_report
+    opportunity_links = parsed.opportunity_links
     career_urls = parsed.career_url or []
 
     if (
         not from_report
         and not company_url
         and not from_jd
+        and not strategy_report
         and not career_urls
         and not parsed.from_plan
     ):
         print(
             "Error: company_url is required unless --from-report, --from-plan, --from-jd, "
-            "or --career-url is provided.",
+            "--strategy-report, or --career-url is provided.",
             file=sys.stderr,
         )
         return 2
@@ -424,6 +446,28 @@ def run_skills_cli(args: list[str] | None) -> int:
             return 2
         from_jd_path = str(jd_path_obj)
 
+    strategy_report_path: str | None = strategy_report
+    if strategy_report_path:
+        strat_path_obj = Path(strategy_report_path).expanduser().absolute()
+        if not strat_path_obj.is_file():
+            print(
+                f"Error: --strategy-report path does not exist or is not a file: {strat_path_obj}",
+                file=sys.stderr,
+            )
+            return 2
+        strategy_report_path = str(strat_path_obj)
+
+    opportunity_links_path: str | None = opportunity_links
+    if opportunity_links_path:
+        links_path_obj = Path(opportunity_links_path).expanduser().absolute()
+        if not links_path_obj.is_file():
+            print(
+                f"Error: --opportunity-links path does not exist or is not a file: {links_path_obj}",
+                file=sys.stderr,
+            )
+            return 2
+        opportunity_links_path = str(links_path_obj)
+
     try:
         config = SkillPackConfig(
             roles_count=(len(override_labels) if override_labels else parsed.roles),
@@ -443,6 +487,8 @@ def run_skills_cli(args: list[str] | None) -> int:
             plan_only=parsed.plan_only,
             from_plan_path=from_plan_path,
             from_jd_path=from_jd_path,
+            strategy_report_path=strategy_report_path,
+            opportunity_links_path=opportunity_links_path,
             career_urls=career_urls,
             max_total_cost_usd=parsed.budget,
         )
@@ -541,7 +587,12 @@ def run_skills_cli(args: list[str] | None) -> int:
                 )
                 recon_path = outcome.get("recon")
                 hiring_path = outcome.get("hiring")
-                if not recon_path and not hiring_path and not config.from_jd_path:
+                if (
+                    not recon_path
+                    and not hiring_path
+                    and not config.from_jd_path
+                    and not config.strategy_report_path
+                ):
                     print(
                         "Error: Could not collect any evidence (recon and hiring both "
                         "failed). Try --from-report against an existing primr run, "

@@ -85,6 +85,7 @@ Company profiles and research memory:
   primr company show "Acme Corp"                    # Show one tracked company profile
   primr company export "Acme Corp"                  # Export local profile + hypotheses bundle
   primr memory "Acme Corp"                           # View hypotheses for a company
+  primr memory clear "Acme Corp" --yes               # Clear memory + profile for a company
   primr --memory-list                                # List all companies with memory
   primr orchestrate "Acme Corp" https://acme.com --dry-run
   primr orchestrate "Acme Corp" https://acme.com --max-cost 5.0

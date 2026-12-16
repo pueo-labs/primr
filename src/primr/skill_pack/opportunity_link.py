@@ -11,9 +11,17 @@ refusal. It is not turned into a skill.
 
 from __future__ import annotations
 
+import json
+import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
+from primr.core.trusted_report import (
+    ReportSnapshotError,
+    stable_report_snapshot,
+    validate_trusted_report,
+)
 from primr.skill_pack.schema import (
     ALLOWED_INTERVENTION_CLASSES,
     MAX_OPPORTUNITY_LINKS,
@@ -29,6 +37,7 @@ from primr.skill_pack.schema import (
 from primr.skill_pack.validator import validate_kebab_case
 
 _ACCEPTED_BASIS = "strategy_card"
+MAX_OPPORTUNITY_LINKS_BYTES = 64 * 1024
 _WEAK_REASONS = frozenset(
     {
         "hiring_ad",
@@ -210,6 +219,78 @@ def _add_refusal(
         return
     seen.add(key)
     refusals.append(OpportunityRefusal(opportunity_id=opportunity_id, reason=reason))
+
+
+def load_opportunity_needs(path: str | Path) -> list[OpportunityNeed]:
+    """Load and validate structured OpportunityNeed records from a bounded JSON file."""
+    source_path = Path(path).expanduser().absolute()
+    if not source_path.is_file():
+        raise FileNotFoundError(
+            f"--opportunity-links path does not exist or is not a file: {source_path}"
+        )
+    try:
+        report = validate_trusted_report(source_path, max_bytes=MAX_OPPORTUNITY_LINKS_BYTES)
+        with (
+            tempfile.TemporaryDirectory(prefix="primr-opportunity-links-") as directory,
+            stable_report_snapshot(report, directory) as snapshot,
+        ):
+            raw_text = snapshot.read_text(encoding="utf-8")
+    except (OSError, ReportSnapshotError) as exc:
+        raise ValueError(
+            "Opportunity links file must be a bounded, regular, non-linked JSON file"
+        ) from exc
+
+    try:
+        payload = json.loads(raw_text)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid JSON in opportunity links file: {exc}") from exc
+
+    if isinstance(payload, list):
+        entries = payload
+    elif isinstance(payload, dict):
+        raw_entries = payload.get("opportunities")
+        if raw_entries is None:
+            raw_entries = payload.get("needs")
+        if not isinstance(raw_entries, list):
+            raise ValueError(
+                "Opportunity links JSON object must contain an 'opportunities' or 'needs' list"
+            )
+        entries = raw_entries
+    else:
+        raise ValueError("Opportunity links JSON must be a list or an object with 'opportunities'")
+
+    if len(entries) > MAX_OPPORTUNITY_NEEDS:
+        raise ValueError(f"at most {MAX_OPPORTUNITY_NEEDS} opportunities can be considered")
+
+    needs: list[OpportunityNeed] = []
+    for index, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            raise ValueError(f"opportunities[{index}] must be a JSON object")
+        raw_skills = entry.get("skill_names", [])
+        if not isinstance(raw_skills, list) or not all(isinstance(s, str) for s in raw_skills):
+            raise ValueError(f"opportunities[{index}].skill_names must be a list of strings")
+        need = OpportunityNeed(
+            opportunity_id=_require_str_field(entry, index, "opportunity_id"),
+            workflow=_require_str_field(entry, index, "workflow"),
+            intervention_class=_require_str_field(entry, index, "intervention_class"),
+            intervention_name=_require_str_field(entry, index, "intervention_name"),
+            skill_names=tuple(raw_skills),
+            basis=_require_str_field(entry, index, "basis"),
+            evidence_note=_require_str_field(entry, index, "evidence_note"),
+        )
+        # Validate length and no-savings-figure bounds up front before any paid work.
+        cleaned = _clean_need(need)
+        if not cleaned.opportunity_id:
+            raise ValueError(f"opportunities[{index}].opportunity_id must be non-empty")
+        needs.append(cleaned)
+    return needs
+
+
+def _require_str_field(entry: dict[str, object], index: int, key: str) -> str:
+    value = entry.get(key)
+    if not isinstance(value, str):
+        raise ValueError(f"opportunities[{index}].{key} must be a string")
+    return value
 
 
 def _reject_figures(text: str) -> None:

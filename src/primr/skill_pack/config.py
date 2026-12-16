@@ -154,6 +154,16 @@ class SkillPackConfig:
     # evidence source for hand-curated / single-role draft skill generation.
     from_jd_path: str | None = None
 
+    # Optional path to a company strategy report (for example an AI Strategy or
+    # domain strategy Markdown file). Materialized into bounded supporting
+    # research context before role planning and authoring.
+    strategy_report_path: str | None = None
+
+    # Optional path to a bounded JSON file of structured OpportunityNeed
+    # records. Deterministically linked against authored skill names at $0
+    # incremental API spend; weak bases stay recorded as refusals.
+    opportunity_links_path: str | None = None
+
     # Operator-supplied career / ATS URLs. These are deterministic discovery
     # hints for segmented hiring sites, not research facts: each URL is fetched
     # through the hiring SSRF guard, direct ATS boards are parsed with their
