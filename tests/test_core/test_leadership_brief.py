@@ -95,7 +95,7 @@ def test_dry_run_text_records_the_sparse_brief(capsys) -> None:
     requested = parse_args([COMPANY, WEBSITE, "--execs", "--dry-run", "--fast"])
     assert run_dry_run(requested) == 0
     output = " ".join(capsys.readouterr().out.split())
-    assert "records the absence of structured leadership sources" in output
+    assert "first-party pages already in the run folder" in output
     assert "adds no model spend" in output
     assert "does not search the web" in output
 
@@ -294,7 +294,7 @@ def test_execs_help_states_the_sparse_brief(capsys) -> None:
 
     assert exc_info.value.code == 0
     output = " ".join(capsys.readouterr().out.split())
-    assert "records the absence of structured leadership sources" in output
+    assert "local company pages already in the run folder" in output
     assert "Does not change the Strategic Overview" in output
 
 

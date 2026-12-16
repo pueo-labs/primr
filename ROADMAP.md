@@ -1,6 +1,6 @@
 # Primr Roadmap
 
-Current State: v1.39.50
+Current State: v1.39.51
 
 Primr takes a company name and website, researches the company, and produces
 evidence-grounded, long-form strategic reports as polished Word and Markdown
@@ -53,7 +53,7 @@ releases inside a band; only cut the major when its pillars hold together.
 
 | Band | Theme | Why this order |
 |------|--------|----------------|
-| **v1.39.x** (current) | Operator polish, security floors, routing honesty, maintainable stage ownership | Ship safe defaults and truthful CLI/MCP surfaces while quality instrumentation matures. The published tip is v1.39.50. The v1.40 gate is still the unread Overview comparison. |
+| **v1.39.x** (current) | Operator polish, security floors, routing honesty, maintainable stage ownership | Ship safe defaults and truthful CLI/MCP surfaces while quality instrumentation matures. The published tip is v1.39.51. The v1.40 gate is still the unread Overview comparison. |
 | **v1.40** | Strategic Overview depth and quality | The Overview is the primary product: a 50+ page consultant-prep document with clear sections where every section adds depth. Confirm each change by reading outputs side by side. |
 | **v1.41** | Strategy library quality | AI Strategy is the default of a YAML library. Every listed strategy is complete, role-agnostic, and 30+ pages; placeholders are finished or clearly marked. |
 | **v1.42** | Skill packs tied to roles and strategy | From the same research, especially hiring, identify the roles that matter and draft skills that accelerate their work and parts of the strategy. |
@@ -179,10 +179,11 @@ v1.39.35. v1.40 is not cut until step 5 compares before and after reports for
 the same companies. Frozen evidence can skip a new collection. The rewrite
 still needs an approved, capped paid run. The AI Strategy card, the
 skill-pack link record, the v1.39.39 leadership brief, and the v1.39.41
-through v1.39.50 operator patches shipped as patches and do not finish that read.
-Unreleased work records a run pointer for a company that is already tracked,
-accepts `primr skills --strategy-report` and `--opportunity-links`, and fills
-`--execs` from first-party pages already in the run folder. Issues 302, 301,
+through v1.39.51 operator patches shipped as patches and do not finish that read.
+v1.39.51 records a run pointer for a company that is already tracked, accepts
+`primr skills --strategy-report` and `--opportunity-links`, fills `--execs`
+from first-party pages already in the run folder, and tells help and dry-run
+that this is what the brief does. Issues 302, 301,
 and 287 stay open and do not move ahead of the Overview read. A patch
 may still carry client-facing report polish, a model-catalog recheck before a
 release, or a reviewed dependency update. The ordered work and exit criteria
@@ -2326,6 +2327,7 @@ live in [the changelog](docs/CHANGELOG.md) and
 
 | Version | Date | Highlights |
 |---------|------|------------|
+| 1.39.51 | Dec 2026 | **Local memory, skill-pack links, and leadership-brief honesty.** Tracked companies record a body-free run pointer. `primr memory clear` deletes local memory and profiles. Skill packs accept `--strategy-report` and `--opportunity-links` with no extra model spend. `--execs` reads first-party pages already in the run folder. Help and dry-run say so. Issues 301, 302, and 287 stay open. v1.40 still waits on the Overview side-by-side read. |
 | 1.39.50 | Dec 2026 | **Security, concurrency, model catalog, and pricing hardening.** Registers `gpt-6.3-astra` with explicit cache opt-out, refreshes `recon-tool 2.32.0` and compatible Python/Actions dependencies, aligns grounded-lite vendor refresh pricing and `--deep-research` handling, adds offline `primr doctor` model lifecycle advisories and Deep Research `Interaction.usage` extraction, hardens A2A IPv6 allowlists, MCP skill-pack/strategy execution, shared concurrency locks, SSRF/egress, prompt fencing, and symlink-safe atomic outputs, and restores the OpenSSF Scorecard badge on `pueo-labs/primr`. v1.40 still waits on the Overview side-by-side read. |
 | 1.39.46 | Dec 2026 | **CLI, MCP, and skills polish.** Keyless dry-run hints echo the parsed company and URL (#354); all 17 MCP tools declare titles and behavioral annotations (#355); repo `skills/` frontmatter moves custom keys under `metadata` (#356); `AGENTS.md` adopts the shared baseline v1 (#357); `provider_bakeoff.py` refreshes to active catalog IDs including `gemini-4-hydrogen` (#332). v1.40 still waits on the Overview side-by-side read. |
 | 1.39.47 | Dec 2026 | **Cost/routing accuracy and Primr Zero YAML host briefs.** Removes session spend double-counting, wires `"writing"` to `Role.WRITING`, prices writing per section request (#361), anchors failover to the configured route, caps keyless link-selection siblings at 2 per directory, and generates Primr Zero Overview and AI Strategy host briefs directly from the YAML prompt library across all skill mirrors. v1.40 still waits on the Overview side-by-side read. |

@@ -108,10 +108,15 @@ Common research options
   --mode {scrape,deep,full,premium,parallel}
   --platform {azure,aws,gcp,private,agnostic,ms}
   --budget N                  Refuse to start above N USD
+  --execs                     Leadership brief from pages already saved ($0)
   --no-ai-strategy
   --output-dir DIRECTORY
   --json
   --verbose
+
+Local memory
+  primr company list          Tracked companies, no network
+  primr memory "ExampleCo"    Saved research memory for one company
 
 Focused help
   primr init --help
@@ -120,6 +125,9 @@ Focused help
   primr draft --help
   primr recon --help
   primr update --help
+  primr company --help
+  primr memory --help
+  primr skills --help
 
 Reference
   primr --help-all            Show every command and advanced option
@@ -229,6 +237,46 @@ def _create_scoped_help_parser(command: str) -> argparse.ArgumentParser:
         add_init_doctor_arguments(parser, command=command)
         return parser
 
+    if command == "company":
+        parser = argparse.ArgumentParser(
+            prog="primr company",
+            description=(
+                "Track a company locally, then list, show, or export that profile. "
+                "No network and no model spend."
+            ),
+            epilog=(
+                "Examples:\n"
+                '  primr company track "ExampleCo" https://example.co\n'
+                "  primr company list\n"
+                '  primr company show "ExampleCo"\n'
+                '  primr company export "ExampleCo"\n'
+                "\n"
+                "Operator detail: docs/design/2.0-research-memory.md"
+            ),
+            formatter_class=argparse.RawDescriptionHelpFormatter,
+        )
+        return parser
+
+    if command == "memory":
+        parser = argparse.ArgumentParser(
+            prog="primr memory",
+            description=(
+                "Show or delete local research memory. Clear also removes the "
+                "tracked company profile. A terminal that cannot prompt requires --yes."
+            ),
+            epilog=(
+                "Examples:\n"
+                '  primr memory "ExampleCo"\n'
+                "  primr memory list\n"
+                '  primr memory clear "ExampleCo" --yes\n'
+                "  primr memory clear --all --yes\n"
+                "\n"
+                "Operator detail: docs/design/2.0-research-memory.md"
+            ),
+            formatter_class=argparse.RawDescriptionHelpFormatter,
+        )
+        return parser
+
     if command != "doctor":
         raise ValueError(f"Unsupported scoped command: {command}")
     parser = argparse.ArgumentParser(
@@ -246,7 +294,13 @@ def _create_scoped_help_parser(command: str) -> argparse.ArgumentParser:
 def maybe_print_scoped_help(args: list[str] | None) -> None:
     """Exit through argparse with concise help for focused commands."""
     argv = list(args) if args is not None else sys.argv[1:]
-    if not argv or argv[0] not in {"init", "doctor", *UPDATE_COMMAND_ALIASES}:
+    if not argv or argv[0] not in {
+        "init",
+        "doctor",
+        "company",
+        "memory",
+        *UPDATE_COMMAND_ALIASES,
+    }:
         return
     if not any(argument in {"-h", "--help"} for argument in argv[1:]):
         return

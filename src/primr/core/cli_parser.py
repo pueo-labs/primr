@@ -86,6 +86,8 @@ Company profiles and research memory:
   primr company export "Acme Corp"                  # Export local profile + hypotheses bundle
   primr memory "Acme Corp"                           # View hypotheses for a company
   primr memory clear "Acme Corp" --yes               # Clear memory + profile for a company
+  primr memory clear --all --yes                     # Clear every local memory and profile
+  primr "Acme Corp" https://acme.example --execs     # Brief from pages already in the run folder
   primr --memory-list                                # List all companies with memory
   primr orchestrate "Acme Corp" https://acme.com --dry-run
   primr orchestrate "Acme Corp" https://acme.com --max-cost 5.0
@@ -279,10 +281,10 @@ def add_research_input_arguments(parser: argparse.ArgumentParser) -> None:
         "--execs",
         action="store_true",
         help=(
-            "Optional leadership context, off by default. Does not change the "
+            "Optional leadership brief, off by default. Does not change the "
             "Strategic Overview, search the web, or call a model. A completed "
-            "research run writes a brief that records the absence of structured "
-            "leadership sources."
+            "run writes the brief from local company pages already in the run "
+            "folder, or records that none were supplied."
         ),
     )
 

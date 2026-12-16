@@ -257,8 +257,9 @@ def run_dry_run(config: CLIConfig) -> int:
     if config.execs:
         console.muted(
             "Leadership context requested. This adds no model spend and does "
-            "not search the web. A completed run writes a brief that records "
-            "the absence of structured leadership sources."
+            "not search the web or change the Strategic Overview. A completed "
+            "run writes a brief from first-party pages already in the run "
+            "folder, or records that none were supplied."
         )
     if config.ai_strategy and not use_fast_mode:
         strategy_label = (

@@ -51,7 +51,28 @@ class TestScopedHelp:
         assert "Finalize completed provider jobs" in output
         assert "--resume-local" in output
         assert "--help-all" in output
+        assert "--execs" in output
+        assert "primr company --help" in output
+        assert "primr memory --help" in output
         assert "--eval-stage-scorecard" not in output
+
+    def test_company_and_memory_help_are_short(self, capsys):
+        with pytest.raises(SystemExit) as company_exit:
+            parse_args(["company", "--help"])
+        assert company_exit.value.code == 0
+        company_help = capsys.readouterr().out
+        assert "usage: primr company" in company_help
+        assert 'primr company track "ExampleCo"' in company_help
+        assert "--eval" not in company_help
+
+        with pytest.raises(SystemExit) as memory_exit:
+            parse_args(["memory", "--help"])
+        assert memory_exit.value.code == 0
+        memory_help = capsys.readouterr().out
+        assert "usage: primr memory" in memory_help
+        assert "primr memory clear --all --yes" in memory_help
+        assert "requires --yes" in memory_help
+        assert "--mode" not in memory_help
 
     def test_help_all_preserves_complete_reference(self, capsys):
         with pytest.raises(SystemExit) as exc_info:

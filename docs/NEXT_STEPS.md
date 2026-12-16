@@ -1,6 +1,6 @@
 # Next Steps
 
-Released baseline: **v1.39.50**
+Released baseline: **v1.39.51**
 
 Next implementation candidate: **v1.40.0**
 
@@ -40,6 +40,11 @@ product.
 
 ## Current executable card
 
+v1.39.51 records a body-free run pointer for companies the operator already
+tracks, adds `primr memory clear`, lets skill packs take `--strategy-report`
+and `--opportunity-links` with no extra model spend, and fills `--execs` from
+first-party pages already in the run folder. Help and dry-run describe that
+brief. That patch does not finish the Overview read.
 v1.39.50 registers OpenAI `gpt-6.3-astra` with explicit prompt-cache opt-out,
 refreshes December 2026 model lifecycles, `recon-tool 2.32.0`, and compatible
 dependencies, aligns grounded-lite vendor refresh pricing and `--deep-research`
@@ -199,7 +204,7 @@ paid run needs a fresh estimate, explicit approval, and a cost cap.
 
 **Explicitly outside this card:** shortening the report, provider promotion,
 unapproved paid runs, a deterministic prose-quality gate, and a new public
-command whose purpose is the Overview read. A parallel patch may still add
+command whose purpose is the Overview read. v1.39.51 already added
 `primr memory clear`, skill-pack `--strategy-report` / `--opportunity-links`,
 and local `--execs` extraction. Those do not finish step 5.
 
@@ -325,7 +330,7 @@ support. Use the [compatibility review](ROADMAP_REVIEW.md) as a dated evidence
 snapshot, then recheck primary sources when upgrading. Keep transport and
 installed-layout regressions in the normal free release gate.
 
-## Version gates after v1.39.50
+## Version gates after v1.39.51
 
 Later bands advance in dependency order. A version is cut when its exit criteria
 hold, not because a date or effort estimate was written down.

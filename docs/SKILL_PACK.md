@@ -415,6 +415,8 @@ Planning + roster:
 - `--from-report PATH` - reuse evidence from an existing primr working dir
 - `--from-jd PATH` - add a local job description / role brief as sanitized hiring evidence
 - `--career-url URL` - exact career / ATS board to use as hiring evidence; repeat for segmented sites
+- `--strategy-report PATH` - existing strategy report (`.md` or `.txt`) as bounded supporting context. No extra model spend.
+- `--opportunity-links PATH` - bounded JSON of opportunity needs. A strong `strategy_card` need links only to a skill this pack already authored. A weak basis, such as a job ad, stays an explicit refusal and is not written into a skill body. No extra model spend.
 - `--plan-only` - plan, persist, exit before authoring
 - `--from-plan PATH` - author from a saved `role_plan.json`; skip planning
 - `--roles-add "A, B"` - augment the discovered roster
