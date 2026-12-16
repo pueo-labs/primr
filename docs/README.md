@@ -63,12 +63,12 @@ below (Diataxis: learning, doing, looking up, understanding).
 | [API](API.md) | MCP server and A2A protocol, programmatic usage | 2026-12-08 |
 | [Job Status](JOB_STATUS.md) | Versioned CLI, MCP, A2A, and API lifecycle contract | 2026-08-05 |
 | [STRATEGY_PORTFOLIO](STRATEGY_PORTFOLIO.md) | YAML-defined long-form strategy documents and selection | 2026-11-16 |
-| [NEXT_STEPS](NEXT_STEPS.md) | One executable release card, dependency gates, and version update protocol | 2026-12-08 |
+| [NEXT_STEPS](NEXT_STEPS.md) | One executable release card, dependency gates, and version update protocol | 2026-12-16 |
 | [ROADMAP_REVIEW](ROADMAP_REVIEW.md) | Current-source evidence for priorities, MCP and Agent Plugins compatibility, evaluation, and development guidance | 2026-09-13 |
-| [CHANGELOG](CHANGELOG.md) | Version history | 2026-12-08 |
+| [CHANGELOG](CHANGELOG.md) | Version history | 2026-12-16 |
 | [MIGRATION](MIGRATION.md) | Error-hierarchy migration notes | 2026-02-02 |
 | [EVAL_V1_24_0](EVAL_V1_24_0.md) | Historical decision record: the v1.24.0 cross-provider eval plan | 2026-10-11 |
-| [ROADMAP](https://github.com/pueo-labs/primr/blob/main/ROADMAP.md) | Release dependencies, long-range gates, and implementation ledger | 2026-12-08 |
+| [ROADMAP](https://github.com/pueo-labs/primr/blob/main/ROADMAP.md) | Release dependencies, long-range gates, and implementation ledger | 2026-12-16 |
 
 ## Explanation (understanding why)
 

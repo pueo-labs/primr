@@ -246,7 +246,7 @@ def run_dry_run(config: CLIConfig) -> int:
                 "max_subjects": 3,
                 "incremental_model_spend_usd": 0,
                 "artifact": "leadership_context",
-                "structured_sources": False,
+                "sources": "first_party_pages_in_run_folder",
             }
         emit_json(payload)
         return 0

@@ -16,7 +16,7 @@ primr skills "ExampleCo" https://example.co
 #   working/ExampleCo/.../role_plan.md  +  role_plan.json
 ```
 
-`primr skills` requires `company_url` (standalone evidence collection), `--from-report <dir-or-file>` (reuse evidence from an existing primr run directory or direct report file such as `output/<Company>_Strategic_Overview_<date>.md`), `--from-jd <path>` (use a local job description / role brief as operator-supplied hiring evidence), or at least one `--career-url <url>` (use exact career / ATS boards as hiring evidence).
+`primr skills` requires one evidence source: `company_url` (standalone evidence collection), `--from-report <dir-or-file>` (reuse evidence from an existing primr run directory or direct report file such as `output/<Company>_Strategic_Overview_<date>.md`), `--from-plan <role_plan.json>` (author from a saved plan), `--from-jd <path>` (a local job description or role brief as operator-supplied hiring evidence), `--strategy-report <path>` (an existing strategy report as bounded supporting context, not instructions), or at least one `--career-url <url>` (an exact career or ATS board). `--strategy-report` and `--opportunity-links` add no model spend.
 
 ## When to use it
 

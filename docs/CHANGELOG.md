@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `--execs` help and dry-run text describe the local first-party brief. A run
   with no saved leadership pages still records that none were supplied.
+  `--dry-run --json` names that source as `first_party_pages_in_run_folder`.
+- `company export` includes the same 30-day staleness label as `company show`.
 
 ## [1.39.50] - 2026-12-15
 

@@ -87,7 +87,8 @@ def test_dry_run_json_leadership_adds_no_model_spend(capsys) -> None:
     payload = json.loads(capsys.readouterr().out)
     assert payload["leadership"]["requested"] is True
     assert payload["leadership"]["incremental_model_spend_usd"] == 0
-    assert payload["leadership"]["structured_sources"] is False
+    assert payload["leadership"]["sources"] == "first_party_pages_in_run_folder"
+    assert "structured_sources" not in payload["leadership"]
     assert payload["total_cost"] == base_payload["total_cost"]
 
 

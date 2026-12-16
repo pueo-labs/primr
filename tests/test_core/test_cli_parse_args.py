@@ -63,6 +63,7 @@ class TestScopedHelp:
         company_help = capsys.readouterr().out
         assert "usage: primr company" in company_help
         assert 'primr company track "ExampleCo"' in company_help
+        assert "30-day window" in company_help
         assert "--eval" not in company_help
 
         with pytest.raises(SystemExit) as memory_exit:

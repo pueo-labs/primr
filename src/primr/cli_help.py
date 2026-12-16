@@ -242,7 +242,8 @@ def _create_scoped_help_parser(command: str) -> argparse.ArgumentParser:
             prog="primr company",
             description=(
                 "Track a company locally, then list, show, or export that profile. "
-                "No network and no model spend."
+                "No network and no model spend. After a recorded run, show and "
+                "list say whether that run is fresh or stale on a 30-day window."
             ),
             epilog=(
                 "Examples:\n"
@@ -251,6 +252,7 @@ def _create_scoped_help_parser(command: str) -> argparse.ArgumentParser:
                 '  primr company show "ExampleCo"\n'
                 '  primr company export "ExampleCo"\n'
                 "\n"
+                "Clearing memory is primr memory clear, not a company action.\n"
                 "Operator detail: docs/design/2.0-research-memory.md"
             ),
             formatter_class=argparse.RawDescriptionHelpFormatter,
