@@ -193,9 +193,19 @@ asked for a specific ecosystem emphasis
 **Best for:** Regulated industries, enterprise clients
 
 ### data_fabric_strategy
-**Use when:** Client needs data platform modernization
-**Focus:** Semantic layers, intelligent data estates, AI-ready infrastructure
-**Best for:** Data-intensive organizations, analytics modernization
+**Use when:** Client needs data platform architecture modernization
+**Focus:** Semantic layers, zero-copy fabrics, intelligent data estates, AI-ready infrastructure
+**Best for:** Data-intensive organizations, analytics platform modernization
+
+### cloud_migration
+**Use when:** Client is evaluating cloud migration or hybrid workload modernization
+**Focus:** 6R disposition, hybrid placement, FinOps economics, resilience, and phased cutover governance
+**Best for:** Infrastructure modernization, data-center exits, M&A consolidation, FinOps resets
+
+### data_strategy
+**Use when:** Client needs an enterprise data strategy and operating model
+**Focus:** Data value thesis, priority data products, domain ownership, governance, quality, privacy, and AI readiness
+**Best for:** Organizations aligning leadership around data ownership, KPI trust, and analytics value
 
 ## Platform Selection (for ai_strategy)
 - **agnostic**: Default integrated evaluation across the complete observed stack
@@ -222,7 +232,7 @@ estimate = estimate_strategy(
 )
 
 generate_strategy(
-    report_path="output/acme_corp/report.md",
+    report_path="output/Acme_Corp_Strategic_Overview_12-15-2026.md",
     strategy_type="ai_strategy",
     platform="agnostic",
     max_estimated_cost_usd=estimate["estimated_cost_usd"],

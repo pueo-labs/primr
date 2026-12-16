@@ -1,100 +1,215 @@
-# Cloud Migration Strategy Prompt Configuration (PLACEHOLDER)
-# This file defines the structure for cloud migration assessment reports.
+# Cloud Migration Strategy Prompt Configuration
+# This file defines the structure for enterprise cloud migration and workload modernization reports.
 #
-# Status: PLACEHOLDER - Basic structure only, not fully implemented
-# Purpose: Cloud migration assessment and roadmap for strategic decision making.
-# Goal: Answer "How should we approach cloud migration, and what's the path forward?"
-# Audience: CTO, IT leadership, executive leadership.
+# Purpose: Role-agnostic executive cloud migration, workload placement, and FinOps modernization strategy.
+# Goal: Answer "Which workloads should move, stay, modernize, or retire, in what sequence, and under what capital and risk gates?"
+# Audience: Executive leadership, finance, technology/engineering, operations, security, and board.
 #
 # Dependencies:
 #   - shared/epistemic_rules.yaml (epistemic standards)
 #   - shared/formatting.yaml (formatting rules)
-#   - shared/personas.yaml (technical_architect persona)
+#   - shared/personas.yaml (cloud_architect persona)
 
 meta:
   name: "Cloud Migration Strategy"
-  version: "0.1.0"
-  description: "Cloud migration assessment and roadmap (placeholder)"
+  version: "1.0.0"
+  description: "Role-agnostic executive strategy for cloud migration, hybrid workload placement, FinOps economics, and staged cutover governance"
+  cli_description: "Helps leadership evaluate cloud migration and workload modernization - 6R disposition, hybrid placement, FinOps economics, resilience, and phased cutover risk"
   output_format: "markdown"
   output_filename: "{company_name}_Cloud_Migration_Strategy"
-  expected_pages: "15-25"
-  status: "placeholder"
+  expected_pages: "30-45"
+  status: "active"
 
 # Override default persona for this strategy
-persona: "technical_architect"
+persona: "cloud_architect"
 
 document_purpose: |
-  This is a STRATEGIC DOCUMENT for cloud migration planning. The goal is to:
-  1. Assess current infrastructure and cloud readiness
-  2. Identify migration priorities and dependencies
-  3. Recommend a phased migration approach with risk mitigation
-  
-  This is NOT a generic cloud overview. It's a specific migration roadmap for THIS company.
-  Write with technical clarity. Be direct about complexity and risks.
+  Produce transparent, role-agnostic decision support for executive leadership,
+  finance, engineering, operations, security, and board stakeholders evaluating
+  cloud migration and infrastructure modernization.
 
-# =============================================================================
-# DATA SOURCES (Placeholder - to be populated)
-# =============================================================================
+  Start from business economics, operating agility, resilience, regulatory
+  sovereignty, and capital allocation - never from "cloud for cloud's sake."
+  Retaining selected workloads on-premises, in colocation, or on private
+  infrastructure is an explicit, respected decision whenever latency, data
+  gravity, steady-state cost, or compliance makes it superior.
 
-data_sources: []
+  CRITICAL FRAMING: This is outside-in strategic preparation built from the
+  Strategic Overview, DNS reconnaissance, hiring signals, public filings, and
+  operator-supplied discovery notes. We do not have internal CMDB inventories,
+  cloud billing exports, or contractual lease schedules. Frame assessments as
+  working hypotheses with explicit assumptions, confidence labels, and concrete
+  validation questions. Never use covert persuasion, misattributed authorship,
+  or vendor-biased pitches.
 
-# =============================================================================
-# SECTIONS (Placeholder structure)
-# =============================================================================
+context_instructions: |
+  Use all provided research context extensively while preserving evidence strength.
+
+  EVIDENCE ORDER:
+  1. Operator-supplied discovery notes (highest priority for internal constraints,
+     data-center lease expirations, capex/opex preferences, and mandate scope).
+  2. Strategic Overview (primary synthesis of business model, unit economics,
+     geography, M&A history, growth trajectory, and strategic tensions).
+  3. DNS reconnaissance and hiring signals (direct public indicators of cloud
+     hosting, CDN/edge providers, identity providers, SaaS dependencies, and
+     engineering roles - signals to verify, never proof of full production scope).
+  4. Public filings, customer trust portals, and official technical documentation.
+
+  Build a technology-signal inventory before making placement recommendations.
+  "No signal" means unknown, never absent. Name the exact internal telemetry
+  needed to confirm or falsify each hypothesis.
+
+writing_standards: |
+  - Write with executive clarity and technical specificity grounded in THIS company.
+  - Use clean Markdown headings, concise decision tables, and prose paragraphs
+    rather than bloated bullet dumps.
+  - Quantify economics transparently using explicit assumption ranges when
+    internal billing data is absent; cite disclosed figures verbatim where present.
+  - Keep every recommendation anchored to named business drivers, owners, stage
+    gates, and exit/rollback criteria.
 
 sections:
   - id: executive_summary
-    name: "Executive Summary"
+    name: "Executive Summary & Strategic Thesis"
     part: 1
-    purpose: "High-level overview of migration recommendation"
+    purpose: "Synthesize the business case, recommended posture, and key executive decisions"
     covers:
-      - "Current state assessment summary"
-      - "Recommended migration approach"
-      - "Timeline and investment overview"
-      - "Key risks and mitigations"
-    depth: "2-3 paragraphs. Concise and actionable."
+      - "Why infrastructure modernization matters for THIS company's strategic priorities"
+      - "Recommended target posture (public cloud, hybrid, multi-cloud, or selective retention)"
+      - "Headline capital envelope, expected value levers, and payback assumptions"
+      - "The 3-5 executive decisions required before launching migration waves"
+      - "Top risks and decisive internal facts to verify during discovery"
+    depth: "Concise, high-signal executive synthesis anchored in company economics."
 
-  - id: current_state
-    name: "Current Infrastructure Assessment"
+  - id: business_drivers_and_triggers
+    name: "Business Drivers, Constraints & Timing Triggers"
     part: 2
-    purpose: "Understand what exists today"
+    purpose: "Anchor cloud strategy in commercial, financial, and operational realities"
     covers:
-      - "Application portfolio overview"
-      - "Infrastructure dependencies"
-      - "Technical debt assessment"
-      - "Cloud readiness indicators"
-    depth: "Detailed assessment based on available information"
+      - "Growth, M&A integration, geographic expansion, and product velocity pressures"
+      - "Capex vs opex, margin structure, and capital-allocation constraints"
+      - "Potential compelling events (hardware refresh cycles, data-center leases, ERP/core system upgrades)"
+      - "Regulatory, sovereignty, latency, and customer-residency boundaries"
+      - "Cases where staying on-premises or hybrid beats full public-cloud migration"
+    depth: "Tie every technical driver to concrete commercial and financial outcomes."
 
-  - id: migration_strategy
-    name: "Migration Strategy Recommendation"
+  - id: observed_estate_and_signals
+    name: "Observed Infrastructure Estate & Signal Disposition"
     part: 3
-    purpose: "Define the recommended approach"
-    covers:
-      - "Migration pattern recommendation (lift-and-shift, refactor, rebuild)"
-      - "Prioritization framework"
-      - "Phased approach with milestones"
-      - "Resource requirements"
-    depth: "Specific recommendations with rationale"
+    purpose: "Inventory public signals honestly without fabricating internal architecture"
+    subsections:
+      - id: signal_inventory
+        name: "DNS, Hosting, SaaS & Hiring Signal Inventory"
+        covers:
+          - "Observed cloud providers, CDNs, identity/SSO, mail/collaboration, and SaaS platforms"
+          - "Engineering and infrastructure roles observed in job postings"
+          - "Confidence level, implication, and validation question for each signal"
+      - id: legacy_complexity_hypotheses
+        name: "Likely Technical Debt, Coupling & Data-Gravity Bottlenecks"
+        covers:
+          - "Probable monolithic core systems, ERP/OT integrations, or latency-sensitive workloads"
+          - "Licensing lock-in hypotheses (database, virtualization, enterprise software terms)"
+          - "Explicit list of internal discovery artifacts required (CMDB, network maps, billing)"
+    depth: "Clearly separate confirmed external observations from working hypotheses."
 
-  - id: risk_analysis
-    name: "Risk Analysis"
+  - id: workload_disposition_portfolio
+    name: "Workload Placement & 6R Disposition Portfolio"
     part: 4
-    purpose: "Identify and mitigate risks"
+    purpose: "Provide a transparent framework for classifying every application and data store"
     covers:
-      - "Technical risks"
-      - "Operational risks"
-      - "Business continuity risks"
-      - "Mitigation strategies"
-    depth: "Comprehensive risk assessment"
+      - "Decision rubric across Retire, Retain, Rehost, Replatform, Refactor, and Replace (SaaS)"
+      - "Illustrative workload segmentation tailored to THIS company's operating domains"
+      - "Data-gravity and integration-coupling rules that govern wave boundaries"
+      - "Non-cloud and SaaS-replacement alternatives where custom hosting adds zero differentiation"
+      - "Explicit anti-patterns (lift-and-shift cost traps, premature microservices rewrites)"
+    depth: "Include a clear disposition decision table with criteria, tradeoffs, and examples."
 
-  - id: next_steps
-    name: "Next Steps"
+  - id: target_architecture_and_platform
+    name: "Target Cloud & Hybrid Landing-Zone Architecture"
     part: 5
-    purpose: "Actionable next steps"
-    covers:
-      - "Immediate actions (30 days)"
-      - "Short-term milestones (90 days)"
-      - "Success criteria"
-    depth: "Concrete and actionable"
+    purpose: "Define pragmatic architectural guardrails aligned with existing stack signals"
+    subsections:
+      - id: cloud_provider_posture
+        name: "Primary Cloud, Multi-Cloud & Hybrid Placement Posture"
+        covers:
+          - "Alignment with existing cloud/ecosystem footprint vs deliberate multi-cloud tradeoffs"
+          - "Hybrid connectivity, edge/on-premises integration, and private-compute options"
+          - "Portability and exit-cost realism (where abstraction helps vs adds overhead)"
+      - id: landing_zone_foundations
+        name: "Landing Zone, Identity, Network & Platform Engineering Foundations"
+        covers:
+          - "Account/subscription isolation, IAM federation, and network topology principles"
+          - "Infrastructure-as-Code, CI/CD, observability, and golden-path platform standards"
+          - "Data and AI workload readiness (private networking, data locality, GPU/inference placement)"
+    depth: "Concrete architectural principles without over-specifying unverified internal detail."
 
-# Note: This is a placeholder strategy module. Full implementation pending.
+  - id: security_resilience_compliance
+    name: "Security, Resilience & Compliance Continuity"
+    part: 6
+    purpose: "Ensure migration strengthens rather than degrades control and continuity posture"
+    covers:
+      - "Shared-responsibility boundaries across IaaS, PaaS, and SaaS tiers"
+      - "Zero Trust identity, encryption key ownership, secrets management, and egress controls"
+      - "Disaster recovery, RPO/RTO tiering, backup immutability, and regional failover design"
+      - "Continuous compliance evidence for applicable industry standards and audits"
+      - "Cutover security gates that block promotion until controls are verified"
+    depth: "Link security and resilience controls directly to wave go/no-go gates."
+
+  - id: finops_and_economics
+    name: "FinOps Governance, TCO Model & Capital Discipline"
+    part: 7
+    purpose: "Prevent post-migration bill shock through explicit economics and unit-cost controls"
+    covers:
+      - "Transparent TCO components: dual-run bubble cost, migration labor, cloud run-rate, egress, and licensing"
+      - "Sensitivity scenarios (conservative, base, stretch) with explicit cost-driver assumptions"
+      - "FinOps operating practices: tagging/showback, right-sizing, commitment management, anomaly budgets"
+      - "Unit-economics KPIs (cost per customer, transaction, or workload) vs raw cloud spend"
+      - "Contract negotiation and software-licensing optimization levers"
+    depth: "Be candid about dual-run bubble costs and the myths of automatic lift-and-shift savings."
+
+  - id: operating_model_and_skills
+    name: "Operating Model, Team Readiness & Sourcing"
+    part: 8
+    purpose: "Align organizational ownership, engineering skills, and partner roles"
+    covers:
+      - "Cloud Center of Enablement / Platform Engineering vs application-team ownership"
+      - "Skill gaps implied by hiring signals and pragmatic upskilling vs hiring tradeoffs"
+      - "Bounded systems-integrator / partner usage with explicit knowledge-transfer exit gates"
+      - "Run-state SRE, incident response, and FinOps accountability"
+    depth: "Address organizational bottlenecks as honestly as technical ones."
+
+  - id: phased_migration_roadmap
+    name: "Phased Migration Roadmap & Cutover Governance"
+    part: 9
+    purpose: "Sequence modernization into bounded waves with measurable exit criteria"
+    covers:
+      - "Wave 0 (Foundation): Landing zone, FinOps guardrails, security baselines, discovery"
+      - "Wave 1 (Low-Risk Proof): Bounded non-critical workloads validating tooling, cost, and runbooks"
+      - "Wave 2 (Core Value): High-priority commercial/data workloads with modernization payback"
+      - "Wave 3 (Complex & Decommission): Tightly coupled systems, lease exits, and legacy retirement"
+      - "Go/no-go gate criteria, cutover rehearsal expectations, and rollback triggers per wave"
+    depth: "Provide a wave-by-wave table specifying scope, prerequisites, risks, and exit gates."
+
+  - id: risk_register_and_exit
+    name: "Risk Register, Failure Modes & Rollback Readiness"
+    part: 10
+    purpose: "Name material execution, financial, and operational risks with concrete mitigations"
+    covers:
+      - "Dual-run cost overrun and stalled mid-migration ('stuck in the messy middle') risk"
+      - "Business-continuity and cutover-outage risk on customer-facing systems"
+      - "Hidden upstream/downstream integration dependencies and licensing audit exposure"
+      - "Vendor lock-in, egress pricing, and repatriation/exit-readiness options"
+      - "Mitigation owner, early-warning indicator, and contingency action for each risk"
+    depth: "Structured risk register covering probability, business impact, leading indicator, and mitigation."
+
+  - id: executive_decision_brief
+    name: "Executive Decision Brief & 30/90-Day Validation Plan"
+    part: 11
+    purpose: "Equip leadership with crisp decision gates, cross-functional alignment, and immediate next steps"
+    covers:
+      - "Board/executive decision summary: what to approve now, what to defer, and what evidence decides"
+      - "Cross-functional decision rights across Finance, Technology, Security, and Business Units"
+      - "Discovery workshop agenda and mandatory internal pre-read data requests"
+      - "Days 1-30: Application/dependency discovery, licensing audit, and baseline TCO modeling"
+      - "Days 31-90: Landing-zone foundation, FinOps guardrails, and Wave 1 pilot go/no-go review"
+    depth: "Actionable, transparent decision framework with concrete validation checkpoints."

@@ -1,100 +1,218 @@
-# Data Strategy Prompt Configuration (PLACEHOLDER)
-# This file defines the structure for data platform assessment reports.
+# Enterprise Data Strategy Prompt Configuration
+# This file defines the structure for enterprise data strategy and operating-model reports.
 #
-# Status: PLACEHOLDER - Basic structure only, not fully implemented
-# Purpose: Data platform strategy and modernization roadmap.
-# Goal: Answer "How should we organize and leverage our data assets?"
-# Audience: CDO, CTO, data leadership, executive leadership.
+# Purpose: Role-agnostic enterprise data strategy focused on business value, governance, data products, and AI readiness.
+# Goal: Answer "How should we govern, organize, and monetize company data to improve decisions, operations, and AI readiness?"
+# Audience: Executive leadership, business-unit owners, finance, data/technology leaders, legal/privacy, and board.
+#
+# Note on portfolio positioning:
+#   - data_strategy focuses on enterprise data as a business asset: value thesis, domain ownership,
+#     governance, quality, privacy, analytics/decision intelligence, data products, and literacy.
+#   - data_fabric_strategy focuses specifically on modern technical platform architecture
+#     (semantic layers, zero-copy fabrics, lakehouse/federation patterns, and agent grounding).
 #
 # Dependencies:
 #   - shared/epistemic_rules.yaml (epistemic standards)
 #   - shared/formatting.yaml (formatting rules)
-#   - shared/personas.yaml (technical_architect persona)
+#   - shared/personas.yaml (data_strategist persona)
 
 meta:
-  name: "Data Strategy"
-  version: "0.1.0"
-  description: "Data platform strategy and modernization roadmap (placeholder)"
+  name: "Enterprise Data Strategy"
+  version: "1.0.0"
+  description: "Role-agnostic enterprise data strategy covering business value, data products, governance, quality, privacy, operating model, and AI readiness"
+  cli_description: "Helps leadership shape enterprise data strategy - business value thesis, domain ownership, data governance, quality, analytics/BI, and AI readiness"
   output_format: "markdown"
   output_filename: "{company_name}_Data_Strategy"
-  expected_pages: "15-25"
-  status: "placeholder"
+  expected_pages: "30-45"
+  status: "active"
 
 # Override default persona for this strategy
-persona: "technical_architect"
+persona: "data_strategist"
 
 document_purpose: |
-  This is a STRATEGIC DOCUMENT for data platform planning. The goal is to:
-  1. Assess current data architecture and maturity
-  2. Identify data opportunities and gaps
-  3. Recommend a data platform modernization approach
-  
-  This is NOT a generic data overview. It's a specific data strategy for THIS company.
-  Write with technical clarity. Be direct about data quality and governance challenges.
+  Produce transparent, role-agnostic decision support for executive leadership,
+  business-unit owners, finance, data/technology leaders, legal/privacy, and
+  board stakeholders on how to organize, govern, and extract measurable business
+  value from company data.
 
-# =============================================================================
-# DATA SOURCES (Placeholder - to be populated)
-# =============================================================================
+  Start from business decisions, margin levers, customer outcomes, and
+  regulatory obligations - never from a multi-year platform rewrite detached
+  from commercial value. Distinguish enterprise operating-model choices
+  (ownership, quality, definitions, privacy, literacy) from underlying tooling
+  choices.
 
-data_sources: []
+  CRITICAL FRAMING: This is outside-in strategic preparation grounded in the
+  Strategic Overview, DNS reconnaissance, hiring signals, public filings, and
+  operator-supplied discovery notes. We do not have internal access to schemas,
+  data quality scorecards, or BI adoption metrics. Frame assessments as working
+  hypotheses with explicit assumptions, confidence labels, and concrete
+  validation questions. Never use covert persuasion, misattributed authorship,
+  or vendor-driven pitches.
 
-# =============================================================================
-# SECTIONS (Placeholder structure)
-# =============================================================================
+context_instructions: |
+  Use all provided research context extensively while preserving evidence strength.
+
+  EVIDENCE ORDER:
+  1. Operator-supplied discovery notes (highest priority for internal data pain
+     points, reporting bottlenecks, regulatory constraints, and strategic mandate).
+  2. Strategic Overview (primary synthesis of business model, operating
+     footprint, revenue streams, customer segments, M&A history, and tensions).
+  3. DNS reconnaissance and hiring signals (direct public indicators of analytics,
+     warehouse/lakehouse, CRM/ERP, instrumentation, and data-team roles - signals
+     to verify, never proof of data quality or enterprise adoption).
+  4. Public filings, privacy policies, customer portals, and industry benchmarks.
+
+  Connect every data initiative to a specific business workflow or decision
+  identified in the company research. Name what is unknown and what internal
+  evidence would confirm or change the priority.
+
+writing_standards: |
+  - Write with executive clarity, commercial rigor, and specific grounding in THIS company.
+  - Pair narrative prose with structured decision tables (data product portfolio,
+    governance RACI, maturity baselines, phased roadmap, risk register).
+  - Be candid about non-technology bottlenecks (conflicting KPI definitions,
+    incentive misalignment, manual upstream capture, weak stewardship).
+  - Keep every recommendation tied to an accountable business owner, measurable
+    outcome, stage gate, and validation question.
 
 sections:
   - id: executive_summary
-    name: "Executive Summary"
+    name: "Executive Summary & Data Value Thesis"
     part: 1
-    purpose: "High-level overview of data strategy recommendation"
+    purpose: "Synthesize why data matters to THIS company's strategy and what leadership must decide"
     covers:
-      - "Current data maturity assessment"
-      - "Recommended data platform approach"
-      - "Key opportunities and investments"
-      - "Governance and quality priorities"
-    depth: "2-3 paragraphs. Concise and actionable."
+      - "How better data directly affects growth, margin, customer retention, or risk for THIS company"
+      - "Headline diagnosis of likely data maturity strengths and structural gaps"
+      - "Recommended strategic posture (value-led data products + pragmatic governance)"
+      - "Top 3-5 executive decisions needed over the next 12 months"
+      - "Critical internal unknowns to validate before committing multi-year spend"
+    depth: "Concise, board-ready executive synthesis grounded in company economics."
 
-  - id: current_state
-    name: "Current Data Landscape"
+  - id: business_decisions_and_value_pool
+    name: "High-Value Business Decisions & Data Economics"
     part: 2
-    purpose: "Understand the current data environment"
+    purpose: "Identify where better, faster, or cleaner data changes real commercial or operational decisions"
     covers:
-      - "Data sources and systems inventory"
-      - "Data quality assessment"
-      - "Governance maturity"
-      - "Analytics capabilities"
-    depth: "Detailed assessment based on available information"
+      - "Core recurring decisions across commercial, pricing, supply/operations, finance, and customer lifecycle"
+      - "Where fragmentation, latency, or distrusted metrics likely leak margin or slow execution"
+      - "Direct vs indirect data monetization opportunities (benchmarks, embedded analytics, partner sharing)"
+      - "Where ordinary operational reporting fixes outperform complex ML/AI investments"
+      - "Explicit value-driver assumptions and how to baseline them internally"
+    depth: "Rank decision domains by economic leverage and operational tractability."
 
-  - id: data_architecture
-    name: "Target Data Architecture"
+  - id: current_landscape_and_signals
+    name: "Current Data Landscape & Maturity Hypotheses"
     part: 3
-    purpose: "Define the recommended data platform"
-    covers:
-      - "Data platform architecture recommendation"
-      - "Data integration patterns"
-      - "Analytics and BI strategy"
-      - "AI/ML data requirements"
-    depth: "Specific recommendations with rationale"
+    purpose: "Assess likely current state honestly from public signals without fabricating internal detail"
+    subsections:
+      - id: observed_data_signals
+        name: "Observed Systems, Telemetry & Talent Signals"
+        covers:
+          - "CRM, ERP, analytics, warehouse/lakehouse, and event-tracking signals from Overview/Recon"
+          - "Data engineering, analytics, governance, and AI/ML roles in hiring signals"
+          - "Implications of M&A history, multi-brand, or multi-region operations on data silos"
+      - id: maturity_hypotheses
+        name: "Data Maturity Assessment Across Core Dimensions"
+        covers:
+          - "Hypothesized baseline across Quality, Governance, Architecture, Analytics, Literacy, and AI Readiness"
+          - "Confidence level, evidence basis, and internal diagnostic question per dimension"
+    depth: "Include a structured maturity table explicitly distinguishing observed evidence from hypotheses."
 
-  - id: governance_framework
-    name: "Data Governance Framework"
+  - id: data_products_portfolio
+    name: "Priority Data Products & Decision-Intelligence Portfolio"
     part: 4
-    purpose: "Establish governance and quality standards"
+    purpose: "Translate business priorities into concrete, owned, reusable data products"
     covers:
-      - "Data ownership model"
-      - "Quality management approach"
-      - "Privacy and compliance requirements"
-      - "Metadata management"
-    depth: "Practical governance recommendations"
+      - "Definition of high-priority core data products (e.g., Customer 360, Unit Margin, Operational Capacity, Risk)"
+      - "For each product: business owner, target consumers, source domains, SLA/freshness, and success metric"
+      - "Prioritization matrix separating quick wins (90-180 days) from multi-quarter foundational assets"
+      - "Explicit 'defer or do not build' items where cost exceeds decision value"
+    depth: "Deliver a concrete portfolio table with clear ownership and measurable outcomes."
 
-  - id: next_steps
-    name: "Next Steps"
+  - id: governance_quality_and_privacy
+    name: "Enterprise Data Governance, Quality & Privacy Framework"
     part: 5
-    purpose: "Actionable next steps"
-    covers:
-      - "Immediate actions (30 days)"
-      - "Short-term milestones (90 days)"
-      - "Success criteria"
-    depth: "Concrete and actionable"
+    purpose: "Establish lightweight, enforceable governance that improves trust without bureaucracy"
+    subsections:
+      - id: governance_operating_rules
+        name: "Decision Rights, Stewardship & Metric Definitions"
+        covers:
+          - "Federated domain stewardship vs centralized policy standards (pragmatic RACI)"
+          - "Single governed definitions for high-stakes executive and financial KPIs"
+          - "Data-contract expectations between upstream operational producers and downstream consumers"
+      - id: quality_privacy_compliance
+        name: "Data Quality, Privacy, Retention & Regulatory Readiness"
+        covers:
+          - "Automated quality checks at ingestion/transformation vs manual reconciliation"
+          - "Privacy-by-design, consent, data residency, retention/deletion, and auditability"
+          - "AI-specific data governance: training/grounding permissions, PII minimization, provenance"
+    depth: "Keep governance actionable and proportional to the company's actual scale."
 
-# Note: This is a placeholder strategy module. Full implementation pending.
+  - id: analytics_bi_and_ai_readiness
+    name: "Analytics, Self-Service BI & AI Data Readiness"
+    part: 6
+    purpose: "Bridge traditional BI/reporting modernization with credible AI/ML prerequisites"
+    covers:
+      - "Rationalizing fragmented dashboards and spreadsheet shadow-reporting"
+      - "Self-service analytics guardrails (certified datasets vs exploratory sandboxes)"
+      - "Unstructured data readiness (contracts, tickets, manuals, SOPs) alongside structured records"
+      - "Concrete readiness gates required before deploying predictive models or AI agents"
+    depth: "Be specific about what must be true in data quality and semantics before AI pays off."
+
+  - id: platform_posture_and_integration
+    name: "Target Platform Posture & Build-vs-Buy Principles"
+    part: 7
+    purpose: "Set executive technology guardrails without turning the strategy into a vendor catalog"
+    covers:
+      - "Pragmatic extension of existing observed platforms vs disruptive replatforming tradeoffs"
+      - "Open storage/table standards, semantic-layer posture, and integration/API principles"
+      - "Master Data Management (MDM) scope: where strict golden records pay off vs over-engineering"
+      - "Criteria for choosing SaaS analytics, managed cloud services, or custom pipelines"
+    depth: "Keep architecture grounded in total cost of ownership, team skills, and reversibility."
+
+  - id: operating_model_and_literacy
+    name: "Data Operating Model, Talent & Organization Literacy"
+    part: 8
+    purpose: "Ensure the organization can sustain and adopt the data strategy"
+    covers:
+      - "Central platform/governance enablement paired with embedded business-domain analysts"
+      - "Key roles, hiring/upskilling priorities, and realistic team sizing for company scale"
+      - "Executive and frontline data literacy, adoption incentives, and change management"
+      - "Avoiding the 'central data team bottleneck' and 'uncontrolled shadow analytics' traps"
+    depth: "Address incentives and organizational design candidly."
+
+  - id: investment_and_roadmap
+    name: "Phased Value-Realization Roadmap & Investment Economics"
+    part: 9
+    purpose: "Sequence investments so early business wins fund and validate later foundation work"
+    covers:
+      - "Phase 1 (0-6 months): Critical metric alignment, first 1-2 flagship data products, quality baselines"
+      - "Phase 2 (6-12 months): Scaled domain stewardship, automated governance, unstructured/AI readiness"
+      - "Phase 3 (12-24 months): Mature self-service, advanced analytics/AI integration, continuous optimization"
+      - "Transparent investment categories (people, platform, migration, governance) and stage gates"
+      - "Leading and lagging value KPIs tied to finance sign-off"
+    depth: "Include a phased roadmap table with deliverables, owners, dependencies, and go/no-go gates."
+
+  - id: risk_register
+    name: "Risk Register & Failure-Mode Mitigations"
+    part: 10
+    purpose: "Surface predictable data-program failure modes early"
+    covers:
+      - "Platform-first trap (heavy infrastructure spend with low business adoption)"
+      - "Governance-as-theater (policies on paper without upstream producer accountability)"
+      - "Garbage-in/AI-out risk (amplifying stale, inconsistent, or unpermissioned data)"
+      - "Privacy, residency, or third-party data-licensing compliance exposure"
+      - "Talent attrition and single-person tribal-knowledge risk"
+    depth: "Structured risk register with early warning signals, owners, and concrete mitigations."
+
+  - id: executive_decision_brief
+    name: "Executive Decision Brief & 30/90-Day Validation Plan"
+    part: 11
+    purpose: "Give leadership clear choices, decision rights, and an immediate validation plan"
+    covers:
+      - "Board/executive decision summary: immediate commitments, deferred choices, and stop criteria"
+      - "Cross-functional decision rights across Business Units, Finance, Technology, and Legal/Privacy"
+      - "Discovery workshop agenda and required internal baseline artifacts"
+      - "Days 1-30: Audit top KPI discrepancies, inventory critical data assets, confirm priority business sponsors"
+      - "Days 31-90: Charter governance forum, stand up quality monitoring, deliver first flagship data product"
+    depth: "Concrete, transparent 30/90-day sequence ready for leadership review."

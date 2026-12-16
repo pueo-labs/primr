@@ -45,8 +45,8 @@ def _plugin_manifest() -> bytes:
                 "provider-backed Primr pipeline."
             ),
             "author": {
-                "name": "blisspixel",
-                "url": "https://github.com/blisspixel",
+                "name": "pueo-labs",
+                "url": "https://github.com/pueo-labs",
             },
             "homepage": "https://github.com/pueo-labs/primr",
             "repository": "https://github.com/pueo-labs/primr",

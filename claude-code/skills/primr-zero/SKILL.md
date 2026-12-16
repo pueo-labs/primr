@@ -211,39 +211,46 @@ source independence, dates, uncertainty labels, and recommendation logic.
 
 Primr Zero writes Markdown, but the deliverables should match a provider-backed
 run. Convert each finished report to DOCX (and TXT) with the zero-cost renderer
-— no model calls, no network:
+(no model calls, no network):
 
 ```bash
 primr render path/to/report.md --evidence-bundle path/to/prep-bundle
 ```
 
 Use the exact prep bundle used for this report; its verified source index supplies
-the factual collection signature under the Word title. This emits `report.docx` and `report.txt` beside the Markdown. Run it on the
+the factual closing Collection note in the Word document. This emits `report.docx` and `report.txt` beside the Markdown. Run it on the
 Strategic Overview and on any AI Strategy or optional-strategy document you
 produce, so the user gets the full `.md` + `.docx` set regardless of how the
 report was processed.
 
-## Optional AI Strategy (host-written, still $0)
+## Optional AI Strategy and Strategy Library (host-written, still $0)
 
-The paid pipeline can generate a separate business-first AI Strategy document.
-On the Zero path you produce the equivalent yourself from the same evidence, at
-no Primr model spend. When the user wants it (or asks for "the AI strategy"),
-write a second Markdown document from
-[ai-strategy-briefs.md](references/ai-strategy-briefs.md), the provider-backed
-writer's narrative order, hard requirements, and section briefs. It:
+The paid pipeline can generate a separate business-first AI Strategy document or
+any active strategy from the YAML strategy library. On the Zero path you produce
+the equivalent yourself from the same evidence, at no Primr model spend.
 
-- Starts from the company's economics and strategy, not an AI product catalog.
+- For **AI Strategy**, write a second Markdown document from
+  [ai-strategy-briefs.md](references/ai-strategy-briefs.md), the provider-backed
+  writer's narrative order, hard requirements, and section briefs.
+- For **Customer Experience, Security & Compliance, Data Fabric, Cloud Migration,
+  or Enterprise Data Strategy**, follow the matching brief in
+  [strategy-library-briefs.md](references/strategy-library-briefs.md).
+
+Every host-written strategy document:
+
+- Starts from the company's economics and strategy, not a product catalog.
 - Keeps a complete opportunity inventory separate from a short prioritized
-  portfolio, with a portfolio-hierarchy label per idea.
+  portfolio, with a portfolio-hierarchy label per idea (for AI Strategy).
 - Ties each prioritized initiative to a measurable business outcome, names the
-  strongest non-AI alternative, and states the evidence that would change the
-  call.
+  strongest non-AI or conventional alternative, and states the evidence that
+  would change the call.
 - Never invents baselines, ROI, budgets, ownership, or adoption. Name the metric
   to establish, and label an unknown owner "Owner to confirm."
 - Uses the same `[cite: N]` + `## Sources` citation format as the Overview.
 
-Name it `<Company>_AI_Strategy_<date>.md`, then `primr render` it to DOCX so the
-AI Strategy ships as `.md` + `.docx` too.
+Name AI Strategy `<Company>_AI_Strategy_<date>.md` (or use the output stem from
+`strategy-library-briefs.md`), then `primr render` it to DOCX so each strategy
+ships as `.md` + `.docx` too.
 
 ## Hand off to downstream tools
 

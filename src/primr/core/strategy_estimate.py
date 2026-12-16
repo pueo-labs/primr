@@ -18,6 +18,8 @@ GENERIC_STRATEGY_IDS = frozenset(
         "customer_experience",
         "modern_security_compliance",
         "data_fabric_strategy",
+        "cloud_migration",
+        "data_strategy",
         "skills",
     }
 )

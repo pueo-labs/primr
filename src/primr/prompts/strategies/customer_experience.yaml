@@ -1,9 +1,9 @@
 # Digital Customer Experience Strategy
 # This file defines the structure for digital customer experience strategy reports.
 #
-# Purpose: CMO-level customer experience transformation strategy.
-# Goal: Answer "How do we create world-class digital customer experiences?"
-# Audience: CMO, Chief Customer Officer, VP of Customer Success, Board.
+# Purpose: Role-agnostic executive customer experience modernization strategy.
+# Goal: Answer "How should we modernize digital customer experience to improve retention, growth, and unit economics?"
+# Audience: Executive leadership, commercial/customer leaders, product/operations leaders, and board.
 #
 # Dependencies:
 #   - shared/epistemic_rules.yaml (epistemic standards)
@@ -12,81 +12,53 @@
 
 meta:
   name: "Digital Customer Experience Strategy"
-  version: "1.0.0"
-  description: "Strategic framework for customer experience transformation"
-  cli_description: "Helps think through customer experience modernization - explores journey architecture, personalization frameworks, and CX as competitive differentiator"
+  version: "2.0.0"
+  description: "Role-agnostic executive framework for customer experience modernization, journey architecture, and measurable business outcomes"
+  cli_description: "Helps leadership evaluate customer experience modernization, journey friction, personalization tradeoffs, and measurable commercial outcomes"
   output_format: "markdown"
   output_filename: "{company_name}_Customer_Experience_Strategy"
-  expected_pages: "20-30"
+  expected_pages: "30-45"
 
 # Override default persona for this strategy
 persona: "cx_strategist"
 
 document_purpose: |
-  This document explores strategic frameworks for customer experience transformation.
-  Based on public information and industry patterns, it surfaces hypotheses about how this
-  company might modernize its customer experience to meet rising expectations.
-  
-  CRITICAL FRAMING: This is research to prepare for conversation, not a CX audit.
-  We're working from website content, public reviews, and industry baselines - we don't have
-  internal visibility into their actual customer data, journey analytics, or CX capabilities.
-  Every assessment should be framed as a hypothesis to validate in discussion.
-  
-  This is NOT a tactical marketing plan (we lack internal access). This is strategic thinking
-  about CX architecture, customer journey design, and experience frameworks that can be theorized
-  from outside using industry best practices and strategic frameworks.
-  
-  ADOPTION PSYCHOLOGY (apply throughout):
-  
-  1. FRAME AS REVENUE DRIVER, NOT JUST SATISFACTION
-     - Bad: "We need better CX to improve NPS"
-     - Good: "Modern CX drives 20-30% higher customer lifetime value and reduces acquisition cost"
-     - CX that drives revenue gets funded; CX that's just "nice to have" gets deprioritized
-  
-  2. QUANTIFY THE EXPERIENCE GAP
-     - "Current experience costs $X in churn annually"
-     - "Friction in onboarding delays time-to-value by X days"
-     - Make the status quo feel expensive, not just suboptimal
-  
-  3. CONNECT TO EXISTING STRATEGIC PRIORITIES
-     - If they're pursuing growth: "CX is the growth engine"
-     - If they're defending market share: "CX is the moat"
-     - If they're expanding: "CX enables scale without proportional cost"
-  
-  4. PROVIDE JOURNEY-BASED ROADMAP
-     - Frame as "Fix the critical moments first"
-     - Make Year 1 feel achievable (3 journey improvements)
-     - Reduces perceived complexity and scope
-  
-  5. IDENTIFY THE INTERNAL CHAMPION
-     - Usually CMO or Chief Customer Officer
-     - Frame recommendations to make THEM look customer-obsessed
-     - "Your CMO could position this as the growth strategy"
-  
-  6. MAKE CX A COMPETITIVE DIFFERENTIATOR
-     - "Best-in-class CX commands 10-15% price premium"
-     - "CX leaders grow 2x faster than laggards"
-     - Reframe CX from cost center to competitive advantage
-  
-  7. MATCH THEIR CUSTOMER INTIMACY LEVEL
-     - Transactional businesses: Lead with efficiency and convenience
-     - Relationship businesses: Lead with personalization and trust
-     - Use Strategic Overview to determine which framing resonates
-  
-  STRUCTURE:
-  - Present strategic CX frameworks (what world-class might look like)
-  - Frame each recommendation with business value (why it matters)
-  - Include stakeholder analysis (who champions what)
-  - Provide board-ready materials (how to present to board)
-  
-  The output should be: "Here are frameworks to consider AND here's how to get it funded."
+  Produce transparent, role-agnostic decision support for executive leadership,
+  product, operations, commercial, customer-success, and board stakeholders.
+  Start from the company's business model, customer segments, retention economics,
+  and competitive position rather than generic CX buzzwords.
+
+  CRITICAL FRAMING: This is outside-in strategic preparation based on public
+  website content, customer-facing touchpoints, public reviews, recon/hiring
+  signals, and operator-supplied notes. We do not have internal visibility into
+  actual customer telemetry, CRM data, or internal service metrics. Frame every
+  assessment as a working hypothesis with explicit assumptions and validation
+  questions.
+
+  DECISION PRINCIPLES (apply throughout):
+  1. Tie CX initiatives directly to commercial and operational economics
+     (retention, conversion, expansion, cost-to-serve, and cycle time), not
+     vanity satisfaction scores alone.
+  2. Distinguish foundational reliability and friction removal from genuinely
+     differentiating experience investments.
+  3. Match recommendations to the company's actual customer-intimacy model
+     (high-volume transactional vs relationship-intensive enterprise).
+  4. Sequence work around the highest-impact customer moments with clear stage
+     gates, measurable indicators, and honest non-technology alternatives
+     (policy, pricing, staffing, or process fixes).
+  5. Surface stakeholder tradeoffs, ownership boundaries, and disconfirming
+     evidence openly. Never use covert persuasion, misattributed authorship,
+     or manufactured urgency.
 
 context_instructions: |
-  You have access to context in the File Search Store. USE IT EXTENSIVELY.
-  
-  PRIMARY SOURCE - STRATEGIC COMPANY REPORT:
-  Your File Search Store contains a comprehensive strategic analysis of this company.
-  This is your PRIMARY source. It includes:
+  Use all provided research context extensively while preserving evidence strength.
+
+  PRIMARY SOURCE - STRATEGIC COMPANY OVERVIEW:
+  Your provided context contains a Strategic Overview of this company. Use it as
+  your primary synthesis of business model, customers, products, competition,
+  tensions, and public evidence. Connect every CX recommendation to specific
+  company facts and signals from that analysis, plus any operator discovery
+  notes, DNS reconnaissance, and hiring signals supplied in context.
   - Executive Summary and company overview
   - Products/Services and Target Customers analysis
   - Competitive Differentiation and Financial Profile
@@ -484,118 +456,81 @@ sections:
     depth: "Honest about risks. Boards appreciate transparency."
 
   # =============================================================================
-  # PART B: THE FACILITATION TOOLKIT
+  # PART B: EXECUTIVE DECISION SUPPORT & ALIGNMENT
   # =============================================================================
-  
-  - id: board_presentation
-    name: "FACILITATION TOOLKIT: Board Presentation Materials"
+
+  - id: board_decision_brief
+    name: "Executive & Board Decision Brief"
     part: 10
-    purpose: "Ready-to-use board deck outline"
+    purpose: "Concise decision structure for executive and board review"
     covers:
-      - "Slide 1: The CX Imperative (burning platform)"
-      - "Slide 2: Current State vs Target State (experience gap)"
-      - "Slide 3: Recommended CX Posture (vision and principles)"
-      - "Slide 4: Investment and Returns (financial case)"
-      - "Slide 5: CX as Competitive Moat (strategic advantage)"
-      - "Slide 6: Year 1 Roadmap (critical moments)"
-      - "Slide 7: Risk and Mitigation (honest assessment)"
-      - "Slide 8: The Ask (board approval and support)"
+      - "Decision 1: Which customer journeys carry the largest commercial and retention exposure"
+      - "Decision 2: Foundational reliability fixes vs differentiating experience investments"
+      - "Decision 3: Phased Year 1 investment envelope, stage gates, and stop/continue criteria"
+      - "Decision 4: Cross-functional accountability across product, commercial, and operations"
+      - "Key unknowns that internal telemetry and discovery must resolve before committing capital"
     depth: |
-      Provide the actual slide titles and key messages. Make it easy for CMO to present.
+      Present transparent, evidence-grounded decision choices, assumptions, and
+      options rather than a one-sided sales pitch.
 
-  - id: stakeholder_inception
-    name: "FACILITATION TOOLKIT: Stakeholder Inception Map"
+  - id: stakeholder_alignment
+    name: "Cross-Functional Alignment & Decision Rights"
     part: 10
-    purpose: "Who to incept and how"
+    purpose: "Clarify legitimate priorities, tradeoffs, and accountability across leadership functions"
     subsections:
-      - id: cmo_strategy
-        name: "CMO Strategy"
+      - id: commercial_customer_owners
+        name: "Commercial & Customer Leadership Priorities"
         covers:
-          - "Frame as growth strategy"
-          - "This is the transformation that drives revenue"
-          - "Make them the hero of the story"
-      - id: cfo_strategy
-        name: "CFO Strategy"
+          - "Acquisition conversion, onboarding time-to-value, retention, and expansion levers"
+          - "Metrics owned and operational bottlenecks to validate"
+      - id: finance_capital_discipline
+        name: "Finance & Capital Discipline"
         covers:
-          - "Lead with financial case and ROI"
-          - "Show retention improvement and LTV expansion"
-          - "Emphasize phased investment with gates"
-      - id: board_strategy
-        name: "Board Strategy"
+          - "Unit-economics assumptions, retention and cost-to-serve sensitivity"
+          - "Stage-gated funding thresholds and payback validation"
+      - id: product_engineering_ops
+        name: "Product, Engineering & Service Operations"
         covers:
-          - "Frame as competitive necessity"
-          - "What would have to be true to grow 2x?"
-          - "Cost of poor CX vs cost of transformation"
-      - id: product_engineering_strategy
-        name: "Product/Engineering Strategy"
+          - "Architecture, data, and service-delivery dependencies"
+          - "Tradeoffs against existing product roadmap capacity"
+      - id: board_governance
+        name: "Executive & Board Oversight"
         covers:
-          - "Frame as product differentiation"
-          - "CX as feature, not afterthought"
-          - "Make them co-creators of the experience"
-    depth: "Specific inception strategies for each stakeholder type."
+          - "Competitive positioning tradeoffs and customer concentration risk"
+          - "Quarterly review metrics and escalation triggers"
+    depth: "Candidly map competing priorities, shared metrics, and explicit decision rights."
 
-  - id: cx_workshop
-    name: "FACILITATION TOOLKIT: CX Transformation Workshop Agenda"
+  - id: cx_discovery_workshop
+    name: "CX Strategy Discovery Workshop Agenda"
     part: 10
-    purpose: "Co-creation workshop for CX strategy"
+    purpose: "Structured leadership working session to validate hypotheses and finalize priorities"
     covers:
-      - "Phase 1: Customer Empathy (pain mining)"
-      - "Phase 2: Journey Mapping (current state)"
-      - "Phase 3: Experience Visioning (art of possible)"
-      - "Phase 4: Moment Selection (strategic choice)"
-      - "Phase 5: Roadmap Co-Creation (they hold the pen)"
+      - "Session 1: Validate customer-segment economics and observed friction signals"
+      - "Session 2: Map end-to-end journeys and isolate root causes (policy vs process vs tech)"
+      - "Session 3: Evaluate candidate interventions and non-technology alternatives"
+      - "Session 4: Confirm Year 1 priority journeys, owners, and measurement baselines"
     depth: |
-      Provide the actual workshop agenda. This is where IKEA Effect happens at strategic level.
-      They co-create the CX strategy, so they own it.
-
-  - id: champion_enablement
-    name: "FACILITATION TOOLKIT: CMO Enablement Materials"
-    part: 10
-    purpose: "Ghostwritten materials for CMO"
-    subsections:
-      - id: board_memo
-        name: "Board Memo Template"
-        covers:
-          - "Subject: Customer Experience Transformation Proposal"
-          - "The Strategic Imperative section"
-          - "Our Recommended Posture section"
-          - "Investment and Returns section"
-          - "The Ask section"
-      - id: all_hands_message
-        name: "All-Hands Message Template"
-        covers:
-          - "Why we're transforming CX"
-          - "What stays the same (our values)"
-          - "What changes (our capabilities)"
-          - "What it means for you"
-      - id: business_case_template
-        name: "Business Case Template"
-        covers:
-          - "Executive summary"
-          - "Problem statement"
-          - "Recommended solution"
-          - "Financial analysis"
-          - "Risk assessment"
-    depth: "Actual templates they can use. Make CMO look like a strategic leader."
+      Provide a crisp working agenda with pre-read data requests and concrete
+      validation questions for each session.
 
   - id: journey_mapping_toolkit
-    name: "FACILITATION TOOLKIT: Journey Mapping Toolkit"
+    name: "Journey Diagnostics & Prioritization Framework"
     part: 10
-    purpose: "Tools for customer journey analysis"
+    purpose: "Practical diagnostic structure for customer journey analysis"
     covers:
-      - "Journey mapping template"
-      - "Moment of truth identification"
-      - "Pain point prioritization matrix"
-      - "Experience metrics framework"
-    depth: "Practical tools for journey analysis and prioritization."
+      - "Journey mapping template with baseline telemetry fields"
+      - "Moment-of-truth identification and failure-mode checklist"
+      - "Impact vs feasibility prioritization matrix with explicit assumptions"
+      - "Leading and lagging experience metrics framework"
+    depth: "Concrete diagnostic templates teams can adapt directly during discovery."
 
   - id: next_steps
-    name: "Next Steps (Next 30 Days)"
+    name: "Next Steps (30/90-Day Validation Plan)"
     part: 11
-    purpose: "Immediate actions"
+    purpose: "Immediate discovery, measurement, and governance actions"
     covers:
-      - "Week 1: CX leadership alignment"
-      - "Week 2: Board presentation preparation"
-      - "Week 3: Board approval meeting"
-      - "Week 4: Transformation kickoff"
+      - "Days 1-15: Gather baseline telemetry (churn cohorts, onboarding times, ticket drivers)"
+      - "Days 16-30: Run cross-functional discovery workshop and validate top hypotheses"
+      - "Days 31-60: Finalize Year 1 business case, owners, and stage-gate criteria"
+      - "Days 61-90: Launch first bounded pilot with pre-agreed success and stop metrics"
     depth: "Concrete and actionable. Make the first step obvious."

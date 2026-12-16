@@ -43,6 +43,8 @@ class StrategyType(str, Enum):
     CUSTOMER_EXPERIENCE = "customer_experience"
     MODERN_SECURITY_COMPLIANCE = "modern_security_compliance"
     DATA_FABRIC_STRATEGY = "data_fabric_strategy"
+    CLOUD_MIGRATION = "cloud_migration"
+    DATA_STRATEGY = "data_strategy"
     SKILLS = "skills"
 
 

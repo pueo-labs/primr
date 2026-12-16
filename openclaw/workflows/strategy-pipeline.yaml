@@ -34,7 +34,7 @@ inputs:
 
     required: true
 
-    enum: ["ai_strategy", "customer_experience", "modern_security_compliance", "data_fabric_strategy"]
+    enum: ["ai_strategy", "customer_experience", "modern_security_compliance", "data_fabric_strategy", "cloud_migration", "data_strategy"]
 
     description: "Strategy document type"
 
@@ -125,6 +125,8 @@ steps:
       platform: "$inputs.platform"
 
       max_estimated_cost_usd: "$estimate_result.estimated_cost_usd"
+
+      approval_token: "$estimate_result.approval_token"
 
     output: strategy_result
 

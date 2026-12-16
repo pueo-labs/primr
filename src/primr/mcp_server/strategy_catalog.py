@@ -10,6 +10,8 @@ GENERIC_STRATEGY_YAMLS = {
     StrategyType.CUSTOMER_EXPERIENCE.value: "customer_experience",
     StrategyType.MODERN_SECURITY_COMPLIANCE.value: "modern_security_compliance",
     StrategyType.DATA_FABRIC_STRATEGY.value: "data_fabric_strategy",
+    StrategyType.CLOUD_MIGRATION.value: "cloud_migration",
+    StrategyType.DATA_STRATEGY.value: "data_strategy",
     StrategyType.SKILLS.value: "skills",
 }
 
@@ -39,6 +41,18 @@ def get_strategy_catalog() -> list[dict[str, object]]:
             "id": StrategyType.DATA_FABRIC_STRATEGY.value,
             "name": "Data Fabric Strategy",
             "description": "Modern data platform for agentic AI and semantic layers",
+            "requires_platform": False,
+        },
+        {
+            "id": StrategyType.CLOUD_MIGRATION.value,
+            "name": "Cloud Migration Strategy",
+            "description": "Workload placement, 6R disposition, FinOps economics, and phased cutover governance",
+            "requires_platform": False,
+        },
+        {
+            "id": StrategyType.DATA_STRATEGY.value,
+            "name": "Enterprise Data Strategy",
+            "description": "Enterprise data value thesis, data products, governance, quality, privacy, and AI readiness",
             "requires_platform": False,
         },
         {
