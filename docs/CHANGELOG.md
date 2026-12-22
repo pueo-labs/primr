@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Promote `DEFAULT_FLASH_MODEL` from `gemini-3.8-flash` to `gemini-4-hydrogen`
+  ahead of the 2027-01-01 token-rate parity date (#410), following Eval 6
+  (#332). Equal token rates do not mean equal per-run spend (Eval 6 saw roughly
+  1.25x to 1.51x more Flash-tier spend on Hydrogen), and Gemini 4 cache writes
+  begin billing at 1.25x input on 2027-01-12 unless opted out (#411).
+  Reversible via `AI_FAST_MODEL=gemini-3.8-flash` /
+  `PRIMR_GEMINI_UTILITY_MODEL=gemini-3.8-flash` or reverting
+  `DEFAULT_FLASH_MODEL` in `src/primr/config/model_registry.py`. Static
+  xAI+Gemini quotes move to ~$1.14 (~$1.33 with AI Strategy); direct Gemini
+  routed quotes move to ~$1.41 (~$1.60 with AI Strategy; ~$7.93 non-fast
+  complete).
 - Account for paid Gemini 4 implicit cache writes (1.25x base input starting
   2027-01-12) before they apply (#411): raise `google-genai>=3.9.0` (matches
   `uv.lock`), add dated `write_ceiling_change_date` and scheduled 1.25x write

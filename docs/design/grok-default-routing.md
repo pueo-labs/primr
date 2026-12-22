@@ -3,6 +3,22 @@
 Decision record for which models Primr uses by default, why each tier stays
 version-pinned, and how the defaults move when providers ship new models.
 
+## Decision update (2026-12-22, planned 2027-01-01 Flash promotion)
+
+Following Eval 6 (#332, 2026-12-07), `DEFAULT_FLASH_MODEL` moves from
+`gemini-3.8-flash` to `gemini-4-hydrogen` ahead of the 2027-01-01 token-rate
+parity date ($1.50/$7.50 per 1M tokens for both models; Hydrogen implicit cache
+read is $0.075 vs 3.8 Flash $0.15). Note that equal token rates do not mean
+equal spend per run: in Eval 6 Hydrogen generated more tokens (estimated
+1.25x to 1.51x higher Flash-tier cost), and Gemini 4 cache writes begin
+billing at 1.25x input on 2027-01-12 unless opted out (#411). `gemini-3.8-flash`
+remains registered and selectable for instant rollback via
+`AI_FAST_MODEL=gemini-3.8-flash` / `PRIMR_GEMINI_UTILITY_MODEL=gemini-3.8-flash`
+or reverting `DEFAULT_FLASH_MODEL` in `src/primr/config/model_registry.py`.
+On 2027-01-01 rates, the static xAI plus Gemini HYBRID estimate is about
+$1.14 ($1.33 with AI Strategy), and direct Gemini routed is about $1.41
+($1.60 with AI Strategy; $7.93 non-fast complete with AI Strategy).
+
 ## Decision update (2026-11-14)
 
 The project owner directed that no superseded model is selectable. Every
@@ -83,7 +99,7 @@ This 2026-10-28 decision kept Grok 4.3 as the 1M-context analysis fallback.
 The 2026-11-14 decision removes that step.
 
 Longer Strategic Overview section floors move this static estimator again.
-xAI plus Gemini HYBRID is about $1.08 ($1.26 with the AI Strategy). xAI-only
+xAI plus Gemini HYBRID is about $1.08 ($1.26 with the AI Strategy) on pre-2027-01-01 rates, moving to about $1.14 ($1.33 with AI Strategy) on 2027-01-01 rates. xAI-only
 and MAX (both using Grok 4.7 for reasoning and writing) are about $4.51 ($5.21
 with the AI Strategy). The OpenRouter default full run is about $0.39 with the
 AI Strategy. The xAI-only, MAX, and OpenRouter figures fell when section writes

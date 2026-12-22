@@ -324,7 +324,7 @@ are the current-routing note below.
 
 **Current routing (2026-11-14):** every Grok tier uses `grok-4.7` for
 reasoning and writing. The analysis fallback chain is `grok-4.7`, Claude
-Sonnet 5.5, GPT-6.1 Terra, then Gemini 3.8 Flash. The Pro default is
+Sonnet 5.5, GPT-6.1 Terra, then Gemini 4 Hydrogen. The Pro default is
 `gemini-4-carbon`. See `docs/design/grok-default-routing.md`.
 
 **Current follow-up**:

@@ -25,8 +25,8 @@ selected strategy modules.
 |---------|---------------|------------------------------|-----------|--------------|--------------|
 | Primr Zero in an agent host | Ask the host: `primr "Company" url` | Keyless Primr evidence bundle; the host writes the dossier | Host-dependent synthesis; Primr collection remains model-free | 5-15 min collection, then host-dependent | $0.00 incremental model API spend when the host is plan-backed |
 | OpenRouter Standard | `primr "Company" url` with OpenRouter configured | Strategic Overview plus integrated AI Strategy via OpenRouter gateway (Gemini 3.5 Flash-Lite, GPT-6 Luna, DeepSeek V4.1 Flash) | Primr owns synthesis, artifact validation, usage, and recovery | 34-53 min | ~$0.39 |
-| Provider-backed Standard | `primr "Company" url` in a terminal | Strategic Overview plus one integrated AI Strategy; planned section batches followed by cross-validation and a guarded whole-document coherence pass | Primr owns synthesis, artifact validation, usage, and recovery | 34-53 min | ~$1.26 |
-| Standard base report | `primr "Company" url --no-ai-strategy` | Strategic Overview through the same Standard report pipeline | Same report assurance, without strategy generation | 31-47 min | ~$1.08 |
+| Provider-backed Standard | `primr "Company" url` in a terminal | Strategic Overview plus one integrated AI Strategy; planned section batches followed by cross-validation and a guarded whole-document coherence pass | Primr owns synthesis, artifact validation, usage, and recovery | 34-53 min | ~$1.33 |
+| Standard base report | `primr "Company" url --no-ai-strategy` | Strategic Overview through the same Standard report pipeline | Same report assurance, without strategy generation | 31-47 min | ~$1.14 |
 | XAI-only Standard fallback | `primr "Company" url` with only XAI configured | Standard topology using the xAI writing and utility path | Primr-owned, but materially more expensive than the measured two-provider recipe | 34-53 min | ~$5.21 |
 | XAI-only base fallback | `primr "Company" url --no-ai-strategy` with only XAI configured | Standard base report using the xAI path | Same fallback assurance, without strategy generation | 31-47 min | ~$4.51 |
 | Standard MAX opt-in | `primr "Company" url --grok-tier max` | Standard topology with Grok 4.7 used for all model stages | Explicit high-cost option; the base report is about $4.51 | 34-53 min | ~$5.21 with the default strategy |
@@ -441,7 +441,7 @@ Done: strategy generated
 
 Complete in 38m
 output/ExampleCo_Strategic_Overview_04-10-2026.docx
-PASS, 23 chapters, 48 citations, about $0.39-$1.26 depending on provider recipe
+PASS, 23 chapters, 48 citations, about $0.39-$1.33 depending on provider recipe
 ```
 
 ## Related Docs

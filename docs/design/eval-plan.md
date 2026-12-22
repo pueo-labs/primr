@@ -411,7 +411,9 @@ doubles to $1.50/$7.50 on 2027-01-01.
 (without word-count scratchpad leaks), and Flash-tier JSON source relevance at
 nearly identical latency. Because 3.8 Flash stays half the token rate until
 2027-01-01, switching early would increase Flash-tier spend for a modest utility
-delta; switching on 2027-01-01 captures the quality win at price parity.
+delta; switching on 2027-01-01 captures the quality win at token-rate parity
+(note: expected per-run cost on Flash-tier calls is still about 1.25x to 1.51x
+higher at equal rates because Hydrogen generated more tokens in Eval 6; see #410).
 
 ---
 

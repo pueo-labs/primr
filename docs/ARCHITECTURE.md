@@ -1446,7 +1446,7 @@ Playwright tiers now perform adaptive lazy-load scrolling (up to 20 steps by def
 | Grok 4.20 non-reasoning | Registered historical id. New xAI writing requests use Grok 4.7 | See registry / estimator |
 | Grok 4.20 reasoning | Registered historical id | See registry / estimator |
 | Gemini 3.5 Flash-Lite | Default routed writing path when `GEMINI_API_KEY` is configured | $0.30/$2.50 |
-| Gemini 3.8 Flash | Default utility (Flash) model, and the last step of the analysis fallback chain | $0.75/$3.75; $1.50/$7.50 from 2027-01-01 |
+| Gemini 4 Hydrogen | Default utility (Flash) model, and the last step of the analysis fallback chain | $1.50/$7.50 |
 | Gemini 4 Carbon | Default Pro model | $2/$10 through 2026-11-30; $4/$20 from 2026-12-01 |
 | Gemini 4 Argon | Registered Gemini 4 model. Not the Pro default. Same scheduled rates as Carbon | $2/$10; $4/$20 from 2026-12-01 |
 | Configured Gemini Flash | Active Deep/Premium sequential section writer | See provider pricing in the estimator |
@@ -1459,15 +1459,15 @@ Primr originally ran everything through Google's Deep Research API plus Gemini
 justifies the cost. Since 2026-10-28 the defaults track each provider's current
 flagship (see [`design/grok-default-routing.md`](design/grok-default-routing.md)):
 **Grok 4.7** for reasoning-heavy stages and **Gemini 3.5 Flash-Lite** for bulk
-writing when both keys are set. The current static plan is about **$1.08** for
-the base Strategic Overview and **$1.26** when the default AI Strategy is
+writing when both keys are set. The current static plan is about **$1.14** for
+the base Strategic Overview and **$1.33** when the default AI Strategy is
 included. The earlier Grok 4.3 recipe measured $0.79 in the v1.24.0 eval.
 
 `--grok-tier max` routes writing through Grok 4.7 as well as reasoning. It is
 a higher-cost opt-in: the current static MAX plan is about **$8.65** for the
 base report or **$10.05** with the default AI Strategy. Grok 4.7 has a 500k
 context window. The analysis fallback chain is Grok 4.7, then Claude Sonnet
-5.5, GPT-6.1 Terra, and Gemini 3.8 Flash.
+5.5, GPT-6.1 Terra, and Gemini 4 Hydrogen.
 
 XAI-only writing and utility use Grok 4.7.
 OpenAI, Anthropic, and local OpenAI-compatible providers remain available for

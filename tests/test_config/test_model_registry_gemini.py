@@ -39,7 +39,7 @@ def test_new_gemini_model_is_registered_and_priced(model: str) -> None:
 
 
 def test_default_tiers_are_the_latest_stable_gemini_models() -> None:
-    assert PrimrModels.FLASH_MODEL == "gemini-3.8-flash"
+    assert PrimrModels.FLASH_MODEL == "gemini-4-hydrogen"
     assert PrimrModels.PRO_MODEL == "gemini-4-carbon"
     for model in (PrimrModels.FLASH_MODEL, PrimrModels.PRO_MODEL):
         assert "preview" not in model
@@ -74,8 +74,47 @@ def test_hydrogen_and_neon_use_flat_published_standard_rates() -> None:
     assert neon.price_change_date is None
     assert hydrogen.standard_rates(date(2026, 12, 4)) == (1.5, 7.5, 0.075)
     assert neon.standard_rates(date(2026, 12, 4)) == (3.0, 15.0, 0.15)
-    assert PrimrModels.FLASH_MODEL == "gemini-3.8-flash"
+    assert PrimrModels.FLASH_MODEL == "gemini-4-hydrogen"
     assert PrimrModels.PRO_MODEL == "gemini-4-carbon"
+
+
+def test_hydrogen_rejects_minimal_thinking_and_matches_2027_rates() -> None:
+    from primr.ai.genai_factory import supported_thinking_levels
+    from primr.ai.providers.gemini import GeminiProvider
+
+    assert "minimal" not in supported_thinking_levels("gemini-4-hydrogen")
+    assert "low" in supported_thinking_levels("gemini-4-hydrogen")
+    provider = GeminiProvider()
+    provider._client = MagicMock()
+    with pytest.raises(ValueError, match="thinking_level"):
+        provider.chat(
+            [{"role": "user", "content": "ExampleCo"}],
+            model="gemini-4-hydrogen",
+            thinking_level="minimal",
+            retries=0,
+        )
+    provider._client.models.generate_content.assert_not_called()
+
+    breakdown = PrimrModels.calculate_cost_breakdown(
+        "gemini-4-hydrogen",
+        1_000_000,
+        1_000_000,
+        cached_input_tokens=500_000,
+        pricing_date=date(2027, 1, 1),
+    )
+    assert breakdown.input_rate_per_million == pytest.approx(1.50)
+    assert breakdown.output_rate_per_million == pytest.approx(7.50)
+    assert breakdown.cached_input_rate_per_million == pytest.approx(0.075)
+
+
+def test_flash_model_stays_reversible_via_env_override(monkeypatch) -> None:
+    from primr.ai.stage_routing import stage_model_for_pricing
+
+    for key in ("XAI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key-for-ci-tests")
+    monkeypatch.setenv("PRIMR_GEMINI_UTILITY_MODEL", "gemini-3.8-flash")
+    assert stage_model_for_pricing("fast.scrape_summary", "scraping") == "gemini-3.8-flash"
 
 
 def test_argon_shutdown_quotes_carbon_and_rejects_new_requests() -> None:

@@ -77,7 +77,7 @@ ANALYSIS_FALLBACK_CHAIN = FallbackChain(
         PrimrModels.GROK_MODEL,  # grok-4.7 (default primary)
         ModelRegistry.ANTHROPIC_SONNET_5_5.name,  # Anthropic cross-provider fallback
         ModelRegistry.OPENAI_GPT_6_1_TERRA.name,  # OpenAI cross-provider fallback
-        PrimrModels.FLASH_MODEL,  # gemini-3.8-flash (last resort)
+        PrimrModels.FLASH_MODEL,  # gemini-4-hydrogen (last resort)
     ),
 )
 

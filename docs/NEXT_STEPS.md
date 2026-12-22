@@ -40,6 +40,11 @@ product.
 
 ## Current executable card
 
+A scheduled maintenance patch executes the planned 2027-01-01
+`DEFAULT_FLASH_MODEL` promotion from `gemini-3.8-flash` to `gemini-4-hydrogen`
+(#410, moving the static xAI+Gemini estimate to ~$1.14 / ~$1.33 with AI
+Strategy; reversible via `AI_FAST_MODEL` / `PRIMR_GEMINI_UTILITY_MODEL` or
+reverting `DEFAULT_FLASH_MODEL`). That patch does not finish the Overview read.
 v1.39.51 records a body-free run pointer for companies the operator already
 tracks, adds `primr memory clear`, lets skill packs take `--strategy-report`
 and `--opportunity-links` with no extra model spend, and fills `--execs` from

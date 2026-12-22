@@ -901,7 +901,11 @@ class TestCheckModelLifecycle:
 
         from primr.ai.model_shutdowns import upcoming_registry_lifecycle_notices
 
-        notices = upcoming_registry_lifecycle_notices(today=date(2026, 12, 15))
+        with patch(
+            "primr.ai.model_shutdowns._active_default_model_names",
+            return_value={"gemini-3.8-flash", "gemini-4-carbon"},
+        ):
+            notices = upcoming_registry_lifecycle_notices(today=date(2026, 12, 15))
         models = {(n.model, n.kind, n.is_active_default) for n in notices}
         assert ("gemini-3.8-flash", "price_change", True) in models
         assert ("google/gemini-3.7-flash", "expiration", False) in models
@@ -964,14 +968,18 @@ class TestCheckModelLifecycle:
 
         from primr.ai.model_shutdowns import upcoming_registry_lifecycle_notices
 
-        google_only = upcoming_registry_lifecycle_notices(
-            today=date(2026, 12, 15), providers={"google"}
-        )
+        with patch(
+            "primr.ai.model_shutdowns._active_default_model_names",
+            return_value={"gemini-3.8-flash", "gemini-4-carbon"},
+        ):
+            google_only = upcoming_registry_lifecycle_notices(
+                today=date(2026, 12, 15), providers={"google"}
+            )
+            openrouter_only = upcoming_registry_lifecycle_notices(
+                today=date(2026, 12, 15), providers={"openrouter"}
+            )
         assert all(n.provider == "google" for n in google_only)
         assert any(n.model == "gemini-3.8-flash" for n in google_only)
 
-        openrouter_only = upcoming_registry_lifecycle_notices(
-            today=date(2026, 12, 15), providers={"openrouter"}
-        )
         assert all(n.provider == "openrouter" for n in openrouter_only)
         assert any(n.model == "google/gemini-3.7-flash" for n in openrouter_only)

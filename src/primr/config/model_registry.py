@@ -544,7 +544,7 @@ class ModelRegistry:
 
 # Runtime defaults live with the registry data so settings and pricing can
 # depend on one leaf module without depending on each other.
-DEFAULT_FLASH_MODEL = ModelRegistry.GEMINI_3_8_FLASH.name
+DEFAULT_FLASH_MODEL = ModelRegistry.GEMINI_4_HYDROGEN.name
 DEFAULT_PRO_MODEL = ModelRegistry.GEMINI_4_CARBON.name
 
 # Retired Grok 4.1 Fast ids. The stored rows keep the historical list price.

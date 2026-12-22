@@ -99,7 +99,7 @@ def build_gemini_models() -> dict[str, ModelConfig]:
     )
 
     # GEMINI 3.5 FLASH-LITE - Successor to 3.1 Flash-Lite (GA July 21, 2026)
-    # USE FOR: the Gemini writing default. Utility stays on Gemini 3.8 Flash.
+    # USE FOR: the Gemini writing default. Utility uses Gemini 4 Hydrogen.
     # $0.30 input / $2.50 output per 1M tokens. Cached input $0.03.
     # Context: 1M, Output: 65k. Rechecked 2026-11-02.
     models["GEMINI_3_5_FLASH_LITE"] = ModelConfig(
@@ -389,7 +389,7 @@ def build_gemini_models() -> dict[str, ModelConfig]:
     )
     # GA 2026-11-12. Model page and pricing page checked 2026-12-04.
     # Standard $1.50/$7.50, implicit cache $0.075. The standard table has
-    # no later rate change. Flash stays gemini-3.8-flash.
+    # no later rate change. Promoted to DEFAULT_FLASH_MODEL for 2027-01-01 parity.
     models["GEMINI_4_HYDROGEN"] = ModelConfig(
         name="gemini-4-hydrogen",
         display_name="Gemini 4 Hydrogen",
