@@ -177,20 +177,29 @@ def _check_search_connectivity(all_passed: bool, warnings_count: int) -> tuple[b
             all_passed = False
         return all_passed, warnings_count
 
-    try:
-        from ddgs import DDGS
+    from primr.data.search_utils import probe_search_engine
 
-        results = DDGS().text("test", max_results=1)
-    except Exception as exc:
-        if _is_offline_error(exc):
-            return all_passed, _report_offline_search(warnings_count)
-        console.error(f"Web search check failed: {exc}")
-        return False, warnings_count
-    if results:
-        console.ok("Web search working (no API key needed)")
+    outcome = probe_search_engine("test")
+    if outcome.status == "ok":
+        engine_label = f" via {outcome.engines[0]}" if outcome.engines else ""
+        console.ok(f"Web search working{engine_label} (no API key needed)")
         return all_passed, warnings_count
-    console.warn("Web search returned no results for test query")
-    return all_passed, warnings_count + 1
+    if outcome.status == "timeout" or (
+        outcome.error
+        and (
+            _is_offline_error(RuntimeError(outcome.error))
+            or any(
+                k in outcome.error.lower()
+                for k in ("connectionerror", "connecterror", "timeout", "dns")
+            )
+        )
+    ):
+        return all_passed, _report_offline_search(warnings_count)
+    if outcome.status == "empty":
+        console.warn("Web search returned no results for test query")
+        return all_passed, warnings_count + 1
+    console.error(f"Web search check failed ({outcome.status}): {outcome.error or 'unknown error'}")
+    return False, warnings_count
 
 
 def _check_provider_availability(warnings_count: int) -> int:
