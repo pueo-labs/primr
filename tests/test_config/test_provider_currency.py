@@ -173,7 +173,7 @@ def test_current_bedrock_claude_payload_omits_invalid_sampling(model):
 
 
 def test_defaults_track_the_current_provider_flagships():
-    assert PrimrModels.FLASH_MODEL == "gemini-3.8-flash"
+    assert PrimrModels.FLASH_MODEL == "gemini-4-hydrogen"
     assert PrimrModels.PRO_MODEL == "gemini-4-carbon"
     assert PrimrModels.get_grok_models(GrokTier.MAX) == ("grok-4.7", "grok-4.7")
 
@@ -222,8 +222,9 @@ def test_gateway_snapshot_rates_and_scheduled_ceilings(model, rates):
     config = PrimrModels.get_model_config(model)
     assert config is not None
     assert config.standard_rates(date(2026, 10, 22)) == rates
+    expected_in, expected_out, _ = config.standard_rates()
     policy = _provider_policy(model)
-    assert policy["max_price"] == {"prompt": rates[0], "completion": rates[1]}
+    assert policy["max_price"] == {"prompt": expected_in, "completion": expected_out}
 
 
 def test_gpt_56_sol_list_rate_follows_the_published_guarantee():
@@ -269,7 +270,7 @@ def test_gpt_56_sol_list_rate_follows_the_published_guarantee():
     )
     assert promo_ceiling.input_rate_per_million == pytest.approx(10)
     assert listed_ceiling.input_rate_per_million == pytest.approx(12.5)
-    assert PrimrModels.FLASH_MODEL == "gemini-3.8-flash"
+    assert PrimrModels.FLASH_MODEL == "gemini-4-hydrogen"
     assert PrimrModels.PRO_MODEL == "gemini-4-carbon"
     assert PrimrModels.is_latest_model("gpt-6.2-astra")
     assert PrimrModels.is_latest_model("gpt-6.2-sol")

@@ -357,7 +357,7 @@ routes by default and prices its registered model recipe directly.
 |------|--------|---------------|--------|-------|
 | scrape | ~$0.03 | -- | DuckDuckGo default | ~$0.03 |
 | deep | Sequential Flash writing and strategy included | ~$2.50 planning point | -- | ~$5.54 with one integrated AI Strategy; ~$3.04 base |
-| full, xAI plus Gemini | provider-token based | -- | DuckDuckGo default | ~$1.26 with one integrated AI Strategy |
+| full, xAI plus Gemini | provider-token based | -- | DuckDuckGo default | ~$1.33 with one integrated AI Strategy |
 | full, xAI only | provider-token based | -- | DuckDuckGo default | ~$5.21 with one integrated AI Strategy |
 | full, OpenRouter default | provider-token based | -- | DuckDuckGo default | ~$0.39 with one integrated AI Strategy on the current static plan; cache savings and credit-purchase fees excluded |
 | premium | Structured collection, sequential Flash writing, and strategy included | ~$2.50 planning point | DuckDuckGo default | ~$6.69 with one integrated AI Strategy |

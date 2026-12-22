@@ -300,8 +300,9 @@ class TestCurrentGeminiCandidates:
         assert config.cost_per_1m_input_tokens_cached == 0.03
 
     def test_latest_stable_gemini_models_are_production_defaults(self) -> None:
+        assert PrimrModels.is_latest_model("gemini-4-hydrogen")
         assert PrimrModels.is_latest_model("gemini-3.8-flash")
-        assert PrimrModels.FLASH_MODEL == "gemini-3.8-flash"
+        assert PrimrModels.FLASH_MODEL == "gemini-4-hydrogen"
         assert PrimrModels.PRO_MODEL == "gemini-4-carbon"
 
     @pytest.mark.parametrize("model", ["gemini-3.6-flash", "gemini-3.7-flash"])

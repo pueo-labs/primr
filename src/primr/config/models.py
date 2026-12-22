@@ -188,7 +188,9 @@ class PrimrModels:
     # =========================================================================
     # PRIMARY MODELS - UPDATE THESE TO CHANGE MODELS GLOBALLY
     # =========================================================================
-    FLASH_MODEL = DEFAULT_FLASH_MODEL  # Gemini 3.8 Flash - $0.75/$3.75 per 1M through 2026-12-31
+    FLASH_MODEL = (
+        DEFAULT_FLASH_MODEL  # Gemini 4 Hydrogen - $1.50/$7.50 per 1M (planned 2027-01-01 default)
+    )
     PRO_MODEL = DEFAULT_PRO_MODEL  # Gemini 4 Carbon - $4/$20 per 1M since 2026-12-01
     DEEP_RESEARCH_AGENT = ModelRegistry.DEEP_RESEARCH_AGENT  # Autonomous 12+ page reports
 

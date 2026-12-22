@@ -1025,8 +1025,8 @@ class TestGrokTier:
 
     def test_hybrid_tier_cost_range_with_gemini(self, monkeypatch):
         """Hybrid tier with GEMINI_API_KEY set: writing uses the current Gemini
-        writing model. This call prices the base plan, about $1.08, and stays
-        under $2. The same plan with the AI Strategy is about $1.26."""
+        writing model. This call prices the base plan, about $1.14, and stays
+        under $2. The same plan with the AI Strategy is about $1.33."""
         monkeypatch.setenv("GEMINI_API_KEY", "fake-test-key")
         monkeypatch.setenv("XAI_API_KEY", "fake-test-key")
         est = estimate_cost("complete", fast_mode=True, use_historical=False, grok_tier="hybrid")

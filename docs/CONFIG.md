@@ -46,7 +46,7 @@ Google closed the Custom Search JSON API to new customers and retires it on
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `AI_RESEARCH_MODEL` | Legacy Gemini-backed research model override | `gemini-3.8-flash` |
+| `AI_RESEARCH_MODEL` | Legacy Gemini-backed research model override | `gemini-4-hydrogen` |
 | `AI_REPORT_MODEL` | Legacy Gemini-backed report model override | `gemini-4-carbon` |
 | `AI_FAST_MODEL` | Direct Gemini fast/utility model override | unset |
 | `AI_REASONING_MODEL` | Direct Gemini reasoning model override (also used by pilot judge) | unset |
@@ -69,12 +69,12 @@ Google closed the Custom Search JSON API to new customers and retires it on
 | `PRIMR_OPENROUTER_MAX_OUTPUT_TOKENS` | Declared custom OpenRouter model output limit. | `16384` |
 
 Note: Legacy Gemini model override variables are still supported for Gemini-backed stages. Provider-aware routing otherwise uses the model registry and configured provider keys. Current Gemini defaults:
-- `gemini-3.8-flash` - Current stable Flash model; the default for legacy Gemini paths
+- `gemini-4-hydrogen` - Current stable Flash default for legacy Gemini paths (promoted for 2027-01-01 rate parity; `gemini-3.8-flash` remains registered and selectable via `AI_FAST_MODEL` / `PRIMR_GEMINI_UTILITY_MODEL`)
 - `gemini-4-carbon` - Strongest current Gemini 4 model; the default Gemini reasoning model ($4/$20 per 1M tokens as of 2026-12-01).
 
 Superseded model ids stay in the registry for historical quotes and are rejected for new requests. Cost estimates (`--dry-run`) use the selected model's published rates. Model IDs marked unavailable in the registry are not supported override targets.
 
-Gemini 3.8 Flash is the Flash default and Gemini 3.5 Flash-Lite is the lite default. Primr omits sampling controls on current Gemini 4 and Claude adaptive-thinking request paths and keeps thinking levels explicit. Gemini 3.8 Flash registry prices switch from Google's introductory rates to the published January 1, 2027 rates by pricing date, so future dry-runs do not silently underquote.
+Gemini 4 Hydrogen is the Flash default (promoted for 2027-01-01 rate parity; revert by setting `AI_FAST_MODEL=gemini-3.8-flash` / `PRIMR_GEMINI_UTILITY_MODEL=gemini-3.8-flash` or reverting `DEFAULT_FLASH_MODEL` in `model_registry.py`) and Gemini 3.5 Flash-Lite is the lite default. Primr omits sampling controls on current Gemini 4 and Claude adaptive-thinking request paths and keeps thinking levels explicit. Gemini 3.8 Flash registry prices switch from Google's introductory rates to the published January 1, 2027 rates by pricing date, so future dry-runs do not silently underquote.
 See Google's [latest-model migration guide](https://ai.google.dev/gemini-api/docs/latest-model)
 and [pricing page](https://ai.google.dev/gemini-api/docs/pricing).
 
@@ -290,7 +290,7 @@ Controls AI model behavior.
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `research_model` | str | `gemini-3.8-flash` | Legacy Gemini-backed research model override |
+| `research_model` | str | `gemini-4-hydrogen` | Legacy Gemini-backed research model override |
 | `report_model` | str | `gemini-4-carbon` | Legacy Gemini-backed report model override |
 | `max_retries` | int | 3 | Maximum retry attempts |
 | `grade_threshold` | int | 70 | Quality threshold (0-100) |
@@ -375,9 +375,9 @@ Controls cost estimation. Prices are per 1 million tokens.
 These legacy settings are not the whole estimator for modern routed runs. The
 current default estimate comes from provider routing and strategy settings:
 with xAI plus Gemini configured, the default Strategic Overview plus one
-platform-neutral AI Strategy is typically around `$1.26`; an explicitly
+platform-neutral AI Strategy is typically around `$1.33`; an explicitly
 requested two-platform strategy is typically around `$1.45`; and
-`--no-ai-strategy` is typically around `$1.08`. XAI-only defaults remain
+`--no-ai-strategy` is typically around `$1.14`. XAI-only defaults remain
 on the higher legacy path.
 Always use `primr --dry-run` as the source of truth.
 
