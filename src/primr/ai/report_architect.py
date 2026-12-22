@@ -239,7 +239,10 @@ class MasterArchitect:
         prompt = self._build_planning_prompt(company_name, context_summary)
 
         try:
-            from primr.ai.genai_factory import accepts_sampling_parameters
+            from primr.ai.genai_factory import (
+                accepts_sampling_parameters,
+                gemini_cache_control_opt_out,
+            )
             from primr.utils.model_policy import require_model_calls_allowed
 
             require_model_calls_allowed("report architect planning")
@@ -249,6 +252,9 @@ class MasterArchitect:
             }
             if accepts_sampling_parameters(self.PLANNING_MODEL):
                 plan_config["temperature"] = 0.3
+            cache_control = gemini_cache_control_opt_out(self.PLANNING_MODEL)
+            if cache_control is not None:
+                plan_config["cache_control"] = cache_control
             # Call fast model for planning
             response = self._client.models.generate_content(
                 model=self.PLANNING_MODEL,

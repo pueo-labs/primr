@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Account for paid Gemini 4 implicit cache writes (1.25x base input starting
+  2027-01-12) before they apply (#411): raise `google-genai>=3.9.0` (matches
+  `uv.lock`), add dated `write_ceiling_change_date` and scheduled 1.25x write
+  ceilings on `gemini-4-carbon`, `gemini-4-neon`, and `gemini-4-hydrogen`, make
+  `cache_write_estimate_notes` date-aware, skip fake base-rate notices in
+  `scheduled_price_change_notes`, disclose Deep Research agent cache-write
+  uncertainty, and send per-request `cache_control` opt-outs on direct Gemini 4
+  `generateContent` (`OFF`) and non-agent Interactions `model=` (`{"mode":
+  "off"}`) requests outside Vertex mode.
 - Demote deprecated Google Custom Search JSON API guidance ahead of its
   2027-01-01 retirement (#407): stop warning default users to add
   `SEARCH_API_KEY` or `SEARCH_ENGINE_ID`, emit a sunset advisory in

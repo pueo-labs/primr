@@ -44,6 +44,11 @@ class ModelConfig:
     cost_per_1m_input_tokens_cached_high_after: float | None = None
     cost_per_1m_input_tokens_write_ceiling_after: float | None = None
     cost_per_1m_input_tokens_write_ceiling_high_after: float | None = None
+    # Separate schedule for providers (such as Gemini 4 on 2027-01-12) that
+    # start charging cache writes on a different date than base-rate changes.
+    write_ceiling_change_date: date | None = None
+    cost_per_1m_input_tokens_write_ceiling_scheduled: float | None = None
+    cost_per_1m_input_tokens_write_ceiling_high_scheduled: float | None = None
     available: bool = True
 
     def require_not_expired(self, on_date: date | None = None) -> None:
@@ -138,8 +143,16 @@ class ModelConfig:
         self, *, tier_applied: bool, pricing_date: date | None = None
     ) -> float | None:
         """Return the conservative cache-write ceiling for a date and tier."""
+        effective_date = pricing_date or datetime.now(UTC).date()
         if (
-            self.price_change_in_effect(pricing_date)
+            self.write_ceiling_change_date is not None
+            and effective_date >= self.write_ceiling_change_date
+            and self.cost_per_1m_input_tokens_write_ceiling_scheduled is not None
+        ):
+            short_ceiling = self.cost_per_1m_input_tokens_write_ceiling_scheduled
+            long_ceiling = self.cost_per_1m_input_tokens_write_ceiling_high_scheduled
+        elif (
+            self.price_change_in_effect(effective_date)
             and self.cost_per_1m_input_tokens_write_ceiling_after is not None
         ):
             short_ceiling = self.cost_per_1m_input_tokens_write_ceiling_after

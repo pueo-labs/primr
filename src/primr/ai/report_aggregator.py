@@ -330,7 +330,10 @@ Document:
 """
 
         try:
-            from primr.ai.genai_factory import accepts_sampling_parameters
+            from primr.ai.genai_factory import (
+                accepts_sampling_parameters,
+                gemini_cache_control_opt_out,
+            )
             from primr.utils.model_policy import require_model_calls_allowed
 
             require_model_calls_allowed("report aggregator smoothing")
@@ -338,6 +341,9 @@ Document:
             smooth_config: types.GenerateContentConfigDict = (
                 {"temperature": 0.2} if accepts_sampling_parameters(self.SMOOTHING_MODEL) else {}
             )
+            cache_control = gemini_cache_control_opt_out(self.SMOOTHING_MODEL)
+            if cache_control is not None:
+                smooth_config["cache_control"] = cache_control
             response = self._client.models.generate_content(
                 model=self.SMOOTHING_MODEL, contents=prompt, config=smooth_config
             )

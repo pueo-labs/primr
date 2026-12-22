@@ -31,7 +31,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
-from primr.ai.genai_factory import default_genai_http_options
+from primr.ai import genai_factory as _gf
 from primr.utils.model_policy import require_model_calls_allowed
 
 try:
@@ -305,7 +305,7 @@ class DeepResearchClient:
         settings = get_settings()
         self._api_key = api_key or settings.api.gemini_key
         self._client = genai.Client(
-            api_key=self._api_key, http_options=default_genai_http_options()
+            api_key=self._api_key, http_options=_gf.default_genai_http_options()
         )
         logger.debug("Deep Research client initialized")
 
@@ -1749,7 +1749,7 @@ class DeepResearchOrchestrator:
         settings = get_settings()
         self._api_key = api_key or settings.api.gemini_key
         self._client = genai.Client(
-            api_key=self._api_key, http_options=default_genai_http_options()
+            api_key=self._api_key, http_options=_gf.default_genai_http_options()
         )
         self._prompt_builder = ConsultingPromptBuilder()  # Legacy, kept for compatibility
         self._store_manager = FileSearchStoreManager(api_key=api_key)
@@ -3000,13 +3000,12 @@ use a descriptive subtitle if needed."""
                 f"Follow-up call with previous_interaction_id: {previous_interaction_id[:20]}..."
             )
 
-            # Use Pro model for follow-up (faster, no Deep Research rate limits)
-            # The previous_interaction_id provides context from the original research
             from primr.config.models import PrimrModels
 
-            interaction = self._client.interactions.create(
-                input=prompt,
+            interaction = _gf.create_model_interaction_with_cache_opt_out(
+                self._client,
                 model=PrimrModels.PRO_MODEL,
+                input=prompt,
                 previous_interaction_id=previous_interaction_id,
             )
 
@@ -3079,12 +3078,10 @@ use a descriptive subtitle if needed."""
         try:
             logger.debug("Direct Flash generation (fallback mode)...")
 
-            # Use Flash model for direct generation (fast, intelligent)
             from primr.config.models import PrimrModels
 
-            response = self._client.models.generate_content(
-                model=PrimrModels.FLASH_MODEL,
-                contents=prompt,
+            response = _gf.generate_content_with_cache_opt_out(
+                self._client, model=PrimrModels.FLASH_MODEL, contents=prompt
             )
             from primr.ai.llm import record_gemini_response_usage
 
@@ -3528,7 +3525,7 @@ class FileSearchStoreManager:
         settings = get_settings()
         self._api_key = api_key or settings.api.gemini_key
         self._client = genai.Client(
-            api_key=self._api_key, http_options=default_genai_http_options()
+            api_key=self._api_key, http_options=_gf.default_genai_http_options()
         )
         logger.debug("FileSearchStoreManager initialized")
 

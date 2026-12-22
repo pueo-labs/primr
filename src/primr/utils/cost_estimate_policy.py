@@ -80,44 +80,80 @@ def vendor_refresh_notes(refresh_tasks: int, *, lite: bool = False) -> list[str]
     return [f"Includes {refresh_tasks} explicitly requested vendor research refresh task(s)"]
 
 
-def cache_write_estimate_notes(model_names: Sequence[str | None]) -> list[str]:
+def cache_write_estimate_notes(
+    model_names: Sequence[str | None], today: date | None = None, *, dr_tasks: int = 0
+) -> list[str]:
     """Disclose published write-price allowances without claiming exact billing."""
     from primr.config.models import PrimrModels
 
+    effective = today or datetime.now(UTC).date()
+    notes: list[str] = []
     if any(
         (config := PrimrModels.get_model_config(name)) is not None
-        and config.cost_per_1m_input_tokens_write_ceiling is not None
+        and config.write_ceiling(tier_applied=False, pricing_date=effective) is not None
         for name in model_names
         if name is not None
     ):
-        return [
+        notes.append(
             "Input estimates include published cache-write price ceilings; actual provider billing can be lower."
+        )
+    notes.extend(deep_research_cache_write_notes(dr_tasks, today=effective))
+    return notes
+
+
+def deep_research_cache_write_notes(dr_tasks: int, today: date | None = None) -> list[str]:
+    """Disclose Gemini 4 cache-write billing uncertainty on Deep Research agent calls."""
+    if dr_tasks <= 0:
+        return []
+    effective = today or datetime.now(UTC).date()
+    if effective >= date(2027, 1, 12):
+        return [
+            "Deep Research agent calls cannot send cache_control; paid Gemini 4 "
+            "cache-write billing (1.25x input) may apply unless exempt."
         ]
-    return []
+    return [
+        "Starting 2027-01-12, paid Gemini 4 cache writes (1.25x input) may apply to "
+        "Deep Research agent calls (which cannot send cache_control) unless exempt."
+    ]
 
 
 def scheduled_price_change_notes(
     model_names: Sequence[str | None], today: date | None = None
 ) -> list[str]:
-    """Disclose published rate changes that a later run would be billed at."""
+    """Disclose published rate and cache-write changes effective after today."""
     from primr.config.models import PrimrModels
 
     effective = today or datetime.now(UTC).date()
     notes: list[str] = []
     for name in dict.fromkeys(name for name in model_names if name is not None):
         config = PrimrModels.get_model_config(name)
-        if (
-            config is None
-            or config.price_change_date is None
-            or config.price_change_date <= effective
-            or config.cost_per_1m_input_tokens_after is None
-            or config.cost_per_1m_output_tokens_after is None
-        ):
+        if config is None:
             continue
-        notes.append(
-            f"{config.display_name} rates change on {config.price_change_date.isoformat()} "
-            f"to ${config.cost_per_1m_input_tokens_after:g}/"
-            f"${config.cost_per_1m_output_tokens_after:g} per 1M tokens; "
-            "this estimate uses today's rates, so re-estimate after that date."
-        )
+        if (
+            config.price_change_date is not None
+            and config.price_change_date > effective
+            and config.cost_per_1m_input_tokens_after is not None
+            and config.cost_per_1m_output_tokens_after is not None
+            and (
+                config.cost_per_1m_input_tokens_after != config.cost_per_1m_input_tokens
+                or config.cost_per_1m_output_tokens_after != config.cost_per_1m_output_tokens
+            )
+        ):
+            notes.append(
+                f"{config.display_name} rates change on {config.price_change_date.isoformat()} "
+                f"to ${config.cost_per_1m_input_tokens_after:g}/"
+                f"${config.cost_per_1m_output_tokens_after:g} per 1M tokens; "
+                "this estimate uses today's rates, so re-estimate after that date."
+            )
+        if (
+            config.write_ceiling_change_date is not None
+            and config.write_ceiling_change_date > effective
+            and config.cost_per_1m_input_tokens_write_ceiling_scheduled is not None
+        ):
+            notes.append(
+                f"{config.display_name} cache writes start billing on "
+                f"{config.write_ceiling_change_date.isoformat()} at up to "
+                f"${config.cost_per_1m_input_tokens_write_ceiling_scheduled:g} per 1M input "
+                "tokens unless opted out; re-estimate on or after that date."
+            )
     return notes

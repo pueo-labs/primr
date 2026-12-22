@@ -193,10 +193,16 @@ Return the extracted text in a clean, readable format with proper paragraph brea
             {"inline_data": {"mime_type": "image/png", "data": screenshot_b64}},
         ]
 
-        response = client.models.generate_content(
-            model=settings.ai.flash_model,
-            contents=contents,
-        )
+        from primr.ai.genai_factory import gemini_cache_control_opt_out
+
+        gen_kwargs: dict[str, Any] = {
+            "model": settings.ai.flash_model,
+            "contents": contents,
+        }
+        cache_control = gemini_cache_control_opt_out(settings.ai.flash_model)
+        if cache_control is not None:
+            gen_kwargs["config"] = {"cache_control": cache_control}
+        response = client.models.generate_content(**gen_kwargs)
 
         extracted_text = response.text.strip() if response.text else ""
         elapsed_ms = (time.time() - start_time) * 1000

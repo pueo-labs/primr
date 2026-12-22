@@ -7,7 +7,7 @@ from typing import Any
 
 from google import genai
 
-from primr.ai.genai_factory import default_genai_http_options
+from primr.ai.genai_factory import default_genai_http_options, gemini_cache_control_opt_out
 from primr.config.config import GEMINI_API_KEY, MAX_RETRIES
 from primr.config.env import load_primr_env
 from primr.config.models import PrimrModels
@@ -29,9 +29,14 @@ def generate_ai_response(prompt, retries=MAX_RETRIES, min_length=200):
 
     while attempt < retries:
         try:
-            response = _client.models.generate_content(
-                model=PrimrModels.FAST_MODEL, contents=prompt
-            )
+            gen_kwargs: dict[str, Any] = {
+                "model": PrimrModels.FAST_MODEL,
+                "contents": prompt,
+            }
+            cache_control = gemini_cache_control_opt_out(PrimrModels.FAST_MODEL)
+            if cache_control is not None:
+                gen_kwargs["config"] = {"cache_control": cache_control}
+            response = _client.models.generate_content(**gen_kwargs)
 
             if not response or not hasattr(response, "text"):
                 raise ValueError("AI response is invalid or missing text attribute.")

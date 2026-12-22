@@ -28,6 +28,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 
 from primr.ai.genai_factory import default_genai_http_options
 from primr.config.config import OUTPUT_DIR
@@ -687,14 +688,19 @@ Write the **{section["title"]}** section now:"""
         self._api_call_count += 1
 
         try:
+            from primr.ai.genai_factory import gemini_cache_control_opt_out
             from primr.config.models import PrimrModels
             from primr.utils.model_policy import require_model_calls_allowed
 
             require_model_calls_allowed("accordion flash write")
-            response = self._client.models.generate_content(
-                model=PrimrModels.FLASH_MODEL,
-                contents=prompt,
-            )
+            gen_kwargs: dict[str, Any] = {
+                "model": PrimrModels.FLASH_MODEL,
+                "contents": prompt,
+            }
+            cache_control = gemini_cache_control_opt_out(PrimrModels.FLASH_MODEL)
+            if cache_control is not None:
+                gen_kwargs["config"] = {"cache_control": cache_control}
+            response = self._client.models.generate_content(**gen_kwargs)
             from primr.ai.llm import record_gemini_response_usage
 
             record_gemini_response_usage(PrimrModels.FLASH_MODEL, response)
