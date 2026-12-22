@@ -175,7 +175,7 @@ def run_keys(args: list[str] | None) -> int:
                     )
             else:
                 console.state_row(env_name, "not set", purpose, label_width=24)
-        console.wrapped('Next: primr prep "ExampleCo" https://example.co --dry-run')
+        console.wrapped('Next: primr prep "ExampleCo" https://example.com --dry-run')
         return 0
 
     if parsed.action == "set":

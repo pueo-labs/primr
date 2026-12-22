@@ -60,7 +60,7 @@ class TestAPIKeysConfig:
 
             assert len(errors) == 1
             assert "MODEL_PROVIDER_API_KEY" in errors[0].field
-            assert 'primr prep "ExampleCo" https://example.co' in errors[0].suggestion
+            assert 'primr prep "ExampleCo" https://example.com' in errors[0].suggestion
             assert "$0" in errors[0].suggestion
             assert "primr draft --local BUNDLE --dry-run" in errors[0].suggestion
             assert "primr keys set gemini" in errors[0].suggestion
@@ -85,6 +85,7 @@ class TestAPIKeysConfig:
             assert 'primr prep "Acme Widgets" https://acme-widgets.example' in errors[0].suggestion
             assert "ExampleCo" not in errors[0].suggestion
             assert "https://example.co" not in errors[0].suggestion
+            assert "https://example.com" not in errors[0].suggestion
 
     def test_missing_key_suggestion_quotes_shell_metacharacters(self):
         """Shell-sensitive company names and URLs must be quoted safely."""
@@ -121,7 +122,39 @@ class TestAPIKeysConfig:
             '$0 now: primr prep "Acme Widgets" https://acme-widgets.example --dry-run' in combined
         )
         assert 'Without a key: primr prep "Acme Widgets" https://acme-widgets.example' in combined
+        assert 'primr prep "ExampleCo" https://example.com' not in combined
         assert 'primr prep "ExampleCo" https://example.co' not in combined
+
+    def test_one_arg_domain_dry_run_suggests_same_host(self, capsys, tmp_path):
+        """One-argument hostname input must suggest https://<host>, never a placeholder."""
+        from primr.cli_help import format_prep_command
+        from primr.core.cli import main as cli_main
+
+        assert (
+            format_prep_command("acme.example", None, dry_run=True)
+            == 'primr prep "acme.example" https://acme.example --dry-run'
+        )
+        assert (
+            format_prep_command("Acme Corp", None, dry_run=True)
+            == 'primr prep "Acme Corp" <company-website> --dry-run'
+        )
+        assert (
+            format_prep_command(None, None, dry_run=True)
+            == 'primr prep "ExampleCo" https://example.com --dry-run'
+        )
+
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            patch("primr.core.cli.load_primr_env", create=True),
+        ):
+            load_config(project_root=tmp_path)
+            rc = cli_main(["acme.example", "--dry-run"])
+
+        captured = capsys.readouterr()
+        combined = captured.out + captured.err
+        assert rc == 1
+        assert '$0 now: primr prep "acme.example" https://acme.example --dry-run' in combined
+        assert "https://example.co" not in combined
 
     def test_validates_short_api_key(self):
         """Should report error for suspiciously short API key."""

@@ -388,7 +388,7 @@ def _run_init_flow(
     if all_ready:
         console.success_box(
             "Setup complete",
-            'Run: primr "ExampleCo" https://example.co',
+            'Run: primr "ExampleCo" https://example.com',
         )
         return 0
 

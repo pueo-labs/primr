@@ -31,6 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `fast_run_collection` warnings, `_run_state.json`, and `fast_run_summary`,
   and name the answering general engine in `primr doctor`.
 
+### Fixed
+
+- One-argument dry runs (such as `primr acme.example --dry-run`) now suggest
+  `primr prep` against `https://<host>` for bare hostnames or
+  `<company-website>` for non-host names instead of the placeholder domain, and
+  CLI help and hints use RFC 2606 `example.com` (#399).
+
 ### Changed
 
 - Switch Dependabot schedules to daily, bump the CI-pinned `uv` release from
