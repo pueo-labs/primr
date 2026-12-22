@@ -106,6 +106,9 @@ class APIKeysConfig:
     anthropic_api_key: str | None = field(default_factory=lambda: os.getenv("ANTHROPIC_API_KEY"))
     search_api_key: str | None = field(default_factory=lambda: os.getenv("SEARCH_API_KEY"))
     search_engine_id: str | None = field(default_factory=lambda: os.getenv("SEARCH_ENGINE_ID"))
+    search_provider: str = field(
+        default_factory=lambda: os.getenv("SEARCH_PROVIDER", "auto").lower().strip()
+    )
 
     def _model_provider_keys(self) -> dict[str, str | None]:
         return {
@@ -182,23 +185,37 @@ class APIKeysConfig:
                 )
             )
 
-        if not self.search_api_key:
+        if self.search_provider == "google":
             warnings.append(
                 ConfigError(
-                    field="SEARCH_API_KEY",
-                    message="Optional key not set (Google Search disabled)",
-                    suggestion="Add SEARCH_API_KEY for external source validation",
+                    field="SEARCH_PROVIDER",
+                    message=(
+                        "Google Custom Search JSON API is closed to new customers and "
+                        "retires on 2027-01-01"
+                    ),
+                    suggestion=(
+                        "Unset SEARCH_PROVIDER (or set SEARCH_PROVIDER=auto) to use "
+                        "the keyless DuckDuckGo default"
+                    ),
                 )
             )
+            if not self.search_api_key:
+                warnings.append(
+                    ConfigError(
+                        field="SEARCH_API_KEY",
+                        message="Missing legacy key for SEARCH_PROVIDER=google (retires 2027-01-01)",
+                        suggestion="Unset SEARCH_PROVIDER to use the keyless DuckDuckGo default",
+                    )
+                )
 
-        if not self.search_engine_id:
-            warnings.append(
-                ConfigError(
-                    field="SEARCH_ENGINE_ID",
-                    message="Optional key not set (Google Search disabled)",
-                    suggestion="Add SEARCH_ENGINE_ID for external source validation",
+            if not self.search_engine_id:
+                warnings.append(
+                    ConfigError(
+                        field="SEARCH_ENGINE_ID",
+                        message="Missing legacy ID for SEARCH_PROVIDER=google (retires 2027-01-01)",
+                        suggestion="Unset SEARCH_PROVIDER to use the keyless DuckDuckGo default",
+                    )
                 )
-            )
 
         return warnings
 

@@ -753,8 +753,11 @@ class TestCheckApiKeysEdgeCases:
         monkeypatch.setenv("SEARCH_PROVIDER", "google")
         monkeypatch.setenv("SEARCH_API_KEY", "x" * 30)
         monkeypatch.delenv("SEARCH_ENGINE_ID", raising=False)
-        all_passed, _ = _check_api_keys(True, 0)
+        with patch("primr.core.cli_doctor.console") as mock_console:
+            all_passed, warnings = _check_api_keys(True, 0)
         assert all_passed is False
+        assert warnings == 1
+        assert any("2027-01-01" in str(call) for call in mock_console.warn.call_args_list)
 
     def test_ddg_empty_results_warns(self, monkeypatch):
         monkeypatch.setenv("GEMINI_API_KEY", "AI" + "x" * 30)

@@ -78,7 +78,10 @@ def get_gemini_api_key() -> str:
 
 def get_search_api_key() -> str:
     """
-    Get Google Search API key, raising if not configured.
+    Get legacy Google Search API key, raising if not configured.
+
+    Google Custom Search JSON API is closed to new customers and retires on
+    2027-01-01. Primr defaults to keyless DuckDuckGo search.
 
     Raises:
         ConfigurationError: If SEARCH_API_KEY is not set
@@ -86,14 +89,21 @@ def get_search_api_key() -> str:
     if not _search_api_key:
         raise ConfigurationError(
             "SEARCH_API_KEY not configured",
-            guidance="Add SEARCH_API_KEY=your_key to your .env file or environment",
+            guidance=(
+                "Google Custom Search JSON API retires on 2027-01-01 and is closed to "
+                "new customers. Unset SEARCH_PROVIDER (or use auto) for keyless "
+                "DuckDuckGo search."
+            ),
         )
     return _search_api_key
 
 
 def get_search_engine_id() -> str:
     """
-    Get Google Search Engine ID, raising if not configured.
+    Get legacy Google Search Engine ID, raising if not configured.
+
+    Google Custom Search JSON API is closed to new customers and retires on
+    2027-01-01. Primr defaults to keyless DuckDuckGo search.
 
     Raises:
         ConfigurationError: If SEARCH_ENGINE_ID is not set
@@ -101,7 +111,11 @@ def get_search_engine_id() -> str:
     if not _search_engine_id:
         raise ConfigurationError(
             "SEARCH_ENGINE_ID not configured",
-            guidance="Add SEARCH_ENGINE_ID=your_id to your .env file or environment",
+            guidance=(
+                "Google Custom Search JSON API retires on 2027-01-01 and is closed to "
+                "new customers. Unset SEARCH_PROVIDER (or use auto) for keyless "
+                "DuckDuckGo search."
+            ),
         )
     return _search_engine_id
 
@@ -141,10 +155,20 @@ def validate_config(include_optional: bool = False) -> ConfigValidationResult:
         errors.append("GEMINI_API_KEY not set")
     if not _xai_api_key:
         warnings.append("XAI_API_KEY not set (recommended for Grok standard mode)")
-    if not _search_api_key:
-        warnings.append("SEARCH_API_KEY not set (optional, for Google Search)")
-    if not _search_engine_id:
-        warnings.append("SEARCH_ENGINE_ID not set (optional, for Google Search)")
+    if os.getenv("SEARCH_PROVIDER", "auto").lower().strip() == "google":
+        warnings.append(
+            "SEARCH_PROVIDER=google uses Google Custom Search JSON API, which is closed "
+            "to new customers and retires on 2027-01-01; unset SEARCH_PROVIDER for "
+            "keyless DuckDuckGo search"
+        )
+        if not _search_api_key:
+            warnings.append(
+                "SEARCH_API_KEY not set (required only for legacy SEARCH_PROVIDER=google)"
+            )
+        if not _search_engine_id:
+            warnings.append(
+                "SEARCH_ENGINE_ID not set (required only for legacy SEARCH_PROVIDER=google)"
+            )
 
     # Check directories are writable (actually test writing)
     for dir_name, dir_path in [

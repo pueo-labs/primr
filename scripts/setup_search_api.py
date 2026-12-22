@@ -1,21 +1,17 @@
 #!/usr/bin/env python3
 """
-Google Custom Search API Setup
+Google Custom Search API Setup (DEPRECATED - retires 2027-01-01)
 
-Provisions the SEARCH_API_KEY and SEARCH_ENGINE_ID needed by Primr,
-using the gcloud CLI and Google APIs.
+Google closed the Custom Search JSON API to new customers and announced its
+retirement on 2027-01-01. Primr uses keyless DuckDuckGo search by default and
+does not require SEARCH_API_KEY or SEARCH_ENGINE_ID.
 
-Steps performed:
-  1. Verify gcloud CLI is available and authenticated
-  2. Enable Custom Search API on the project
-  3. Create a restricted API key (Custom Search only)
-  4. Create a Programmable Search Engine (whole-web)
-  5. Save both values to the Primr user key store
+This script exits with a sunset notice unless --allow-deprecated-google is
+passed explicitly by an existing grandfathered customer.
 
 Usage:
     python scripts/setup_search_api.py
-    python scripts/setup_search_api.py --project primr-485912
-    python scripts/setup_search_api.py --dry-run
+    python scripts/setup_search_api.py --allow-deprecated-google --dry-run
 """
 
 import argparse
@@ -364,7 +360,9 @@ def verify_with_doctor() -> None:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Set up Google Custom Search API for Primr")
+    parser = argparse.ArgumentParser(
+        description="Deprecated Google Custom Search API setup helper (retires 2027-01-01)"
+    )
     parser.add_argument(
         "--project",
         default=DEFAULT_PROJECT,
@@ -380,10 +378,29 @@ def main():
         action="store_true",
         help="Skip Search Engine ID creation (set up API key only)",
     )
+    parser.add_argument(
+        "--allow-deprecated-google",
+        action="store_true",
+        help=(
+            "Proceed anyway for existing grandfathered Google Custom Search customers "
+            "(API retires 2027-01-01)"
+        ),
+    )
     args = parser.parse_args()
 
     print("Primr Search API Setup")
     print("=" * 40)
+
+    if not args.allow_deprecated_google:
+        print(
+            "\nNOTICE: Google closed the Custom Search JSON API to new customers and\n"
+            "announced its retirement on 2027-01-01.\n"
+            "Primr uses keyless DuckDuckGo search by default and does not need\n"
+            "SEARCH_API_KEY or SEARCH_ENGINE_ID.\n"
+            "\nNo changes were made. Remove SEARCH_PROVIDER=google if set.\n"
+            "Existing grandfathered customers may pass --allow-deprecated-google."
+        )
+        return 0
 
     if args.dry_run:
         print("(DRY RUN - no changes will be made)\n")

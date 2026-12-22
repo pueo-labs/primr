@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Demote deprecated Google Custom Search JSON API guidance ahead of its
+  2027-01-01 retirement (#407): stop warning default users to add
+  `SEARCH_API_KEY` or `SEARCH_ENGINE_ID`, emit a sunset advisory in
+  `primr doctor` and config validation when `SEARCH_PROVIDER=google`, update
+  MCP `primr://research/modes` `search_defaults` with deprecation and sunset
+  metadata, make `scripts/setup_search_api.py` exit with a sunset notice unless
+  `--allow-deprecated-google` is passed, and update `docs/API.md`,
+  `docs/API_KEYS.md`, and `docs/CONFIG.md`.
+
 ## [1.39.51] - 2026-12-16
 
 ### Added

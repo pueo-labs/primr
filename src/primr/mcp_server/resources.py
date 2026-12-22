@@ -775,7 +775,9 @@ def _read_research_modes() -> list[ReadResourceContents]:
         "search_defaults": {
             "provider": "duckduckgo",
             "search_api_key_required": False,
-            "google_custom_search_optional": True,
+            "google_custom_search_optional": False,
+            "google_custom_search_deprecated": True,
+            "google_custom_search_sunset_date": "2027-01-01",
         },
         "modes": [
             {

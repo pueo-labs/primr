@@ -24,10 +24,10 @@ Grok + Gemini is the measured default, but it is not the only supported provider
 | `OLLAMA_API_KEY` | Optional local/OpenAI-compatible endpoint key; Ollama uses `ollama` by default | Local runtime |
 | `AZURE_OPENAI_API_KEY` + `AZURE_OPENAI_BASE_URL`/`AZURE_OPENAI_ENDPOINT` | Microsoft Foundry / Azure OpenAI via the OpenAI-compatible `/openai/v1/` endpoint (Phi-4, GPT, Llama, DeepSeek) | [Azure AI Foundry](https://ai.azure.com/) |
 | `AWS_BEARER_TOKEN_BEDROCK` *or* AWS credential chain (`AWS_ACCESS_KEY_ID`/`AWS_PROFILE` + `AWS_REGION`) | Amazon Bedrock via `converse` (Claude, Nova, Llama, Gemma, DeepSeek); needs `pip install 'primr[bedrock]'` | [AWS Bedrock](https://console.aws.amazon.com/bedrock/) |
-| `SEARCH_API_KEY` | Google Custom Search API (only if `SEARCH_PROVIDER=google`) | [Google Cloud Console](https://console.cloud.google.com/apis/credentials) |
-| `SEARCH_ENGINE_ID` | Custom Search Engine config (only if `SEARCH_PROVIDER=google`) | [Programmable Search Engine](https://programmablesearchengine.google.com/) |
+| `SEARCH_API_KEY` | Deprecated legacy Google Custom Search API (retires 2027-01-01; only if `SEARCH_PROVIDER=google`) | Closed to new customers |
+| `SEARCH_ENGINE_ID` | Deprecated legacy Custom Search Engine config (retires 2027-01-01; only if `SEARCH_PROVIDER=google`) | Closed to new customers |
 
-Primr uses DuckDuckGo for web search by default, so no search API key is needed unless you opt into `SEARCH_PROVIDER=google`.
+Primr uses DuckDuckGo for web search by default, so no search API key is needed. Google Custom Search JSON API is closed to new customers and retires on 2027-01-01.
 
 OpenRouter is supported as a default unified provider route when configured with
 `OPENROUTER_API_KEY`, offering single-key coverage at significant cost reduction.
@@ -94,16 +94,18 @@ reported as potentially metered instead.
 
 ### Search Provider Configuration
 
-Primr defaults to DuckDuckGo for web search, which requires no API keys. If you have a grandfathered Google Custom Search Engine with whole-web search, you can use it instead:
+Primr defaults to DuckDuckGo for web search, which requires no API keys.
+
+> **Sunset notice (checked 2026-12-22):** Google deprecated "Search the entire web" for new Programmable Search Engines in January 2026, closed the Custom Search JSON API to new customers, and announced retirement on **2027-01-01**. Do not set up new Google Custom Search keys for Primr.
+
+If you have an existing grandfathered Google Custom Search Engine before the 2027-01-01 retirement, legacy configuration remains recognized when explicitly opted in:
 
 ```bash
-# In your .env file:
-SEARCH_PROVIDER=google          # Use Google Custom Search
+# Legacy only (retires 2027-01-01):
+SEARCH_PROVIDER=google
 SEARCH_API_KEY=your_key_here
 SEARCH_ENGINE_ID=your_id_here
 ```
-
-> **Note:** Google deprecated "Search the entire web" for new Programmable Search Engines in January 2026. New CSEs are limited to 50 domains, making them unsuitable for Primr's use case. Only use `SEARCH_PROVIDER=google` if you have an existing whole-web CSE.
 
 ## Step-by-Step Setup
 
@@ -184,27 +186,18 @@ OLLAMA_BASE_URL=http://localhost:11434/v1
 primr keys set ollama
 ```
 
-### 7. Google Custom Search API Key
+### 7. Legacy Google Custom Search API Key (Deprecated - retires 2027-01-01)
 
-1. Go to [Google Cloud Console](https://console.cloud.google.com/)
-2. Create a new project (recommended: separate project for Primr)
-3. Enable the Custom Search API:
-   - APIs & Services → Library → Search "Custom Search API" → Enable
-4. Create credentials:
-   - APIs & Services → Credentials → Create Credentials → API Key
-5. **Restrict the key immediately** (see [Key Restrictions](#key-restrictions))
+Google closed the Custom Search JSON API to new customers and announced its
+retirement on **2027-01-01**. Primr uses keyless DuckDuckGo search by default,
+so new installations should skip this section and leave `SEARCH_PROVIDER`,
+`SEARCH_API_KEY`, and `SEARCH_ENGINE_ID` unset.
 
-**Pricing**: 100 free queries/day, then $5/1000 queries.
+### 8. Legacy Search Engine ID (Deprecated - retires 2027-01-01)
 
-### 8. Search Engine ID
-
-1. Go to [Programmable Search Engine](https://programmablesearchengine.google.com/)
-2. Click "Add" to create a new search engine
-3. Select "Search the entire web"
-4. Name it (e.g., "Primr Research")
-5. Copy the Search Engine ID from Control Panel
-
-This is a configuration ID, not a secret - but still don't share publicly.
+New Programmable Search Engines cannot search the entire web and are limited to
+50 domains. Existing grandfathered `SEARCH_ENGINE_ID` values stop working when
+the Custom Search JSON API retires on 2027-01-01.
 
 ## Secure Storage
 
@@ -374,8 +367,9 @@ the final charge varies by task. Google currently describes a typical standard
 task as roughly $1-$3; Primr uses $2.50 as its conservative planning point.
 See [Google's Deep Research pricing guidance](https://ai.google.dev/gemini-api/docs/deep-research#availability-and-pricing).
 Deep Research is mainly used by deep and premium paths. DuckDuckGo search is
-the default for standard runs; Google Custom Search costs apply only when
-`SEARCH_PROVIDER=google`. Use `primr --dry-run` for estimates based on your
+the default for standard runs; legacy Google Custom Search retires on
+2027-01-01 (`SEARCH_PROVIDER=google` only applies to existing grandfathered
+keys until then). Use `primr --dry-run` for estimates based on your
 actual provider configuration and usage history.
 
 ### Set Billing Alerts
@@ -389,7 +383,7 @@ In Google Cloud Console:
 - [ ] Keys stored with `primr keys set ...` or in a protected `.env` file
 - [ ] Project `.env` has restricted permissions (`chmod 600`)
 - [ ] Project `.env` is in `.gitignore`
-- [ ] API keys restricted to Custom Search API only
+- [ ] Legacy Google Custom Search keys removed or restricted until retirement (2027-01-01)
 - [ ] Separate keys for dev/staging/prod
 - [ ] Billing alerts configured
 - [ ] Key rotation scheduled (90 days)

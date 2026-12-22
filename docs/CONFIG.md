@@ -32,12 +32,15 @@ billing. Never copy a Claude Code OAuth token, browser cookie, or other
 subscription credential into Primr. Direct provider calls still use the
 provider API keys listed above.
 
-### Optional Search Keys
+### Optional Search Keys (Deprecated)
+
+Google closed the Custom Search JSON API to new customers and retires it on
+2027-01-01. Primr uses keyless DuckDuckGo search by default.
 
 | Variable | Description | Required |
 |----------|-------------|----------|
-| `SEARCH_API_KEY` | Google Custom Search API key, only when `SEARCH_PROVIDER=google` | No |
-| `SEARCH_ENGINE_ID` | Google Custom Search Engine ID, only when `SEARCH_PROVIDER=google` | No |
+| `SEARCH_API_KEY` | Deprecated legacy Google Custom Search API key (retires 2027-01-01; only when `SEARCH_PROVIDER=google`) | No |
+| `SEARCH_ENGINE_ID` | Deprecated legacy Google Custom Search Engine ID (retires 2027-01-01; only when `SEARCH_PROVIDER=google`) | No |
 
 ### Optional Settings
 

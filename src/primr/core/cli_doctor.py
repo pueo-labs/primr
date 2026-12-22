@@ -103,17 +103,23 @@ def _check_api_keys(all_passed: bool, warnings_count: int) -> tuple[bool, int]:
     search_engine_id = os.environ.get("SEARCH_ENGINE_ID", "")
 
     if search_provider == "google":
+        console.warn(
+            "SEARCH_PROVIDER=google uses Google Custom Search JSON API, which is closed "
+            "to new customers and retires on 2027-01-01. Unset SEARCH_PROVIDER (or set "
+            "SEARCH_PROVIDER=auto) to use the keyless DuckDuckGo default."
+        )
+        warnings_count += 1
         if not search_key or len(search_key) < 10:
-            console.error("SEARCH_API_KEY not set or invalid (required for SEARCH_PROVIDER=google)")
-            console.info("  Get your key at: https://console.cloud.google.com/apis/credentials")
+            console.error(
+                "SEARCH_API_KEY not set or invalid (legacy SEARCH_PROVIDER=google retires 2027-01-01)"
+            )
+            console.info("  Unset SEARCH_PROVIDER to use keyless DuckDuckGo search.")
             all_passed = False
         elif not search_engine_id or len(search_engine_id) < 10:
             console.error(
-                "SEARCH_ENGINE_ID not set or invalid (required for SEARCH_PROVIDER=google)"
+                "SEARCH_ENGINE_ID not set or invalid (legacy SEARCH_PROVIDER=google retires 2027-01-01)"
             )
-            console.info(
-                "  Get it at: https://programmablesearchengine.google.com/controlpanel/all"
-            )
+            console.info("  Unset SEARCH_PROVIDER to use keyless DuckDuckGo search.")
             all_passed = False
 
     return all_passed, warnings_count

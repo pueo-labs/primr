@@ -134,19 +134,61 @@ class TestAPIKeysConfig:
         assert "too short" in errors[0].message
 
     def test_warnings_for_optional_keys(self):
-        """Should report warnings for missing optional and recommended keys."""
+        """Should warn on missing recommended model keys, not deprecated Google Search keys."""
         config = APIKeysConfig(
             gemini_api_key="valid_api_key_here",
             xai_api_key=None,
             search_api_key=None,
             search_engine_id=None,
+            search_provider="auto",
         )
         warnings = config.get_warnings()
 
-        assert len(warnings) == 3
+        assert len(warnings) == 1
         assert any("XAI_API_KEY" in w.field for w in warnings)
+        assert not any("SEARCH_API_KEY" in w.field for w in warnings)
+        assert not any("SEARCH_ENGINE_ID" in w.field for w in warnings)
+
+    def test_warnings_for_legacy_google_search_provider(self):
+        """Explicit SEARCH_PROVIDER=google emits the 2027-01-01 sunset advisory."""
+        config = APIKeysConfig(
+            gemini_api_key="valid_api_key_here",
+            xai_api_key="valid_xai_key_here",
+            search_api_key=None,
+            search_engine_id=None,
+            search_provider="google",
+        )
+        warnings = config.get_warnings()
+
+        assert any("SEARCH_PROVIDER" in w.field and "2027-01-01" in w.message for w in warnings)
         assert any("SEARCH_API_KEY" in w.field for w in warnings)
         assert any("SEARCH_ENGINE_ID" in w.field for w in warnings)
+
+    def test_setup_search_api_exits_with_sunset_notice_by_default(self, monkeypatch, capsys):
+        """setup_search_api.py refuses to run gcloud without --allow-deprecated-google."""
+        import importlib.util
+        import sys
+        from pathlib import Path
+
+        script_path = Path(__file__).resolve().parents[2] / "scripts" / "setup_search_api.py"
+        scripts_dir = str(script_path.parent)
+        monkeypatch.syspath_prepend(scripts_dir)
+        spec = importlib.util.spec_from_file_location("setup_search_api_test", script_path)
+        assert spec is not None
+        assert spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        monkeypatch.setattr(sys, "argv", ["setup_search_api.py"])
+        monkeypatch.setattr(
+            module,
+            "check_gcloud",
+            lambda: (_ for _ in ()).throw(AssertionError("gcloud should not be called")),
+        )
+
+        assert module.main() == 0
+        out = capsys.readouterr().out
+        assert "2027-01-01" in out
+        assert "DuckDuckGo" in out
 
     def test_valid_config_no_errors(self):
         """Should report no errors for valid config."""
