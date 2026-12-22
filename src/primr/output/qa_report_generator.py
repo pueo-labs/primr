@@ -86,7 +86,7 @@ class QAReportGenerator:
         # Create summary
         summary = f"Overall Quality Score: {analysis.overall_score}/100"
         if analysis.overall_score < 70:
-            summary += " ⚠️ NEEDS ATTENTION"
+            summary += " [WARNING] NEEDS ATTENTION"
 
         # Build detailed findings
         findings_parts = [

@@ -43,10 +43,10 @@ def check_gcloud_auth() -> bool:
         ["auth", "list", "--filter=status:ACTIVE", "--format=value(account)"]
     )
     if code != 0 or not out:
-        print("❌ Not authenticated with gcloud")
+        print("Error: Not authenticated with gcloud")
         print("   Run: gcloud auth login")
         return False
-    print(f"✓ Authenticated as: {out}")
+    print(f"OK: Authenticated as: {out}")
     return True
 
 
@@ -54,10 +54,10 @@ def get_project() -> str | None:
     """Get current gcloud project."""
     code, out, err = run_gcloud(["config", "get-value", "project"])
     if code != 0 or not out:
-        print("❌ No project set")
+        print("Error: No project set")
         print("   Run: gcloud config set project YOUR_PROJECT_ID")
         return None
-    print(f"✓ Project: {out}")
+    print(f"OK: Project: {out}")
     return out
 
 
@@ -67,7 +67,7 @@ def list_api_keys() -> list[dict]:
         ["services", "api-keys", "list", "--format=csv[no-heading](name,displayName,createTime)"]
     )
     if code != 0:
-        print(f"❌ Failed to list keys: {err}")
+        print(f"Error: Failed to list keys: {err}")
         return []
 
     keys = []
@@ -91,7 +91,7 @@ def get_key_string(key_id: str) -> str | None:
         ["services", "api-keys", "get-key-string", key_id, "--format=value(keyString)"]
     )
     if code != 0:
-        print(f"❌ Failed to get key string: {err}")
+        print(f"Error: Failed to get key string: {err}")
         return None
     return out
 
@@ -109,7 +109,7 @@ def create_api_key(display_name: str, restrict_to_api: str | None = None) -> tup
     print(f"Creating new key '{display_name}'...")
     code, key_id, err = run_gcloud(args)
     if code != 0:
-        print(f"❌ Failed to create key: {err}")
+        print(f"Error: Failed to create key: {err}")
         return None
 
     # Get the key string
@@ -127,7 +127,7 @@ def create_api_key(display_name: str, restrict_to_api: str | None = None) -> tup
             ["services", "api-keys", "update", key_id, f"--api-target=service={restrict_to_api}"]
         )
         if code != 0:
-            print(f"❌ Failed to restrict key: {err}")
+            print(f"Error: Failed to restrict key: {err}")
             print("  Deleting just-created unrestricted key to avoid leaving it deployable...")
             run_gcloud(["services", "api-keys", "delete", key_id, "--quiet"])
             return None
@@ -139,7 +139,7 @@ def delete_api_key(key_id: str) -> bool:
     """Delete an API key."""
     code, _, err = run_gcloud(["services", "api-keys", "delete", key_id, "--quiet"])
     if code != 0:
-        print(f"❌ Failed to delete key: {err}")
+        print(f"Error: Failed to delete key: {err}")
         return False
     return True
 
@@ -149,9 +149,9 @@ def save_config_key(key_name: str, new_value: str) -> bool:
     try:
         path = save_primr_key(key_name, new_value)
     except OSError as exc:
-        print(f"❌ Failed to save {key_name} to the Primr key store: {exc}")
+        print(f"Error: Failed to save {key_name} to the Primr key store: {exc}")
         return False
-    print(f"✓ Saved {key_name} to the Primr key store at {path}")
+    print(f"OK: Saved {key_name} to the Primr key store at {path}")
     return True
 
 
@@ -165,10 +165,10 @@ def rotate_search_key(old_key_id: str | None = None) -> bool:
         return False
 
     _new_key_id, new_key_string = result
-    print("✓ Created new search API key")
+    print("OK: Created new search API key")
 
     if not save_config_key("SEARCH_API_KEY", new_key_string):
-        print("⚠ Key was created but not saved. Retrieve it from Google Cloud before use.")
+        print("Warning: Key was created but not saved. Retrieve it from Google Cloud before use.")
 
     # Delete old key if provided. Fail closed: a rotation that leaves the
     # old credential alive is no rotation at all. Caller is expected to
@@ -176,11 +176,13 @@ def rotate_search_key(old_key_id: str | None = None) -> bool:
     if old_key_id:
         print("Deleting selected old search API key...")
         if not delete_api_key(old_key_id):
-            print("❌ Failed to delete old key. Revoke it manually before declaring rotation done.")
+            print(
+                "Error: Failed to delete old key. Revoke it manually before declaring rotation done."
+            )
             return False
-        print("✓ Old key deleted")
+        print("OK: Old key deleted")
 
-    print("\n✓ Search API key rotated successfully")
+    print("\nOK: Search API key rotated successfully")
     return True
 
 
@@ -211,7 +213,7 @@ def interactive_mode():
     print("  [2] Create new Search API key only")
     print("  [3] List keys and exit")
     print("  [4] Exit")
-    print("\n⚠ Gemini API keys must be rotated manually at:")
+    print("\nWarning: Gemini API keys must be rotated manually at:")
     print("   https://aistudio.google.com/apikey")
 
     choice = input("\nChoice [1-4]: ").strip()
@@ -231,7 +233,7 @@ def interactive_mode():
         result = create_api_key("primr-search", "customsearch.googleapis.com")
         if result:
             _key_id, key_string = result
-            print("\n✓ New key created!")
+            print("\nOK: New key created!")
             if save_config_key("SEARCH_API_KEY", key_string):
                 print("  SEARCH_API_KEY is configured for Primr.")
             else:
@@ -269,7 +271,7 @@ Note: Gemini API keys must be rotated manually at https://aistudio.google.com/ap
     # Check gcloud first
     code, _, err = run_gcloud(["--version"])
     if code != 0:
-        print("❌ gcloud CLI not found")
+        print("Error: gcloud CLI not found")
         print("   Install from: https://cloud.google.com/sdk/docs/install")
         return 1
 

@@ -60,10 +60,10 @@ def list_caches(client):
     try:
         caches = list(client.caches.list())
         if not caches:
-            print("\n✓ No explicit caches found. You're not being charged for cache storage.")
+            print("\nOK: No explicit caches found. You're not being charged for cache storage.")
             return []
 
-        print(f"\n⚠ Found {len(caches)} cache(s):\n")
+        print(f"\nWarning: Found {len(caches)} cache(s):\n")
         for cache in caches:
             print(f"  Name: {cache.name}")
             if hasattr(cache, "display_name"):
@@ -87,7 +87,7 @@ def list_caches(client):
             print()
         return caches
     except Exception as e:
-        print(f"\n⚠ Could not list caches: {e}")
+        print(f"\nWarning: Could not list caches: {e}")
         return []
 
 
@@ -101,10 +101,10 @@ def list_file_search_stores(client):
     try:
         stores = list(client.file_search_stores.list())
         if not stores:
-            print("\n✓ No file search stores found.")
+            print("\nOK: No file search stores found.")
             return []
 
-        print(f"\n⚠ Found {len(stores)} store(s):\n")
+        print(f"\nWarning: Found {len(stores)} store(s):\n")
         for store in stores:
             print(f"  Name: {store.name}")
             if hasattr(store, "display_name"):
@@ -114,7 +114,7 @@ def list_file_search_stores(client):
             print()
         return stores
     except Exception as e:
-        print(f"\n⚠ Could not list file search stores: {e}")
+        print(f"\nWarning: Could not list file search stores: {e}")
         return []
 
 
@@ -128,9 +128,9 @@ def delete_caches(client, caches):
     for cache in caches:
         try:
             client.caches.delete(name=cache.name)
-            print(f"  ✓ Deleted: {cache.name}")
+            print(f"  OK: Deleted: {cache.name}")
         except Exception as e:
-            print(f"  ✗ Failed to delete {cache.name}: {e}")
+            print(f"  Error: Failed to delete {cache.name}: {e}")
 
 
 def delete_documents_in_store(client, store_name, force=True):
@@ -168,9 +168,9 @@ def delete_documents_in_store(client, store_name, force=True):
             except Exception as e:
                 error_str = str(e).lower()
                 if "failed_precondition" in error_str or "non-empty" in error_str:
-                    print(f"    ⚠ Doc {doc.name.split('/')[-1]}: has chunks, cannot delete")
+                    print(f"    Warning: Doc {doc.name.split('/')[-1]}: has chunks, cannot delete")
                 else:
-                    print(f"    ⚠ Could not delete doc: {e}")
+                    print(f"    Warning: Could not delete doc: {e}")
 
         return deleted_count
     except Exception:
@@ -208,13 +208,13 @@ def delete_stores(client, stores, force_empty=False):
         # Now try to delete the store
         try:
             client.file_search_stores.delete(name=store_name)
-            print(f"  ✓ Deleted: {store_name}")
+            print(f"  OK: Deleted: {store_name}")
         except Exception as e:
             error_str = str(e).lower()
             if "failed_precondition" in error_str or "non-empty" in error_str:
-                print(f"  ⚠ {store_name}: Non-empty, will be cleaned by retention policy")
+                print(f"  Warning: {store_name}: Non-empty, will be cleaned by retention policy")
             else:
-                print(f"  ✗ Failed to delete {store_name}: {e}")
+                print(f"  Error: Failed to delete {store_name}: {e}")
 
 
 def main():
@@ -271,18 +271,18 @@ def main():
     print("=" * 60)
 
     if not final_caches and not final_stores:
-        print("\n✓ No Gemini resources found that could be causing ongoing costs.")
+        print("\nOK: No Gemini resources found that could be causing ongoing costs.")
         print("  If you're seeing charges, check:")
         print("  - Google Cloud Console for other projects")
         print("  - Other applications using this API key")
         print("  - AI Studio experiments with caching enabled")
     else:
         if final_caches:
-            print(f"\n⚠ {len(final_caches)} explicit cache(s) found - these cost money!")
+            print(f"\nWarning: {len(final_caches)} explicit cache(s) found - these cost money!")
             if not (args.delete_all or args.delete_caches):
                 print("  Run with --delete-caches to remove them")
         if final_stores:
-            print(f"\n⚠ {len(final_stores)} file search store(s) found")
+            print(f"\nWarning: {len(final_stores)} file search store(s) found")
             if not (args.delete_all or args.delete_stores):
                 print("  Run with --delete-stores to remove them")
 
