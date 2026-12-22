@@ -354,7 +354,7 @@ Rules:
 
 def _search_ddg_with_outcome(
     query: str,
-    company_name: str,
+    company_name: str | None,
     website: str | None,
     num_results: int = NUM_SEARCH_RESULTS,
     *,
@@ -377,7 +377,7 @@ def _search_ddg_with_outcome(
             error="circuit breaker open",
         )
 
-    formatted_query = f"{company_name} {query}".strip()
+    formatted_query = f"{company_name or ''} {query}".strip()
 
     # Extract company domain for post-filtering (DDG has no -site: operator)
     company_domain = None
@@ -536,7 +536,7 @@ def _search_google_with_outcome(
             error="circuit breaker open",
         )
 
-    formatted_query = f"{company_name} {query}".strip()
+    formatted_query = f"{company_name or ''} {query}".strip()
     if website:
         domain = normalized_hostname(website, strip_www=True)
         if domain:
@@ -639,7 +639,7 @@ def _search_google(query, company_name, website, num_results=NUM_SEARCH_RESULTS)
 
 def search_web_with_outcome(
     query: str,
-    company_name: str,
+    company_name: str | None,
     website: str | None,
     num_results: int = NUM_SEARCH_RESULTS,
 ) -> SearchOutcome:

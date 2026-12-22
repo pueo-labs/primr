@@ -14,6 +14,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from primr.core.fast_run_collection import DataCollectionResult, collect_research_data
+from primr.data.search_utils import SearchOutcome
 
 
 @pytest.fixture
@@ -32,7 +33,20 @@ def seams(monkeypatch, tmp_path):
     )
 
     search = MagicMock(return_value=[{"url": "https://evidence.example/news"}])
-    monkeypatch.setattr("primr.core.fast_run_collection.search_web", search)
+
+    def _search_with_outcome(query, company_name="", website=None):
+        rows = search(query, company_name, website)
+        return SearchOutcome(
+            status="ok" if rows else "empty",
+            results=rows,
+            count=len(rows),
+            engines=("duckduckgo",) if rows else (),
+        )
+
+    monkeypatch.setattr(
+        "primr.core.fast_run_collection.search_web_with_outcome",
+        _search_with_outcome,
+    )
 
     scrape = MagicMock(
         side_effect=lambda candidates, **k: {c["url"]: "validated content" for c in candidates}

@@ -336,7 +336,7 @@ def _collect_research_data_fresh(
 
     def _search_one(query: str) -> tuple[list[dict], SearchOutcome]:
         """Search for a single query (thread-safe HTTP call)."""
-        outcome = search_web_with_outcome(query, company_name or "", website)
+        outcome = search_web_with_outcome(query, company_name, website)
         if not outcome.results:
             return [], outcome
         filtered = [
