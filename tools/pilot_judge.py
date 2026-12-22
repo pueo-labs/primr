@@ -32,6 +32,7 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types as genai_types
 
+from primr.ai.genai_factory import gemini_cache_control_opt_out
 from primr.config.settings import get_settings
 
 load_dotenv()
@@ -165,14 +166,18 @@ def judge(arm_a: dict, arm_b: dict) -> dict:
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY not set; needed for the judge.")
     client = genai.Client(api_key=api_key)
+    judge_config_kwargs: dict[str, object] = {
+        "temperature": JUDGE_TEMPERATURE,
+        "response_mime_type": "application/json",
+        "max_output_tokens": 8000,
+    }
+    cache_control = gemini_cache_control_opt_out(JUDGE_MODEL)
+    if cache_control is not None:
+        judge_config_kwargs["cache_control"] = cache_control
     response = client.models.generate_content(
         model=JUDGE_MODEL,
         contents=prompt,
-        config=genai_types.GenerateContentConfig(
-            temperature=JUDGE_TEMPERATURE,
-            response_mime_type="application/json",
-            max_output_tokens=8000,
-        ),
+        config=genai_types.GenerateContentConfig(**judge_config_kwargs),
     )
     raw = response.text or ""
     try:

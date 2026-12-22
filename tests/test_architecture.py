@@ -58,7 +58,7 @@ FILE_LINE_CEILINGS: dict[str, int] = {
     # These ceilings track the current measured sizes and may only shrink.
     "core/research_agent.py": 3965,
     "core/cli.py": 2406,
-    "ai/deep_research.py": 3797,
+    "ai/deep_research.py": 3794,
     "data/scraping/browsers.py": 1825,
     "data/hiring_signals.py": 1571,
     "core/model_eval.py": 1587,

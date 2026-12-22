@@ -347,6 +347,8 @@ def build_gemini_models() -> dict[str, ModelConfig]:
         cost_per_1m_input_tokens_after=4.00,
         cost_per_1m_output_tokens_after=20.00,
         cost_per_1m_input_tokens_cached_after=0.20,
+        write_ceiling_change_date=date(2027, 1, 12),
+        cost_per_1m_input_tokens_write_ceiling_scheduled=5.00,
     )
     models["GEMINI_4_ARGON"] = ModelConfig(
         name="gemini-4-argon",
@@ -382,6 +384,8 @@ def build_gemini_models() -> dict[str, ModelConfig]:
         supports_tools=True,
         supports_multimodal=True,
         cost_per_1m_input_tokens_cached=0.15,
+        write_ceiling_change_date=date(2027, 1, 12),
+        cost_per_1m_input_tokens_write_ceiling_scheduled=3.75,
     )
     # GA 2026-11-12. Model page and pricing page checked 2026-12-04.
     # Standard $1.50/$7.50, implicit cache $0.075. The standard table has
@@ -398,6 +402,8 @@ def build_gemini_models() -> dict[str, ModelConfig]:
         supports_tools=True,
         supports_multimodal=True,
         cost_per_1m_input_tokens_cached=0.075,
+        write_ceiling_change_date=date(2027, 1, 12),
+        cost_per_1m_input_tokens_write_ceiling_scheduled=1.875,
     )
     models["GEMINI_3_PRO_IMAGE_STABLE"] = ModelConfig(
         name="gemini-3-pro-image",

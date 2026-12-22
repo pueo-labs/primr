@@ -104,6 +104,81 @@ def get_genai_http_timeout_ms() -> int:
     return DEFAULT_GENAI_HTTP_TIMEOUT_MS
 
 
+def is_gemini_4_model(model: str) -> bool:
+    """Return True when ``model`` identifies a direct Gemini 4 model."""
+    normalized = model.strip().lower()
+    if normalized.startswith("models/"):
+        normalized = normalized[len("models/") :]
+    return normalized.startswith("gemini-4-")
+
+
+def _is_vertex_mode() -> bool:
+    """Return True when the google-genai client is configured for Vertex AI."""
+    return os.environ.get("GOOGLE_GENAI_USE_VERTEXAI", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
+def gemini_cache_control_opt_out(model: str) -> Any | None:
+    """Return ``RequestCacheControl(mode=OFF)`` for Gemini 4 outside Vertex mode.
+
+    Gemini 4 begins billing implicit cache writes at 1.25x base input on
+    2027-01-12 unless opted out per request. Vertex mode rejects
+    ``cache_control``, so this returns ``None`` there and for non-Gemini-4 models.
+    """
+    if not is_gemini_4_model(model) or _is_vertex_mode():
+        return None
+    from google.genai import types as genai_types
+
+    return genai_types.RequestCacheControl(mode=genai_types.RequestCacheControlMode.OFF)
+
+
+def gemini_interactions_cache_control_opt_out(model: str) -> dict[str, str] | None:
+    """Return the Interactions API cache opt-out payload for Gemini 4 models.
+
+    Only for non-agent ``model=`` calls; never pass ``cache_control`` alongside
+    ``agent`` or ``agent_config``.
+    """
+    if not is_gemini_4_model(model) or _is_vertex_mode():
+        return None
+    return {"mode": "off"}
+
+
+def with_gemini_cache_control(model: str, /, **kwargs: Any) -> dict[str, Any]:
+    """Attach ``config={'cache_control': OFF}`` for Gemini 4 direct calls."""
+    cc = gemini_cache_control_opt_out(model)
+    if cc is not None:
+        cfg = dict(kwargs.get("config") or {})
+        cfg["cache_control"] = cc
+        kwargs["config"] = cfg
+    return kwargs
+
+
+def with_interactions_cache_control(model: str, /, **kwargs: Any) -> dict[str, Any]:
+    """Attach ``cache_control={'mode': 'off'}`` for Gemini 4 Interactions model calls."""
+    cc = gemini_interactions_cache_control_opt_out(model)
+    if cc is not None:
+        kwargs["cache_control"] = cc
+    return kwargs
+
+
+def generate_content_with_cache_opt_out(client: Any, *, model: str, contents: Any) -> Any:
+    """Call ``client.models.generate_content`` with Gemini 4 cache opt-out."""
+    return client.models.generate_content(
+        **with_gemini_cache_control(model, model=model, contents=contents)
+    )
+
+
+def create_model_interaction_with_cache_opt_out(client: Any, *, model: str, **kwargs: Any) -> Any:
+    """Call ``client.interactions.create`` for a ``model=`` turn with Gemini 4 cache opt-out."""
+    return client.interactions.create(
+        **with_interactions_cache_control(model, model=model, **kwargs)
+    )
+
+
 def default_genai_http_options() -> Any:
     """HttpOptions with a finite timeout and the v1beta Agents API route."""
     from google.genai import types as genai_types

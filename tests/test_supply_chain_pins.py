@@ -209,7 +209,8 @@ def test_google_genai_floor_is_sdk_3() -> None:
     lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
     versions = [entry["version"] for entry in lock["package"] if entry["name"] == "google-genai"]
 
-    assert requirement.specifier == SpecifierSet(">=3.3.0")
+    # 3.9.0 introduced GenerateContentConfig.cache_control and Interactions cache_control.
+    assert requirement.specifier == SpecifierSet(">=3.9.0")
     assert versions, "google-genai must remain a core dependency"
     assert all(version in requirement.specifier for version in versions)
     assert all(version.split(".", 1)[0] == "3" for version in versions)

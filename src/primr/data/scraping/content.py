@@ -10,6 +10,7 @@ import logging
 import os
 import re
 import warnings
+from typing import Any
 
 from bs4 import BeautifulSoup, FeatureNotFound, NavigableString, XMLParsedAsHTMLWarning
 
@@ -537,6 +538,14 @@ Return the extracted content in clean, readable format with proper structure."""
         client = genai.Client(
             api_key=settings.api.gemini_key, http_options=default_genai_http_options()
         )
+        from primr.ai.genai_factory import gemini_cache_control_opt_out
+
+        pdf_config: dict[str, Any] = {
+            "http_options": {"timeout": int(_PDF_LLM_TIMEOUT_S * 1000)},
+        }
+        cache_control = gemini_cache_control_opt_out(settings.ai.flash_model)
+        if cache_control is not None:
+            pdf_config["cache_control"] = cache_control
         try:
             response = client.models.generate_content(
                 model=settings.ai.flash_model,
@@ -544,7 +553,7 @@ Return the extracted content in clean, readable format with proper structure."""
                     {"text": prompt},
                     {"inline_data": {"mime_type": "application/pdf", "data": pdf_b64}},
                 ],
-                config={"http_options": {"timeout": int(_PDF_LLM_TIMEOUT_S * 1000)}},
+                config=pdf_config,
             )
         except TypeError:
             # Older google-genai SDKs reject the config kwarg.

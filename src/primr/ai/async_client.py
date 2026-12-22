@@ -16,6 +16,7 @@ from typing import Any, TypeVar
 from primr.ai.genai_factory import (
     accepts_sampling_parameters,
     default_genai_http_options,
+    gemini_cache_control_opt_out,
     supported_thinking_levels,
 )
 
@@ -241,6 +242,9 @@ class AsyncAIClient:
         }
         if accepts_sampling_parameters(model):
             config_kwargs["temperature"] = temperature
+        cache_control = gemini_cache_control_opt_out(model)
+        if cache_control is not None:
+            config_kwargs["cache_control"] = cache_control
         config = types.GenerateContentConfig(**config_kwargs)
 
         last_error = None

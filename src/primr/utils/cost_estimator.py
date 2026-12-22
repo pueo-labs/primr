@@ -729,7 +729,7 @@ def estimate_cost(
             "Actual cost may be lower."
         )
     priced_models = [PrimrModels.FLASH_MODEL, active_pro.name, lite_strategy_model]
-    notes.extend(cache_write_estimate_notes(priced_models))
+    notes.extend(cache_write_estimate_notes(priced_models, dr_tasks=dr_tasks))
     notes.extend(scheduled_price_change_notes(priced_models))
     if sonnet_5_tokenizer_adjusted:
         notes.append("Claude token estimates include a 30% tokenizer safety factor.")

@@ -32,6 +32,7 @@ from typing import Any
 from primr.ai.genai_factory import (
     accepts_sampling_parameters,
     default_genai_http_options,
+    gemini_cache_control_opt_out,
     supported_thinking_levels,
 )
 from primr.ai.providers.base import (
@@ -263,9 +264,6 @@ class GeminiProvider(Provider):
         from primr.utils.model_policy import require_model_calls_allowed
 
         require_model_calls_allowed("gemini chat")
-        from primr.utils.model_policy import require_model_calls_allowed
-
-        require_model_calls_allowed("gemini search_and_summarize")
         PrimrModels.require_model_available(model)
         client = self._get_client()
         system_instruction, contents = self._split_messages(messages)
@@ -292,6 +290,9 @@ class GeminiProvider(Provider):
             config_kwargs["temperature"] = temperature
         if system_instruction:
             config_kwargs["system_instruction"] = system_instruction
+        cache_control = gemini_cache_control_opt_out(model)
+        if cache_control is not None:
+            config_kwargs["cache_control"] = cache_control
         config = _google_types.GenerateContentConfig(**config_kwargs)
 
         last_error: Exception | None = None
@@ -410,6 +411,9 @@ class GeminiProvider(Provider):
         }
         if accepts_sampling_parameters(model):
             config_kwargs["temperature"] = temperature
+        cache_control = gemini_cache_control_opt_out(model)
+        if cache_control is not None:
+            config_kwargs["cache_control"] = cache_control
         config = _google_types.GenerateContentConfig(**config_kwargs)
         response = client.models.generate_content(model=model, contents=prompt, config=config)
         text = (response.text or "").strip()
