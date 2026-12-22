@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Persist frozen post-gap writer inputs (`_frozen_hiring_block.txt`,
+  `_frozen_writer_inputs.json`, `_frozen_cv_enrichment.json`), add
+  `primr.core.frozen_replay.load_frozen_writer_inputs`, add cost-gated
+  `scripts/eval/replay_writer.py`, and document the pre-registered side-by-side
+  read decision rule in `docs/design/eval-plan.md` (#409).
 - Add keyless SEC XBRL `companyfacts` collector
   (`src/primr/data/disclosed_figures.py`) anchored on Wikidata `P856` ->
   `P5531` claims (returned alongside `P1278` and `P249` from
