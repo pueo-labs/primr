@@ -1981,7 +1981,9 @@ Current mode guidance for integrations.
   "search_defaults": {
     "provider": "duckduckgo",
     "search_api_key_required": false,
-    "google_custom_search_optional": true
+    "google_custom_search_optional": false,
+    "google_custom_search_deprecated": true,
+    "google_custom_search_sunset_date": "2027-01-01"
   }
 }
 ```

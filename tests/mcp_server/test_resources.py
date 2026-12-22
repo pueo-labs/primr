@@ -151,7 +151,13 @@ class TestResearchModesResource:
         data = json.loads(content.text)
 
         assert data["default_mode"] == "full"
-        assert data["search_defaults"]["provider"] == "duckduckgo"
+        assert data["search_defaults"] == {
+            "provider": "duckduckgo",
+            "search_api_key_required": False,
+            "google_custom_search_optional": False,
+            "google_custom_search_deprecated": True,
+            "google_custom_search_sunset_date": "2027-01-01",
+        }
         assert any(mode["id"] == "premium" for mode in data["modes"])
 
 

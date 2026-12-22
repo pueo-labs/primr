@@ -78,8 +78,8 @@ KEY_HELP: dict[str, str] = {
     "OLLAMA_API_KEY": "Optional key for Ollama or another local OpenAI-compatible endpoint",
     "AZURE_OPENAI_API_KEY": "Microsoft Foundry / Azure OpenAI (also set AZURE_OPENAI_BASE_URL or AZURE_OPENAI_ENDPOINT)",
     "AWS_BEARER_TOKEN_BEDROCK": "Amazon Bedrock API key (or use AWS_ACCESS_KEY_ID/AWS_PROFILE + AWS_REGION; needs `pip install 'primr[bedrock]'`)",
-    "SEARCH_API_KEY": "Google Custom Search, only with SEARCH_PROVIDER=google",
-    "SEARCH_ENGINE_ID": "Google Custom Search engine ID",
+    "SEARCH_API_KEY": "Deprecated legacy Google Custom Search key (retires 2027-01-01; default search is keyless)",
+    "SEARCH_ENGINE_ID": "Deprecated legacy Google Custom Search engine ID (retires 2027-01-01)",
 }
 
 _ENV_ASSIGNMENT_RE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=")
