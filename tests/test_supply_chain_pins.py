@@ -254,7 +254,7 @@ def test_scheduled_audits_and_grouped_dependency_proposals() -> None:
 def test_setup_uv_actions_pin_the_export_tool_version() -> None:
     for workflow in WORKFLOW_DIR.glob("*.yml"):
         text = workflow.read_text(encoding="utf-8")
-        setup_count = text.count("astral-sh/setup-uv@")
+        setup_count = len(re.findall(r"^\s*uses:\s*astral-sh/setup-uv@", text, re.MULTILINE))
         assert text.count('version: "0.14.0"') == setup_count, (
             f"{workflow.name} must pin uv 0.14.0 at every setup-uv step"
         )
