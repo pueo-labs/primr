@@ -47,7 +47,7 @@ MatchBasis = Literal["wikidata_p856_p5531", "edgar_exact_name", "none"]
 HttpGetFn = Callable[..., tuple[int | None, bytes | None, str | None]]
 
 _rate_lock = threading.Lock()
-_last_sec_request_at = 0.0
+_last_sec_request_at: list[float] = [0.0]
 
 _CORPORATE_SUFFIXES = (
     " incorporated",
@@ -223,13 +223,12 @@ def _sec_headers(contact: str, for_url: str) -> dict[str, str]:
 
 
 def _pace_sec_request() -> None:
-    global _last_sec_request_at
     with _rate_lock:
         now = time.monotonic()
-        wait = SEC_MIN_INTERVAL_SECONDS - (now - _last_sec_request_at)
+        wait = SEC_MIN_INTERVAL_SECONDS - (now - _last_sec_request_at[0])
         if wait > 0:
             time.sleep(wait)
-        _last_sec_request_at = time.monotonic()
+        _last_sec_request_at[0] = time.monotonic()
 
 
 def _normalize_company_name(name: str) -> str:
