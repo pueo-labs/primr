@@ -187,12 +187,11 @@ azure = [
     "opencensus-ext-azure>=1.1.0",
 ]
 docs = [
-    # Documentation site (mkdocs-material on GitHub Pages). Intentionally
-    # lightweight — it renders the existing docs/*.md prose and does NOT import
+    # Documentation site (Zensical on GitHub Pages). Intentionally
+    # lightweight - it renders the existing docs/*.md prose and does NOT import
     # the primr package, so the docs build stays fast and free of the native
     # runtime stack (playwright/pymupdf/curl_cffi).
-    # Security floor (CVE-2026-73295): search suggestion XSS fixed in 9.7.7.
-    "mkdocs-material>=9.7.7",
+    "zensical>=0.1.7",
     # Security floor (CVE-2026-61632): patched in 11.0.0.
     "pymdown-extensions>=11.0.0",
 ]

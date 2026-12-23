@@ -1,7 +1,7 @@
 name: Docs
 
-# Build the mkdocs-material site and deploy it to GitHub Pages. The build is
-# package-free (renders docs/*.md only), so it installs just the `docs` extra
+# Build the Zensical documentation site and deploy it to GitHub Pages. The build
+# is package-free (renders docs/*.md only), so it installs just the `docs` extra
 # and stays fast. Pages source must be set to "GitHub Actions" in repo settings.
 
 on:
@@ -36,12 +36,12 @@ jobs:
           version: "0.14.0"
 
       - name: Build site
-        run: uv run --no-project --with mkdocs-material --with pymdown-extensions mkdocs build --strict --site-dir _site
+        run: uv run --no-project --with zensical --with pymdown-extensions zensical build --strict --clean
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
-          path: _site
+          path: site
 
   deploy:
     needs: build

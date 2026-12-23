@@ -102,7 +102,7 @@ def test_docker_base_images_are_digest_pinned() -> None:
         (None, "pydantic", "2.14.1", "2.14.2"),
         (None, "opentelemetry-api", "1.44.0", "1.45.1"),
         (None, "opentelemetry-api", "1.45.0", "1.45.1"),
-        ("docs", "mkdocs-material", "9.7.6", "9.7.7"),
+        ("docs", "pymdown-extensions", "10.21.2", "11.0.0"),
         ("dev", "pip", "26.2.1", "26.2.2"),
     ],
 )

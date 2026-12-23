@@ -210,7 +210,7 @@ uv run --no-sync bandit -r src/primr -c .bandit --severity-level medium --confid
 uv run --no-sync pip-audit
 
 # Documentation
-uv run --no-sync mkdocs build --strict
+uv run --no-sync zensical build --strict
 ```
 
 For narrow fixes, run the focused tests for the touched behavior first, then

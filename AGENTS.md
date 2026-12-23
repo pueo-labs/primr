@@ -63,7 +63,7 @@ uv run --no-sync pytest tests/test_architecture.py -q
 uv run --no-sync ruff check src/primr/
 uv run --no-sync ruff format --check src/ tests/
 uv run --no-sync mypy src/primr/ --ignore-missing-imports --disable-error-code=import-untyped --exclude 'src/primr/api/'
-uv run --no-sync mkdocs build --strict
+uv run --no-sync zensical build --strict
 uv run --no-sync bandit -r src/primr -c .bandit --severity-level medium --confidence-level medium -q
 uv run --no-sync pip-audit
 PRIMR_VALIDATE_SDIST=1 uv run --no-sync pytest tests/test_release_integrity.py::test_built_sdist_matches_release_inventory -q

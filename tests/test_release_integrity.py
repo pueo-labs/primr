@@ -219,7 +219,7 @@ def test_ci_builds_documentation_strictly() -> None:
     ci_workflow = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
 
     assert "--extra docs" in ci_workflow or "--all-extras" in ci_workflow
-    assert "mkdocs build --strict" in ci_workflow
+    assert "zensical build --strict" in ci_workflow
 
 
 def test_public_api_ai_strategy_copy_matches_live_catalog() -> None:
