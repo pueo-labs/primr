@@ -38,7 +38,7 @@ Source: `docs/images/primr-demo-terminal.html`. Requires Playwright Chromium
    `pyproject.toml`, then installs its exact pinned set so your environment
    matches CI and other contributors. After changing dependencies in
    `pyproject.toml`, run `uv lock` and regenerate the container exports below.
-   Use **uv 0.13.5**, the version pinned in CI; export formatting is part of
+   Use **uv 0.14.0**, the version pinned in CI; export formatting is part of
    the reproducibility check. Install uv from https://docs.astral.sh/uv/ if you
    don't have it. That uv release can download CPython only through 3.15.1.
    CI installs 3.15.2, the newest stable patch, from
@@ -127,7 +127,7 @@ original proposal once the maintainer PR lands. Preserve maintainer authorship
 without bot coauthor trailers; do not merge the proposal branch itself. This
 keeps review automation separate from the default branch's commit authorship.
 
-After changing the dependency lock with uv 0.13.5, regenerate both checked-in
+After changing the dependency lock with uv 0.14.0, regenerate both checked-in
 container exports before running the release gate:
 
 ```bash
@@ -146,7 +146,7 @@ both with `uv run --no-sync pytest tests/test_supply_chain_pins.py -k container_
 
 The emSign incident requires separate updates to application `certifi`, pip's
 vendored bundle, UV's embedded roots, and the publisher's sigstore runtime.
-Use UV 0.13.5 and pip 26.2.2 or newer. Our virtualenv floor is 21.14.12 so
+Use UV 0.14.0 and pip 26.2.2 or newer. Our virtualenv floor is 21.14.12 so
 new development environments also receive a repaired embedded pip. The setup
 wizard and container stages hash-bootstrap pip before package-index downloads;
 the release export includes the installer without adding it to application

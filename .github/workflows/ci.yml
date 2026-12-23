@@ -44,7 +44,7 @@ jobs:
         timeout-minutes: 5
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.5"
+          version: "0.14.0"
           enable-cache: true
           cache-dependency-glob: "uv.lock"
           cache-suffix: emsign-fixed-${{ runner.os }}-py${{ matrix.python-version }}
@@ -53,8 +53,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: |
-          # uv 0.13.5 can download only through CPython 3.15.1. Install the
-          # newest stable 3.15 patch from the checked-in manifest into this
+          # Install CPython 3.15.2 from the checked-in manifest into this
           # job's uv directory, then select that patch explicitly.
           if [ "${{ matrix.python-version }}" = "3.15" ]; then
             uv python install 3.15.2 \
@@ -340,7 +339,7 @@ jobs:
         timeout-minutes: 5
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.5"
+          version: "0.14.0"
           enable-cache: true
           cache-dependency-glob: "uv.lock"
           cache-suffix: emsign-fixed-${{ runner.os }}-py3.15-cross-platform
@@ -392,7 +391,7 @@ jobs:
         timeout-minutes: 5
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.5"
+          version: "0.14.0"
           enable-cache: true
           cache-dependency-glob: "uv.lock"
           cache-suffix: emsign-fixed-${{ runner.os }}-py3.15-a2a

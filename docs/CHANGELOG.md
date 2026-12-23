@@ -20,6 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Switch Dependabot schedules to daily, bump the CI-pinned `uv` release from
+  `0.13.5` to `0.14.0` with an automated currency check in
+  `dependency-audit.yml`, update `github/codeql-action` to `v4.39.7`
+  (`GHSA-r4rr-x8p7-qv2x`) and `actions/upload-pages-artifact`, update
+  `docutils` to `0.23.2` (`CVE-2026-144963`, `CVE-2026-144966`), `twine` to
+  `7.0.0`, `mcp` to `2.4.0`, `google-genai` to `3.12.0`, `mypy` to `2.5.0`,
+  and compatible minor/patch packages, and regenerate
+  `deploy/runtime-requirements.lock` (#412; replaces #401, #403, #404, #418).
 - Promote `DEFAULT_FLASH_MODEL` from `gemini-3.8-flash` to `gemini-4-hydrogen`
   ahead of the 2027-01-01 token-rate parity date (#410), following Eval 6
   (#332). Equal token rates do not mean equal per-run spend (Eval 6 saw roughly
