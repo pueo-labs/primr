@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.39.52] - 2026-12-22
+
 ### Added
 
+- Add design document for keyless `primr prep` over MCP and A2A at
+  `docs/design/mcp-a2a-keyless-prep.md`, reviewed against `tool_authz.py` and
+  spend governance (#408; runtime implementation held pending open decisions).
 - Persist frozen post-gap writer inputs (`_frozen_hiring_block.txt`,
   `_frozen_writer_inputs.json`, `_frozen_cv_enrichment.json`), add
   `primr.core.frozen_replay.load_frozen_writer_inputs`, add cost-gated
@@ -86,6 +91,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   metadata, make `scripts/setup_search_api.py` exit with a sunset notice unless
   `--allow-deprecated-google` is passed, and update `docs/API.md`,
   `docs/API_KEYS.md`, and `docs/CONFIG.md`.
+- Record an expiring `pip-audit` hold for `CVE-2026-137940` (Pillow 13.0.0; no
+  `PIL.ImageMath` usage, expires 2027-01-31, tracked in #414).
 
 ## [1.39.51] - 2026-12-16
 
