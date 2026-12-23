@@ -14,6 +14,7 @@ UTILITY_COMMAND_VALUES = frozenset(
         "clear-jobs",
         "list-strategies",
         "show-usage",
+        "analyze-report",
         "enrich",
         "eval",
         "improve",

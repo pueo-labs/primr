@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Allow `primr --analyze-report` to run without provider API keys or an
+  interactive setup prompt by listing `"analyze-report"` in
+  `UTILITY_COMMAND_VALUES` (#434).
 - Qualify the MCP/A2A no-key `doctor_status.py` warning to name CLI
   `primr prep` and `primr recon` until transport prep tools ship (#408),
   document optional `PRIMR_SEC_CONTACT` in `docs/CONFIG.md` and
