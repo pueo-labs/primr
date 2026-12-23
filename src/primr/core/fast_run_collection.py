@@ -34,7 +34,12 @@ from primr.ai.summarize import summarize_scraped_content
 from primr.core.resilience_listeners import _build_resilience_event_listener
 from primr.core.run_state_io import _update_run_state
 from primr.data.scrape import fetch_web_content, scrape_external_sources_validated
-from primr.data.search_utils import generate_external_search_queries, search_web
+from primr.data.search_utils import (
+    SearchOutcome,
+    SearchOutcomeSummary,
+    generate_external_search_queries,
+    search_web_with_outcome,
+)
 from primr.utils.console import console
 from primr.utils.logging_config import get_logger
 from primr.utils.observability import log_structured
@@ -329,25 +334,36 @@ def _collect_research_data_fresh(
     max_external_sources = _max_ext
     _ext_search_start = time.time()
 
-    def _search_one(query: str) -> list[dict]:
+    def _search_one(query: str) -> tuple[list[dict], SearchOutcome]:
         """Search for a single query (thread-safe HTTP call)."""
-        results = search_web(query, company_name, website)
-        if not results:
-            return []
-        return [r for r in results[:5] if web_url_is_external(r.get("url", ""), website)]
+        outcome = search_web_with_outcome(query, company_name, website)
+        if not outcome.results:
+            return [], outcome
+        filtered = [
+            r for r in outcome.results[:5] if web_url_is_external(r.get("url", ""), website)
+        ]
+        return filtered, outcome
 
     # Phase 1: parallel searches (thread-safe HTTP calls)
     console.status(f"Searching external sources (0/{len(external_queries)} queries)")
     all_search_results: list[dict] = []
+    search_outcomes = SearchOutcomeSummary()
     _queries_done = 0
     _queries_failed = 0
     with ThreadPoolExecutor(max_workers=3) as executor:
         futures = [executor.submit(_search_one, q) for q in external_queries]
         for future in as_completed(futures):
             try:
-                all_search_results.extend(future.result())
+                results, outcome = future.result()
+                search_outcomes.record(outcome)
+                if outcome.is_degraded:
+                    _queries_failed += 1
+                all_search_results.extend(results)
             except Exception as e:
                 _queries_failed += 1
+                search_outcomes.record(
+                    SearchOutcome(status="error", results=[], count=0, error=str(e))
+                )
                 logger.warning("External search query failed: %s", e)
             _queries_done += 1
             console.status(
@@ -355,15 +371,18 @@ def _collect_research_data_fresh(
             )
 
     if _queries_failed > 0:
+        degraded_detail = search_outcomes.degraded_summary()
+        suffix = f" ({degraded_detail})" if degraded_detail else ""
         console.warn(
-            f"{_queries_failed}/{len(external_queries)} search queries failed"
-            " — external source coverage may be reduced"
+            f"{_queries_failed}/{len(external_queries)} search queries failed{suffix}"
+            " - external source coverage may be reduced"
         )
         log_structured(
             "warning",
             "External search queries failed",
             failed=_queries_failed,
             total=len(external_queries),
+            search_outcomes=search_outcomes.to_dict(),
         )
 
     # Phase 2: parallel validation with a hard attempt cap.
@@ -496,6 +515,7 @@ def _collect_research_data_fresh(
         website_chars=total_scraped_chars,
         external_sources_initial=len(external_data),
         search_depth=_search_depth,
+        search_outcomes=search_outcomes.to_dict(),
     )
     console.phase_complete(
         "Data Collection (fast)",

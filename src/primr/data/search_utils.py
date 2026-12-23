@@ -6,8 +6,11 @@ Set SEARCH_PROVIDER env var to control: "auto" (default=DDG), "ddg", or "google"
 """
 
 import os
+import threading
 import time
+from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any, Literal
 from urllib.parse import urlparse
 
 import requests
@@ -91,6 +94,95 @@ EXCLUDED_SITES = [
     "forum.",
     "answers.",
 ]
+
+# Model-written encyclopedia domains are labeled as model_synthesis rather than
+# silently treated as independent third-party coverage.
+MODEL_WRITTEN_SITES: frozenset[str] = frozenset({"grokipedia.com"})
+
+# General web engines supported by ddgs, excluding Wikipedia and Grokipedia.
+GENERAL_SEARCH_ENGINES: tuple[str, ...] = (
+    "duckduckgo",
+    "brave",
+    "yahoo",
+    "startpage",
+    "mojeek",
+)
+
+SearchStatus = Literal["ok", "empty", "rate_limited", "timeout", "circuit_open", "error"]
+_DEGRADED_SEARCH_STATUSES: frozenset[str] = frozenset(
+    {"rate_limited", "timeout", "circuit_open", "error"}
+)
+
+
+@dataclass(frozen=True)
+class SearchOutcome:
+    """Typed outcome for a single search query or connectivity probe."""
+
+    status: SearchStatus
+    results: list[dict[str, Any]]
+    count: int
+    engines: tuple[str, ...] = ()
+    model_written_count: int = 0
+    error: str | None = None
+
+    @property
+    def is_degraded(self) -> bool:
+        return self.status in _DEGRADED_SEARCH_STATUSES
+
+
+@dataclass
+class SearchOutcomeSummary:
+    """Thread-safe, body-free aggregate of typed search outcomes for one run."""
+
+    counts_by_status: dict[str, int] = field(default_factory=dict)
+    engines_used: list[str] = field(default_factory=list)
+    total_queries: int = 0
+    degraded_queries: int = 0
+    model_written_hits: int = 0
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
+
+    def record(self, outcome: SearchOutcome) -> None:
+        with self._lock:
+            self.total_queries += 1
+            self.counts_by_status[outcome.status] = self.counts_by_status.get(outcome.status, 0) + 1
+            if outcome.is_degraded:
+                self.degraded_queries += 1
+            self.model_written_hits += outcome.model_written_count
+            for eng in outcome.engines:
+                if eng and eng not in self.engines_used:
+                    self.engines_used.append(eng)
+
+    def degraded_summary(self) -> str:
+        with self._lock:
+            parts = [
+                f"{status}={count}"
+                for status in ("rate_limited", "timeout", "circuit_open", "error")
+                if (count := self.counts_by_status.get(status, 0)) > 0
+            ]
+        return ", ".join(parts)
+
+    def to_dict(self) -> dict[str, Any]:
+        with self._lock:
+            return {
+                "total_queries": self.total_queries,
+                "degraded_queries": self.degraded_queries,
+                "counts_by_status": dict(self.counts_by_status),
+                "engines_used": list(self.engines_used),
+                "model_written_hits": self.model_written_hits,
+            }
+
+
+def is_model_written_search_url(url: str) -> bool:
+    """Return True when the URL belongs to a known model-written encyclopedia."""
+    host = normalized_hostname(url, strip_www=True)
+    if not host:
+        return False
+    return any(host == site or host.endswith(f".{site}") for site in MODEL_WRITTEN_SITES)
+
+
+def _ddgs_exception_is_empty(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return "no results" in msg or "empty" in msg
 
 
 def _is_excluded_search_url(url: str) -> bool:
@@ -260,16 +352,32 @@ Rules:
 # =============================================================================
 
 
-def _search_ddg(query, company_name, website, num_results=NUM_SEARCH_RESULTS):
-    """Search using DuckDuckGo via the ddgs library."""
+def _search_ddg_with_outcome(
+    query: str,
+    company_name: str | None,
+    website: str | None,
+    num_results: int = NUM_SEARCH_RESULTS,
+    *,
+    backend: str | None = None,
+) -> SearchOutcome:
+    """Search using pinned general engines via ddgs and return a typed outcome."""
     from ddgs import DDGS
     from ddgs.exceptions import DDGSException, RatelimitException, TimeoutException
 
+    selected_backend = backend or ",".join(GENERAL_SEARCH_ENGINES)
+    engines = tuple(part.strip() for part in selected_backend.split(",") if part.strip())
+
     if not _search_circuit.can_execute():
         logger.warning("Search circuit breaker open, skipping search")
-        return []
+        return SearchOutcome(
+            status="circuit_open",
+            results=[],
+            count=0,
+            engines=engines,
+            error="circuit breaker open",
+        )
 
-    formatted_query = f"{company_name} {query}".strip()
+    formatted_query = f"{company_name or ''} {query}".strip()
 
     # Extract company domain for post-filtering (DDG has no -site: operator)
     company_domain = None
@@ -277,12 +385,17 @@ def _search_ddg(query, company_name, website, num_results=NUM_SEARCH_RESULTS):
         company_domain = normalized_hostname(website, strip_www=True)
 
     try:
-        # Small delay to be polite to DDG
+        # Small delay to be polite to search backends
         time.sleep(0.5)
 
-        results = DDGS().text(formatted_query, max_results=min(num_results + 5, 20))
+        results = DDGS().text(
+            formatted_query,
+            max_results=min(num_results + 5, 20),
+            backend=selected_backend,
+        )
 
-        structured_results = []
+        structured_results: list[dict[str, Any]] = []
+        model_written_count = 0
         for item in results:
             url = item.get("href", "").strip()
             title = item.get("title", "No Title").strip()
@@ -297,33 +410,101 @@ def _search_ddg(query, company_name, website, num_results=NUM_SEARCH_RESULTS):
                 if result_domain == company_domain or result_domain.endswith(f".{company_domain}"):
                     continue
 
-            structured_results.append({"title": title, "url": url})
+            entry: dict[str, Any] = {"title": title, "url": url}
+            if is_model_written_search_url(url):
+                entry["source_class"] = "model_synthesis"
+                model_written_count += 1
+            structured_results.append(entry)
 
             if len(structured_results) >= num_results:
                 break
 
-        # Record success even with empty results — the API call worked fine,
+        # Record success even with empty results -- the API call worked fine,
         # we just got no matches. Don't penalize the circuit for that.
         _search_circuit.record_success()
         if structured_results:
             logger.debug(
                 f"DDG: Found {len(structured_results)} results for '{formatted_query[:50]}'"
             )
+            return SearchOutcome(
+                status="ok",
+                results=structured_results,
+                count=len(structured_results),
+                engines=engines,
+                model_written_count=model_written_count,
+            )
 
-        return structured_results
+        return SearchOutcome(
+            status="empty",
+            results=[],
+            count=0,
+            engines=engines,
+            model_written_count=0,
+        )
 
-    except RatelimitException:
+    except RatelimitException as e:
         logger.warning("DuckDuckGo rate limited, backing off")
         _search_circuit.record_failure()
-        return []
-    except TimeoutException:
+        return SearchOutcome(
+            status="rate_limited", results=[], count=0, engines=engines, error=str(e)
+        )
+    except TimeoutException as e:
         logger.warning("DuckDuckGo search timed out")
         _search_circuit.record_failure()
-        return []
+        return SearchOutcome(status="timeout", results=[], count=0, engines=engines, error=str(e))
     except DDGSException as e:
+        if _ddgs_exception_is_empty(e):
+            _search_circuit.record_success()
+            return SearchOutcome(status="empty", results=[], count=0, engines=engines, error=str(e))
         logger.warning(f"DuckDuckGo search error: {e}")
         _search_circuit.record_failure()
-        return []
+        return SearchOutcome(status="error", results=[], count=0, engines=engines, error=str(e))
+
+
+def _search_ddg(query, company_name, website, num_results=NUM_SEARCH_RESULTS):
+    """Search using DuckDuckGo via the ddgs library."""
+    return _search_ddg_with_outcome(query, company_name, website, num_results).results
+
+
+def probe_search_engine(query: str = "test") -> SearchOutcome:
+    """Probe pinned general engines one by one so the answering engine is named."""
+    from ddgs import DDGS
+    from ddgs.exceptions import DDGSException, RatelimitException, TimeoutException
+
+    last_outcome: SearchOutcome = SearchOutcome(status="empty", results=[], count=0)
+    for engine in GENERAL_SEARCH_ENGINES:
+        try:
+            results = DDGS().text(query, max_results=1, backend=engine)
+        except RatelimitException as exc:
+            last_outcome = SearchOutcome(
+                status="rate_limited", results=[], count=0, engines=(engine,), error=str(exc)
+            )
+            continue
+        except TimeoutException as exc:
+            last_outcome = SearchOutcome(
+                status="timeout", results=[], count=0, engines=(engine,), error=str(exc)
+            )
+            continue
+        except DDGSException as exc:
+            status: SearchStatus = "empty" if _ddgs_exception_is_empty(exc) else "error"
+            last_outcome = SearchOutcome(
+                status=status, results=[], count=0, engines=(engine,), error=str(exc)
+            )
+            continue
+        except Exception as exc:
+            return SearchOutcome(
+                status="error",
+                results=[],
+                count=0,
+                engines=(engine,),
+                error=f"{type(exc).__name__}: {exc}",
+            )
+        if results:
+            return SearchOutcome(
+                status="ok", results=list(results), count=len(results), engines=(engine,)
+            )
+        last_outcome = SearchOutcome(status="empty", results=[], count=0, engines=(engine,))
+    return last_outcome
 
 
 # =============================================================================
@@ -331,17 +512,31 @@ def _search_ddg(query, company_name, website, num_results=NUM_SEARCH_RESULTS):
 # =============================================================================
 
 
-def _search_google(query, company_name, website, num_results=NUM_SEARCH_RESULTS):
-    """Performs a structured Google search using the Custom Search API."""
+def _search_google_with_outcome(
+    query, company_name, website, num_results=NUM_SEARCH_RESULTS
+) -> SearchOutcome:
+    """Performs a structured Google search and returns a typed outcome."""
     if not _google_api_available:
         logger.error("Google Search API not available - missing SEARCH_API_KEY or SEARCH_ENGINE_ID")
-        return []
+        return SearchOutcome(
+            status="error",
+            results=[],
+            count=0,
+            engines=("google",),
+            error="missing SEARCH_API_KEY or SEARCH_ENGINE_ID",
+        )
 
     if not _search_circuit.can_execute():
         logger.warning("Search circuit breaker open, skipping search")
-        return []
+        return SearchOutcome(
+            status="circuit_open",
+            results=[],
+            count=0,
+            engines=("google",),
+            error="circuit breaker open",
+        )
 
-    formatted_query = f"{company_name} {query}".strip()
+    formatted_query = f"{company_name or ''} {query}".strip()
     if website:
         domain = normalized_hostname(website, strip_www=True)
         if domain:
@@ -357,6 +552,8 @@ def _search_google(query, company_name, website, num_results=NUM_SEARCH_RESULTS)
 
     retry_delay = INITIAL_RETRY_DELAY
     attempt = 0
+    last_status: SearchStatus = "error"
+    last_error: str | None = None
 
     while attempt < MAX_RETRIES:
         try:
@@ -371,9 +568,11 @@ def _search_google(query, company_name, website, num_results=NUM_SEARCH_RESULTS)
                 attempt += 1
                 time.sleep(retry_delay)
                 retry_delay *= 2
+                last_status = "empty"
                 continue
 
-            structured_results = []
+            structured_results: list[dict[str, Any]] = []
+            model_written_count = 0
             for item in search_results["items"]:
                 url = item.get("link", "").strip()
                 title = item.get("title", "No Title").strip()
@@ -381,20 +580,40 @@ def _search_google(query, company_name, website, num_results=NUM_SEARCH_RESULTS)
                 if _is_excluded_search_url(url):
                     continue
 
-                structured_results.append({"title": title, "url": url})
+                entry: dict[str, Any] = {"title": title, "url": url}
+                if is_model_written_search_url(url):
+                    entry["source_class"] = "model_synthesis"
+                    model_written_count += 1
+                structured_results.append(entry)
 
             if structured_results:
                 logger.debug(f"Found {len(structured_results)} search results")
                 _search_circuit.record_success()
-                return structured_results
+                return SearchOutcome(
+                    status="ok",
+                    results=structured_results,
+                    count=len(structured_results),
+                    engines=("google",),
+                    model_written_count=model_written_count,
+                )
             logger.debug("Search API returned items but all were excluded by domain filter")
             _search_circuit.record_success()
-            return []
+            return SearchOutcome(status="empty", results=[], count=0, engines=("google",))
 
+        except requests.exceptions.Timeout as e:
+            last_status = "timeout"
+            last_error = str(e)
+            logger.warning("API request timed out: %s", e)
+            time.sleep(retry_delay)
+            retry_delay *= 2
         except requests.exceptions.RequestException as e:
             from primr.utils.security import mask_sensitive_data
 
-            logger.warning("API request failed: %s", mask_sensitive_data(str(e)))
+            last_status = (
+                "rate_limited" if getattr(e.response, "status_code", None) == 429 else "error"
+            )
+            last_error = mask_sensitive_data(str(e))
+            logger.warning("API request failed: %s", last_error)
             time.sleep(retry_delay)
             retry_delay *= 2
 
@@ -403,12 +622,32 @@ def _search_google(query, company_name, website, num_results=NUM_SEARCH_RESULTS)
     # Only record a single failure after exhausting all retries
     logger.debug("All searches failed")
     _search_circuit.record_failure()
-    return []
+    return SearchOutcome(
+        status=last_status, results=[], count=0, engines=("google",), error=last_error
+    )
+
+
+def _search_google(query, company_name, website, num_results=NUM_SEARCH_RESULTS):
+    """Performs a structured Google search using the Custom Search API."""
+    return _search_google_with_outcome(query, company_name, website, num_results).results
 
 
 # =============================================================================
-# Public API — dispatches to active provider
+# Public API -- dispatches to active provider
 # =============================================================================
+
+
+def search_web_with_outcome(
+    query: str,
+    company_name: str | None,
+    website: str | None,
+    num_results: int = NUM_SEARCH_RESULTS,
+) -> SearchOutcome:
+    """Search the web using the active provider and return a typed outcome."""
+    provider = _get_active_provider()
+    if provider == "google":
+        return _search_google_with_outcome(query, company_name, website, num_results)
+    return _search_ddg_with_outcome(query, company_name, website, num_results)
 
 
 def search_web(query, company_name, website, num_results=NUM_SEARCH_RESULTS):
@@ -417,8 +656,8 @@ def search_web(query, company_name, website, num_results=NUM_SEARCH_RESULTS):
 
     Returns list of dicts with 'title' and 'url' keys.
     Provider is determined by SEARCH_PROVIDER env var:
-      - "auto" (default) or "ddg": DuckDuckGo (no API key needed)
-      - "google": Google Custom Search (requires SEARCH_API_KEY + SEARCH_ENGINE_ID)
+      - "auto" (default) or "ddg": DuckDuckGo / pinned general engines (no API key needed)
+      - "google": legacy Google Custom Search (retires 2027-01-01)
     """
     provider = _get_active_provider()
     if provider == "google":

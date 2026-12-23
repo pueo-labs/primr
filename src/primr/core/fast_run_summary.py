@@ -12,7 +12,9 @@ unit-testable with mocked console/tracker/session counters.
 
 from __future__ import annotations
 
+import json
 import time
+from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -62,6 +64,7 @@ def finalize_fast_run(
     vendor_refresh_tasks_started: int,
     strategy_outcome: StrategyOutcome,
     vendor_refresh_outcome: VendorRefreshOutcome,
+    search_outcomes: Mapping[str, Any] | None = None,
 ) -> str | None:
     """Finalize a fast-mode run: display, persist metrics, record usage.
 
@@ -182,10 +185,34 @@ def finalize_fast_run(
         mode_label = "routed (OpenRouter preview)"
     else:
         mode_label = "fast (" + _TIER_LABELS.get(grok_tier, "Grok") + ")"
+    resolved_outcomes = search_outcomes
+    if resolved_outcomes is None:
+        state_path = Path(folder_path) / "_run_state.json"
+        if state_path.is_file():
+            try:
+                loaded_state = json.loads(state_path.read_text(encoding="utf-8"))
+                candidate = (
+                    loaded_state.get("search_outcomes") if isinstance(loaded_state, dict) else None
+                )
+                if isinstance(candidate, Mapping):
+                    resolved_outcomes = candidate
+            except (OSError, json.JSONDecodeError, UnicodeError) as exc:
+                logger.debug("Could not read search_outcomes from %s: %s", state_path, exc)
+    external_label = str(validated_source_count)
+    if resolved_outcomes and int(resolved_outcomes.get("degraded_queries", 0) or 0) > 0:
+        counts = resolved_outcomes.get("counts_by_status")
+        if isinstance(counts, Mapping):
+            parts = [
+                f"{status}={count}"
+                for status in ("rate_limited", "timeout", "circuit_open", "error")
+                if (count := counts.get(status, 0))
+            ]
+            if parts:
+                external_label = f"{validated_source_count} ({', '.join(parts)})"
     summary_items: list[tuple[str, Any]] = [
         ("Mode", mode_label),
         ("Pages", str(pages_scraped)),
-        ("External", str(validated_source_count)),
+        ("External", external_label),
         ("Duration", time_str),
     ]
     summary_items.extend(model_rows or [("LLM tokens", "0 in / 0 out")])

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add typed search outcomes (`SearchOutcome`, `SearchOutcomeSummary`),
+  `search_web_with_outcome()`, and `probe_search_engine()` in
+  `primr.data.search_utils` (#407): classify results as `ok`, `empty`,
+  `rate_limited`, `timeout`, `circuit_open`, or `error` with engine names,
+  label `grokipedia.com` hits as `source_class="model_synthesis"`, pin the 5
+  general `ddgs` engines, surface degraded-search causes in
+  `fast_run_collection` warnings, `_run_state.json`, and `fast_run_summary`,
+  and name the answering general engine in `primr doctor`.
+
 ### Changed
 
 - Promote `DEFAULT_FLASH_MODEL` from `gemini-3.8-flash` to `gemini-4-hydrogen`

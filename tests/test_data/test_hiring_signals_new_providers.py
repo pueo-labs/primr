@@ -402,13 +402,21 @@ class TestDiscoverViaWebSearch:
 
         exc_module.DDGSException = _DDGSStubError  # type: ignore[attr-defined]
 
+        prev_ddgs = sys.modules.get("ddgs")
+        prev_exc = sys.modules.get("ddgs.exceptions")
         sys.modules["ddgs"] = ddgs_module
         sys.modules["ddgs.exceptions"] = exc_module
         try:
             postings = _discover_via_web_search("Acme", "https://acme.example")
         finally:
-            sys.modules.pop("ddgs", None)
-            sys.modules.pop("ddgs.exceptions", None)
+            if prev_ddgs is None:
+                sys.modules.pop("ddgs", None)
+            else:
+                sys.modules["ddgs"] = prev_ddgs
+            if prev_exc is None:
+                sys.modules.pop("ddgs.exceptions", None)
+            else:
+                sys.modules["ddgs.exceptions"] = prev_exc
 
         titles = {p.title for p in postings}
         # The off-target "About Acme" hit is excluded.
