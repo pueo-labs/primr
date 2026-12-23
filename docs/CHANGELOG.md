@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Migrate the documentation site build from Material for MkDocs (EOL
+  2027-05-05) to Zensical (`zensical>=0.1.7`, keeping
+  `pymdown-extensions>=11.0.0` and `mkdocs.yml`) across `pyproject.toml`,
+  `ci.yml`, `docs.yml`, `AGENTS.md`, `docs/CONTRIBUTING.md`, and docs tests
+  (#421).
+
 ## [1.39.52] - 2026-12-22
 
 ### Added

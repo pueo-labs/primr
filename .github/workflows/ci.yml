@@ -152,7 +152,7 @@ jobs:
 
       - name: Build documentation strictly
         if: matrix.python-version == '3.15'
-        run: uv run --no-sync mkdocs build --strict
+        run: uv run --no-sync zensical build --strict
 
       - name: Security scan (bandit)
         if: matrix.python-version == '3.15'
