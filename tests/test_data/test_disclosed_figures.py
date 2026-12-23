@@ -283,6 +283,85 @@ def test_extract_and_format_helpers() -> None:
     assert format_figure_value(12_345_678, "shares") == "12,345,678"
 
 
+def test_extract_skips_non_finite_values_and_sanitizes_filed() -> None:
+    payload = _synthetic_companyfacts()
+    usd_rows = payload["facts"]["us-gaap"]["RevenueFromContractWithCustomerExcludingAssessedTax"][
+        "units"
+    ]["USD"]
+    usd_rows.append(
+        {
+            "start": "2026-01-01",
+            "end": "2026-12-31",
+            "val": float("nan"),
+            "form": "10-K",
+            "filed": "2027-02-20",
+            "accn": "0000123456-27-000001",
+        }
+    )
+    usd_rows.append(
+        {
+            "start": "2027-01-01",
+            "end": "2027-12-31",
+            "val": float("inf"),
+            "form": "10-K",
+            "filed": "2028-02-20",
+            "accn": "0000123456-28-000001",
+        }
+    )
+    usd_rows.append(
+        {
+            "start": "2022-01-01",
+            "end": "2022-12-31",
+            "val": 60_000_000,
+            "form": "10-K",
+            "filed": "2023-02-15|injected\nrow",
+            "accn": "0000123456-23-000007",
+        }
+    )
+    figures = extract_disclosed_figures(payload)
+    revenues = [fig for fig in figures if fig.metric == "Revenue"]
+    assert all(fig.period not in {"2026-12-31", "2027-12-31"} for fig in revenues)
+
+    # Confirm the sanitized filed date when selected as a top annual row.
+    payload_sanitized = {
+        "facts": {
+            "us-gaap": {
+                "Revenues": {
+                    "units": {
+                        "USD": [
+                            {
+                                "start": "2022-01-01",
+                                "end": "2022-12-31",
+                                "val": 60_000_000,
+                                "form": "10-K",
+                                "filed": "2023-02-15|bad\nrow",
+                                "accn": "0000123456-23-000007",
+                            }
+                        ]
+                    }
+                }
+            }
+        }
+    }
+    sanitized_figures = extract_disclosed_figures(payload_sanitized)
+    assert len(sanitized_figures) == 1
+    assert "|" not in sanitized_figures[0].filed
+    assert "\n" not in sanitized_figures[0].filed
+    from primr.data.disclosed_figures import DisclosedFiguresResult
+
+    rendered = render_disclosed_figures_block(
+        DisclosedFiguresResult(
+            status="captured",
+            entity_name="Acme Corp",
+            cik="0000123456",
+            source_url=f"{EDGAR_COMPANYFACTS_BASE}/CIK0000123456.json",
+            figures=sanitized_figures,
+        )
+    )
+    table_row = next(line for line in rendered.splitlines() if line.startswith("| Revenue |"))
+    assert table_row.count("|") == 9
+
+
 def test_prep_bundle_includes_regulatory_figures_without_breaking_integrity(
     monkeypatch, tmp_path
 ) -> None:

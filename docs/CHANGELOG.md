@@ -33,6 +33,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Reject non-finite or negative `--max-cost` values in
+  `scripts/eval/replay_writer.py`, reject non-finite XBRL values and sanitize
+  `filed` strings in `src/primr/data/disclosed_figures.py`, and avoid literal
+  `"None "` in the legacy Google search fallback query when `company_name` is
+  `None`.
 - Replace emoji status marks in `scripts/rotate_keys.py`,
   `scripts/check_gemini_resources.py`, and
   `src/primr/output/qa_report_generator.py` (plus warning/icon glyphs in

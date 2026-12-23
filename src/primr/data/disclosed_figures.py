@@ -14,6 +14,7 @@ Keeps ``fallback_sources.py`` at its line ceiling and enforces three guardrails:
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import threading
@@ -341,9 +342,13 @@ def _extract_concept_entries(
             if require_annual_duration and not _is_annual_duration(row.get("start"), end_raw):
                 continue
             value = row.get("val")
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+            ):
                 continue
-            filed = str(row.get("filed") or "").strip()
+            filed = _clean_text(str(row.get("filed") or ""), max_chars=20)
             accession = _clean_text(str(row.get("accn") or ""), max_chars=40)
             candidate = DisclosedFigure(
                 metric="",

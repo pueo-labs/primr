@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -164,6 +165,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if not math.isfinite(args.max_cost) or args.max_cost < 0:
+        console.error(f"Refusing replay: invalid --max-cost {args.max_cost!r}")
+        return 2
     try:
         frozen = load_frozen_writer_inputs(args.run_dir)
     except ValueError as exc:

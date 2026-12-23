@@ -277,3 +277,31 @@ class TestCollectionWarnsOnDegradedOutcomes:
             "timeout": 1,
             "circuit_open": 1,
         }
+
+
+class TestGoogleFallbackQueryNoneCompanyName:
+    def setup_method(self) -> None:
+        search_utils._search_circuit.reset_all()
+
+    def test_empty_google_fallback_omits_literal_none(self, monkeypatch) -> None:
+        seen_queries: list[str] = []
+
+        def fake_get(_url, params=None, timeout=15):
+            del timeout
+            seen_queries.append(str((params or {}).get("q", "")))
+            resp = MagicMock()
+            resp.raise_for_status.return_value = None
+            resp.json.return_value = {}
+            return resp
+
+        monkeypatch.setattr(search_utils, "_google_api_available", True)
+        monkeypatch.setattr(search_utils, "SEARCH_API_KEY", "fake-key")
+        monkeypatch.setattr(search_utils, "SEARCH_ENGINE_ID", "fake-cx")
+        monkeypatch.setattr(search_utils, "MAX_RETRIES", 2)
+        monkeypatch.setattr(search_utils.time, "sleep", lambda _s: None)
+        monkeypatch.setattr(search_utils.requests, "get", fake_get)
+
+        outcome = search_utils._search_google_with_outcome("earnings", None, None)
+        assert outcome.status == "empty"
+        assert seen_queries == ["earnings", "earnings"]
+        assert all("None" not in q for q in seen_queries)

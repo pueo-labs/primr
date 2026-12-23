@@ -563,7 +563,9 @@ def _search_google_with_outcome(
 
             if "items" not in search_results or not search_results["items"]:
                 logger.debug("No items in API response, retrying with fallback")
-                fallback_query = f"{company_name} {query}".replace('"', "").replace(" OR ", " ")
+                fallback_query = (
+                    f"{company_name or ''} {query}".strip().replace('"', "").replace(" OR ", " ")
+                )
                 params["q"] = fallback_query
                 attempt += 1
                 time.sleep(retry_delay)
