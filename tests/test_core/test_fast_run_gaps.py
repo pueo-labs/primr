@@ -12,6 +12,16 @@ from unittest.mock import MagicMock
 import pytest
 
 from primr.core.fast_run_gaps import GapDeepeningResult, deepen_research
+from primr.data.search_utils import SearchOutcome
+
+
+def _ok_search(results: list[dict]) -> SearchOutcome:
+    return SearchOutcome(
+        status="ok" if results else "empty",
+        results=results,
+        count=len(results),
+        engines=("duckduckgo",),
+    )
 
 
 @pytest.fixture
@@ -20,8 +30,8 @@ def seams(monkeypatch, tmp_path):
     gap_analysis = MagicMock(return_value=(["what is their revenue?"], "## Gaps\nrevenue unknown"))
     monkeypatch.setattr("primr.core.fast_run_gaps._fast_gap_analysis", gap_analysis)
 
-    search = MagicMock(return_value=[{"url": "https://evidence.example/revenue"}])
-    monkeypatch.setattr("primr.core.fast_run_gaps.search_web", search)
+    search = MagicMock(return_value=_ok_search([{"url": "https://evidence.example/revenue"}]))
+    monkeypatch.setattr("primr.core.fast_run_gaps.search_web_with_outcome", search)
 
     scrape = MagicMock(
         side_effect=lambda candidates, **k: {c["url"]: "validated content" for c in candidates}
@@ -114,20 +124,22 @@ class TestGapFillingHappyPath:
 
 class TestFilteringAndDedup:
     def test_own_site_and_seen_urls_filtered(self, seams):
-        seams["search"].return_value = [
-            {"url": "http://www.acme.example/self"},
-            {"url": "https://news.acme.example/announcement"},
-            {"url": "https://acme.example/about"},
-        ]
+        seams["search"].return_value = _ok_search(
+            [
+                {"url": "http://www.acme.example/self"},
+                {"url": "https://news.acme.example/announcement"},
+                {"url": "https://acme.example/about"},
+            ]
+        )
         result = _call(seams)
         assert result.gap_new_sources == 0
         seams["scrape"].assert_not_called()
 
     def test_duplicate_candidates_across_queries_deduped(self, seams):
         seams["gap_analysis"].return_value = (["q1", "q2"], "gaps")
-        seams["search"].return_value = [{"url": "https://evidence.example/same"}]
+        seams["search"].return_value = _ok_search([{"url": "https://evidence.example/same"}])
         result = _call(seams)
-        # Two queries surfaced the same URL → validated once, counted once
+        # Two queries surfaced the same URL -> validated once, counted once
         assert result.gap_new_sources == 1
         assert seams["scrape"].call_count == 1
         assert result.gap_search_count == 2
@@ -135,7 +147,9 @@ class TestFilteringAndDedup:
     def test_source_cap_bounds_additions(self, seams):
         queries = [f"q{i}" for i in range(14)]
         seams["gap_analysis"].return_value = (queries, "gaps")
-        seams["search"].side_effect = lambda q, c, w: [{"url": f"https://evidence.example/{q}"}]
+        seams["search"].side_effect = lambda q, c, w: _ok_search(
+            [{"url": f"https://evidence.example/{q}"}]
+        )
         result = _call(seams)
         assert result.gap_new_sources == 10  # max_gap_sources cap
 
@@ -165,12 +179,50 @@ class TestDegradationPaths:
         def flaky(q, c, w):
             if q == "q1":
                 raise RuntimeError("search died")
-            return [{"url": "https://evidence.example/q2"}]
+            return _ok_search([{"url": "https://evidence.example/q2"}])
 
         seams["search"].side_effect = flaky
         result = _call(seams)
         assert result.gap_new_sources == 1
         assert result.gap_search_count == 2  # both queries counted
+        assert seams["run_state"]["gap_search_outcomes"]["degraded_queries"] == 1
+        assert seams["run_state"]["gap_search_outcomes"]["counts_by_status"]["error"] == 1
+
+    def test_degraded_outcomes_warn_and_record_typed_counts(self, seams, monkeypatch):
+        seams["gap_analysis"].return_value = (["q1", "q2", "q3"], "gaps")
+        by_query = {
+            "q1": SearchOutcome(
+                status="rate_limited", results=[], count=0, engines=("duckduckgo",), error="429"
+            ),
+            "q2": SearchOutcome(
+                status="timeout", results=[], count=0, engines=("brave",), error="timeout"
+            ),
+            "q3": SearchOutcome(
+                status="circuit_open", results=[], count=0, engines=("duckduckgo",), error="open"
+            ),
+        }
+        seams["search"].side_effect = lambda q, _c, _w: by_query[q]
+        mock_console = MagicMock()
+        monkeypatch.setattr("primr.core.fast_run_gaps.console", mock_console)
+
+        result = _call(seams)
+
+        assert result.gap_new_sources == 0
+        warn_messages = [
+            str(call.args[0]) for call in mock_console.warn.call_args_list if call.args
+        ]
+        assert any(
+            "3/3 gap search queries failed" in msg
+            and "rate_limited=1" in msg
+            and "timeout=1" in msg
+            and "circuit_open=1" in msg
+            for msg in warn_messages
+        )
+        assert seams["run_state"]["gap_search_outcomes"]["counts_by_status"] == {
+            "rate_limited": 1,
+            "timeout": 1,
+            "circuit_open": 1,
+        }
 
     def test_validation_failure_degrades_to_zero_sources(self, seams):
         seams["scrape"].side_effect = RuntimeError("scrape died")

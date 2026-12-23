@@ -70,9 +70,16 @@ def test_hiring_gaps_and_validation_persist_frozen_inputs(monkeypatch, tmp_path:
         "primr.core.fast_run_gaps._fast_gap_analysis",
         lambda *a, **k: (["acme revenue"], "GAP: revenue\nQUERY: acme revenue"),
     )
+    from primr.data.search_utils import SearchOutcome
+
     monkeypatch.setattr(
-        "primr.core.fast_run_gaps.search_web",
-        lambda *a, **k: [{"url": "https://press.example/acme-earnings"}],
+        "primr.core.fast_run_gaps.search_web_with_outcome",
+        lambda *a, **k: SearchOutcome(
+            status="ok",
+            results=[{"url": "https://press.example/acme-earnings"}],
+            count=1,
+            engines=("duckduckgo",),
+        ),
     )
     monkeypatch.setattr(
         "primr.core.fast_run_gaps.scrape_external_sources_validated",
@@ -110,8 +117,13 @@ def test_hiring_gaps_and_validation_persist_frozen_inputs(monkeypatch, tmp_path:
         lambda exec_, fn, fp: SimpleNamespace(success=True, output=fn(), skip_reason=None),
     )
     monkeypatch.setattr(
-        "primr.core.fast_run_validation.search_web",
-        lambda *a, **k: [{"url": "https://analyst.example/acme"}],
+        "primr.core.fast_run_validation.search_web_with_outcome",
+        lambda *a, **k: SearchOutcome(
+            status="ok",
+            results=[{"url": "https://analyst.example/acme"}],
+            count=1,
+            engines=("duckduckgo",),
+        ),
     )
     monkeypatch.setattr(
         "primr.core.fast_run_validation.scrape_external_sources_validated",

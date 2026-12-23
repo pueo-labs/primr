@@ -15,6 +15,17 @@ from unittest.mock import MagicMock
 import pytest
 
 from primr.core.fast_run_validation import CrossValidationResult, cross_validate_and_enrich
+from primr.data.search_utils import SearchOutcome
+
+
+def _ok_search(results: list[dict]) -> SearchOutcome:
+    return SearchOutcome(
+        status="ok" if results else "empty",
+        results=results,
+        count=len(results),
+        engines=("duckduckgo",),
+    )
+
 
 REPORT = """## Overview
 Overview body text here.
@@ -46,8 +57,8 @@ def seams(monkeypatch, tmp_path):
 
     monkeypatch.setattr("primr.pipeline.integration.cross_validate_with_recovery", fake_recovery)
 
-    search = MagicMock(return_value=[{"url": "https://evidence.example/page"}])
-    monkeypatch.setattr("primr.core.fast_run_validation.search_web", search)
+    search = MagicMock(return_value=_ok_search([{"url": "https://evidence.example/page"}]))
+    monkeypatch.setattr("primr.core.fast_run_validation.search_web_with_outcome", search)
 
     scrape = MagicMock(
         side_effect=lambda filtered, **k: {r["url"]: "evidence content" for r in filtered}
@@ -173,9 +184,9 @@ class TestEnrichment:
         # sections via source_urls_seen, so identical URLs would starve the
         # second section of evidence.
         self._flag(seams, "Market", "Competitors")
-        seams["search"].side_effect = lambda q, c, w: [
-            {"url": f"https://evidence.example/{q.split()[-1].lower()}"}
-        ]
+        seams["search"].side_effect = lambda q, c, w: _ok_search(
+            [{"url": f"https://evidence.example/{q.split()[-1].lower()}"}]
+        )
         result = _call(seams)
         assert "ENRICHED Market body." in result.report_content
         assert "ENRICHED Competitors body." in result.report_content
@@ -194,10 +205,12 @@ class TestEnrichment:
 
     def test_own_site_and_seen_urls_filtered(self, seams):
         self._flag(seams, "Market")
-        seams["search"].return_value = [
-            {"url": "https://acme.example/self-praise"},
-            {"url": "https://acme.example/about"},
-        ]
+        seams["search"].return_value = _ok_search(
+            [
+                {"url": "https://acme.example/self-praise"},
+                {"url": "https://acme.example/about"},
+            ]
+        )
         result = _call(seams)
         # Both candidates filtered (own site / already seen), so nothing is scraped.
         assert result.sections_enriched == 0
@@ -205,10 +218,12 @@ class TestEnrichment:
 
     def test_own_site_variants_and_subdomains_are_filtered(self, seams):
         self._flag(seams, "Market")
-        seams["search"].return_value = [
-            {"url": "http://www.acme.example/self-praise"},
-            {"url": "https://news.acme.example/announcement"},
-        ]
+        seams["search"].return_value = _ok_search(
+            [
+                {"url": "http://www.acme.example/self-praise"},
+                {"url": "https://news.acme.example/announcement"},
+            ]
+        )
 
         result = _call(seams)
 
@@ -253,13 +268,60 @@ class TestEnrichment:
 
         def unique_search(*_args, **_kwargs):
             counter[0] += 1
-            return [{"url": f"https://evidence.example/page-{counter[0]}"}]
+            return _ok_search([{"url": f"https://evidence.example/page-{counter[0]}"}])
 
         seams["search"].side_effect = unique_search
         result = _call(seams)
         assert result.sections_enriched == 3
         data = json.loads((seams["tmp"] / "cross_validation.json").read_text(encoding="utf-8"))
         assert "diminishing_returns" not in data
+        assert data["search_outcomes"]["total_queries"] == 3
+        assert data["search_outcomes"]["degraded_queries"] == 0
+
+    def test_degraded_cv_search_outcomes_warn_and_persist(self, seams, monkeypatch):
+        self._flag(seams, "Overview", "Market", "Competitors")
+        outcomes = iter(
+            [
+                SearchOutcome(
+                    status="rate_limited", results=[], count=0, engines=("duckduckgo",), error="429"
+                ),
+                SearchOutcome(
+                    status="timeout", results=[], count=0, engines=("brave",), error="timeout"
+                ),
+                SearchOutcome(
+                    status="circuit_open",
+                    results=[],
+                    count=0,
+                    engines=("duckduckgo",),
+                    error="open",
+                ),
+            ]
+        )
+        seams["search"].side_effect = lambda *_args, **_kwargs: next(outcomes)
+        mock_console = MagicMock()
+        monkeypatch.setattr("primr.core.fast_run_validation.console", mock_console)
+
+        result = _call(seams)
+
+        assert result.sections_enriched == 0
+        warn_messages = [
+            str(call.args[0]) for call in mock_console.warn.call_args_list if call.args
+        ]
+        assert any(
+            "3/3 cross-validation search queries failed" in msg
+            and "rate_limited=1" in msg
+            and "timeout=1" in msg
+            and "circuit_open=1" in msg
+            for msg in warn_messages
+        )
+        cv_data = json.loads((seams["tmp"] / "cross_validation.json").read_text(encoding="utf-8"))
+        assert cv_data["search_outcomes"]["counts_by_status"] == {
+            "rate_limited": 1,
+            "timeout": 1,
+            "circuit_open": 1,
+        }
+        run_state = json.loads((seams["tmp"] / "_run_state.json").read_text(encoding="utf-8"))
+        assert run_state["cv_search_outcomes"]["degraded_queries"] == 3
 
 
 class TestContradictions:
