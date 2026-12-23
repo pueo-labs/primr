@@ -77,7 +77,7 @@ class ChapterContent:
     Attributes:
         number: Chapter number (1-5)
         title: Chapter title (e.g., "Company Profile")
-        icon: Optional visual element (e.g., "🏢")
+        icon: Optional visual element (e.g., "[HQ]")
         sections: List of SectionContent objects
     """
 

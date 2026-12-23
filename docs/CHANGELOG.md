@@ -33,6 +33,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Replace emoji status marks in `scripts/rotate_keys.py`,
+  `scripts/check_gemini_resources.py`, and
+  `src/primr/output/qa_report_generator.py` (plus warning/icon glyphs in
+  `style_engine.py`, `theme.py`, `models.py`, and `model_registry.py`) with
+  plain ASCII prefixes, and add `tests/test_repo_hygiene.py` (#400).
 - One-argument dry runs (such as `primr acme.example --dry-run`) now suggest
   `primr prep` against `https://<host>` for bare hostnames or
   `<company-website>` for non-host names instead of the placeholder domain, and

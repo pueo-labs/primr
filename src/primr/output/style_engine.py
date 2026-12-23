@@ -273,7 +273,7 @@ class DualCodingEnhancer:
     STATUS_INDICATORS = {
         "positive": "✓",
         "negative": "✗",
-        "warning": "⚠",
+        "warning": "!",
         "info": "ℹ",
     }
 

@@ -232,7 +232,7 @@ class ModelRegistry:
     )
 
     # GROK 4.20 NON-REASONING - dated canonical ID retained for compatibility
-    # ⚠️  LEGACY — kept only for resume of in-flight runs started before v1.23.
+    # WARNING: LEGACY - kept only for resume of in-flight runs started before v1.23.
     # Historical id. New requests use grok-4.7.
     GROK_4_20_NR = replace(
         GROK_4_20_REASONING,

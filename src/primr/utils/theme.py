@@ -86,7 +86,7 @@ class Theme:
         if supports_unicode:
             theme.INDICATOR_DONE = "\u2713"  # ✓
             theme.INDICATOR_FAIL = "\u2717"  # ✗
-            theme.INDICATOR_WARN = "\u26a0"  # ⚠ (warning sign)
+            theme.INDICATOR_WARN = "!"
             theme.PROG_FILL = "\u2588"  # █
             theme.PROG_EMPTY = "\u2591"  # ░
             # Box drawing with Unicode
