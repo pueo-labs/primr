@@ -54,6 +54,7 @@ def test_analyze_report_cli_runs_without_api_keys_or_prompting(monkeypatch, tmp_
         "primr.core.cli._should_offer_interactive_key_setup",
         lambda _result: (_ for _ in ()).throw(AssertionError("must not prompt for API keys")),
     )
+    monkeypatch.setattr("primr.utils.logging_config.setup_logging", lambda **_kwargs: None)
     reset_config()
 
     report_path = tmp_path / "ExampleCo_Strategic_Overview.md"
