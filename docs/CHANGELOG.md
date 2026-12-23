@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.39.53] - 2026-12-23
+
 ### Changed
 
 - Refresh compatible minor/patch Python dependencies (`mcp 2.4.1`,

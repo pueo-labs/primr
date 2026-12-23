@@ -1,6 +1,6 @@
 # Next Steps
 
-Released baseline: **v1.39.52**
+Released baseline: **v1.39.53**
 
 Next implementation candidate: **v1.40.0**
 
@@ -40,6 +40,16 @@ product.
 
 ## Current executable card
 
+v1.39.53 migrates documentation builds from Material for MkDocs to Zensical
+(#421), wires typed search outcomes into gap deepening and cross-validation
+(#407), clarifies the MCP/A2A no-key doctor warning to name CLI `primr prep`
+and `primr recon` (#408), documents optional `PRIMR_SEC_CONTACT` (#406),
+refreshes `.env.example`, sets `asyncio_default_fixture_loop_scope = "function"`,
+updates 63 compatible minor/patch Python dependencies (`mcp 2.4.1`, `a2a-sdk
+1.4.1`, `openai 3.76.1`, `recon-tool 2.33.0`, `httpx 0.29.0`, `filelock
+4.7.0`, `lxml 6.2.1`; `pymupdf 2.x` tracked in #432), and allows
+`primr --analyze-report` to run without API keys (#434). That patch does not
+finish the Overview read.
 v1.39.52 executes the planned 2027-01-01 `DEFAULT_FLASH_MODEL` promotion from
 `gemini-3.8-flash` to `gemini-4-hydrogen` (#410, moving the static xAI+Gemini
 estimate to ~$1.14 / ~$1.33 with AI Strategy; reversible via `AI_FAST_MODEL` /
@@ -344,7 +354,7 @@ support. Use the [compatibility review](ROADMAP_REVIEW.md) as a dated evidence
 snapshot, then recheck primary sources when upgrading. Keep transport and
 installed-layout regressions in the normal free release gate.
 
-## Version gates after v1.39.52
+## Version gates after v1.39.53
 
 Later bands advance in dependency order. A version is cut when its exit criteria
 hold, not because a date or effort estimate was written down.
