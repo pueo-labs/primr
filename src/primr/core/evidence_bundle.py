@@ -115,6 +115,10 @@ def _assemble_evidence_bundle(
 ) -> EvidenceBundleResult:
     """Assemble and validate one unpublished evidence bundle."""
 
+    from primr.data.disclosed_figures import (
+        collect_disclosed_figures,
+        render_disclosed_figures_block,
+    )
     from primr.data.scrape import fetch_web_content
     from primr.skill_pack.evidence import collect_evidence
 
@@ -136,6 +140,18 @@ def _assemble_evidence_bundle(
             skip_recon=not include_recon,
             skip_hiring=not include_hiring,
         )
+        disclosed = collect_disclosed_figures(company_name, normalized_url)
+
+    regulatory_methods: dict[str, str] = {}
+    disclosed_block = ""
+    if disclosed.status == "captured" and disclosed.figures and disclosed.source_url:
+        disclosed_block = render_disclosed_figures_block(disclosed)
+        atomic_write_text(
+            bundle_dir / "disclosed_figures.json",
+            json.dumps(disclosed.to_dict(), indent=2, ensure_ascii=False) + "\n",
+        )
+        corpus[disclosed.source_url] = disclosed_block
+        regulatory_methods[disclosed.source_url] = "sec_companyfacts"
 
     scraped_path = bundle_dir / "scraped_content.txt"
     atomic_write_text(
@@ -143,7 +159,12 @@ def _assemble_evidence_bundle(
         _render_scraped_content(company_name, normalized_url, corpus),
     )
 
-    source_rows = _build_source_rows(bundle_dir, normalized_url, corpus)
+    source_rows = _build_source_rows(
+        bundle_dir,
+        normalized_url,
+        corpus,
+        collection_method_overrides=regulatory_methods,
+    )
     source_index_path = bundle_dir / "source_index.json"
     atomic_write_text(
         source_index_path,
@@ -169,6 +190,7 @@ def _assemble_evidence_bundle(
         bundle_dir=bundle_dir,
         corpus=corpus,
         source_rows=source_rows,
+        disclosed_figures_block=disclosed_block,
     )
     atomic_write_text(host_packet_path, host_packet)
     workflow_path = bundle_dir / "HOST_WORKFLOW.md"
@@ -181,7 +203,7 @@ def _assemble_evidence_bundle(
         bundle_dir,
         corpus,
         normalized_url,
-        fallback_source_map=_fallback_source_map,
+        fallback_source_map=lambda path: {**_fallback_source_map(path), **regulatory_methods},
         clean_external_metadata=_clean_external_metadata,
         source_type_for_url=_source_type_for_url,
     )
@@ -239,6 +261,8 @@ def _assemble_evidence_bundle(
                 hiring_collected=bool(evidence_paths.get("hiring")),
                 hiring_postings=hiring_postings,
                 partial_reason=partial_reason if status != "completed" else "",
+                regulatory_status=disclosed.status,
+                regulatory_reason=disclosed.reason,
             ),
         },
         "quality": {
@@ -324,11 +348,13 @@ def _build_source_rows(
     bundle_dir: Path,
     company_url: str,
     corpus: dict[str, str],
+    *,
+    collection_method_overrides: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     from primr.data.scraping.net import is_in_scope
 
     rows: list[dict[str, Any]] = []
-    fallback_sources = _fallback_source_map(bundle_dir)
+    fallback_sources = {**_fallback_source_map(bundle_dir), **(collection_method_overrides or {})}
     next_id = 1
     for url, content in sorted(corpus.items(), key=lambda item: item[0].casefold()):
         collection_method = _clean_external_metadata(fallback_sources.get(url) or "") or None
@@ -429,7 +455,7 @@ def _source_type_for_url(
 ) -> str:
     if collection_method == "wayback":
         return "archived_first_party"
-    if collection_method == "edgar":
+    if collection_method in {"edgar", "sec_companyfacts"}:
         return "regulatory"
     if collection_method == "wikipedia":
         return "reference"
@@ -447,6 +473,7 @@ def _render_host_packet(
     bundle_dir: Path,
     corpus: dict[str, str],
     source_rows: list[dict[str, Any]],
+    disclosed_figures_block: str = "",
 ) -> tuple[str, dict[str, Any]]:
     source_by_url = {row["url"]: row["source_id"] for row in source_rows}
     trusted_lines = [
@@ -476,6 +503,8 @@ def _render_host_packet(
     sections: list[tuple[str, str, int]] = [
         ("Target and source index", "\n".join(source_lines), MAX_SOURCE_INDEX_CHARS)
     ]
+    if disclosed_figures_block:
+        sections.append(("Disclosed figures (SEC XBRL)", disclosed_figures_block, 12_000))
     recon_path = bundle_dir / "_recon_context.txt"
     if recon_path.exists():
         sections.append(

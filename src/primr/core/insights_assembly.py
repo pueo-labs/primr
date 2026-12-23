@@ -25,6 +25,7 @@ def build_combined_insights(
     hiring_block: str,
     *,
     fallback: str = NO_RESEARCH_FALLBACK,
+    disclosed_figures_block: str = "",
 ) -> str:
     """Assemble the ``insights.txt`` content from the per-pool summaries.
 
@@ -55,10 +56,17 @@ def build_combined_insights(
         # fence, so only this insights.txt copy needs it - fencing both would
         # double-fence and redact the inner markers.
         all_insights_parts.append(fence_untrusted("HIRING_SIGNALS", hiring_block))
+    if disclosed_figures_block:
+        all_insights_parts.append(fence_untrusted("DISCLOSED_FIGURES", disclosed_figures_block))
     return "\n\n".join(all_insights_parts) if all_insights_parts else fallback
 
 
-def build_external_sources_raw(external_raw_parts: list[str], hiring_block: str) -> str:
+def build_external_sources_raw(
+    external_raw_parts: list[str],
+    hiring_block: str,
+    *,
+    disclosed_figures_block: str = "",
+) -> str:
     """Assemble the raw external-sources bundle handed to Grok prompts.
 
     Hiring signals ride along so the gap-analysis, workbook, section-writing,
@@ -68,4 +76,6 @@ def build_external_sources_raw(external_raw_parts: list[str], hiring_block: str)
     parts = list(external_raw_parts)
     if hiring_block:
         parts.append(hiring_block)
+    if disclosed_figures_block:
+        parts.append(disclosed_figures_block)
     return "\n\n".join(parts) if parts else NO_EXTERNAL_SOURCES

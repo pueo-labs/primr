@@ -237,6 +237,42 @@ def collect_research_data(
     )
 
 
+def _attach_disclosed_figures(
+    *,
+    company_name: str | None,
+    website: str | None,
+    folder_path: str,
+    external_data: dict[str, Any],
+) -> dict[str, Any]:
+    """Attach structured SEC XBRL figures after relevance filtering (fail-open).
+
+    Returns optional extra ``_run_state.json`` fields so the caller stays flat.
+    """
+    try:
+        from primr.data.disclosed_figures import (
+            collect_disclosed_figures,
+            render_disclosed_figures_block,
+        )
+        from primr.utils.atomic_io import atomic_write_text
+
+        disclosed = collect_disclosed_figures(company_name, website)
+        if disclosed.status == "captured" and disclosed.figures and disclosed.source_url:
+            atomic_write_text(
+                Path(folder_path) / "disclosed_figures.json",
+                json.dumps(disclosed.to_dict(), indent=2, ensure_ascii=False) + "\n",
+            )
+            external_data[disclosed.source_url] = render_disclosed_figures_block(disclosed)
+            console.ok(
+                f"Disclosed figures: {len(disclosed.figures)} SEC XBRL rows "
+                f"({disclosed.match_basis})",
+                show_time=False,
+            )
+        return {"disclosed_figures": disclosed.summary_dict()}
+    except Exception as exc:
+        logger.warning("Disclosed figures collection skipped: %s", exc)
+        return {}
+
+
 def _collect_research_data_fresh(
     *,
     company_name: str | None,
@@ -502,6 +538,16 @@ def _collect_research_data_fresh(
             f"Quality filter: {pre_filter_count} -> {len(external_data)} sources (dropped {pre_filter_count - len(external_data)} low-relevance)"
         )
 
+    # Structured SEC XBRL disclosed figures (#406). Added after relevance
+    # filtering so filing anchors survive intact and ride into insights.txt,
+    # external_sources_raw, workbook, section writing, and [cite: N].
+    disclosed_state = _attach_disclosed_figures(
+        company_name=company_name,
+        website=website,
+        folder_path=folder_path,
+        external_data=external_data,
+    )
+
     for url, content in external_data.items():
         source_urls.append(url)
         source_urls_seen.add(url)
@@ -516,6 +562,7 @@ def _collect_research_data_fresh(
         external_sources_initial=len(external_data),
         search_depth=_search_depth,
         search_outcomes=search_outcomes.to_dict(),
+        **disclosed_state,
     )
     console.phase_complete(
         "Data Collection (fast)",

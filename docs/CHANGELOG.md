@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add keyless SEC XBRL `companyfacts` collector
+  (`src/primr/data/disclosed_figures.py`) anchored on Wikidata `P856` ->
+  `P5531` claims (returned alongside `P1278` and `P249` from
+  `wikipedia_identity.py` with no extra request) and exact normalized EDGAR
+  fallback, requiring `PRIMR_SEC_CONTACT` with no placeholder contact, and
+  wire it into `fast_run_collection.py`, `primr prep` bundles
+  (`disclosed_figures.json`, `regulatory_filings` source class), and
+  `insights_assembly.py` (#406).
 - Add typed search outcomes (`SearchOutcome`, `SearchOutcomeSummary`),
   `search_web_with_outcome()`, and `probe_search_engine()` in
   `primr.data.search_utils` (#407): classify results as `ok`, `empty`,
