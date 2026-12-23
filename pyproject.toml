@@ -359,6 +359,7 @@ python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
 asyncio_mode = "strict"
+asyncio_default_fixture_loop_scope = "function"
 # No silent xfail rot: an xfail that unexpectedly passes (XPASS) fails the run.
 # The codebase currently uses zero xfail markers — this keeps it that way.
 xfail_strict = true

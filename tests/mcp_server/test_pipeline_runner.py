@@ -191,6 +191,10 @@ class TestDoctorStatus:
         result = get_doctor_status()
         assert result["api_keys_configured"] is False
         assert any("direct LLM provider key" in w for w in result["warnings"])
+        assert any(
+            "keyless CLI primr prep and primr recon remain available" in w
+            for w in result["warnings"]
+        )
 
         for env_var in DIRECT_PROVIDER_KEY_ENV_VARS:
             for key_name in DIRECT_PROVIDER_KEY_ENV_VARS:

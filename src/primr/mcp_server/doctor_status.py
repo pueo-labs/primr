@@ -35,7 +35,7 @@ def get_doctor_status(*, audit_log: AuditHealthProvider | None = None) -> dict[s
     if not api_keys_configured:
         warnings.append(
             "No direct LLM provider key configured "
-            "(provider-backed research unavailable; keyless prep and recon remain available)"
+            "(provider-backed research unavailable; keyless CLI primr prep and primr recon remain available)"
         )
 
     config_valid = True

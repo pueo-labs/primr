@@ -97,6 +97,10 @@ The command writes a dated directory under `output/` containing:
 - `scraped_content.txt`: collected first-party text;
 - DNS, hiring, posting, and scrape-trace artifacts when those collectors return
   evidence.
+- `disclosed_figures.json`: optional annual SEC XBRL `companyfacts` figures for
+  domain-anchored or exact-matched public filers when `PRIMR_SEC_CONTACT` is set
+  to your fair-access contact header. When unset, Primr skips SEC queries and
+  records `not_queried` with no placeholder contact.
 
 Read the manifest first. A `partial` bundle is still usable, but its missing
 coverage must remain visible in the final report.
