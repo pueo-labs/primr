@@ -4,8 +4,7 @@ updates:
     directory: /
     versioning-strategy: lockfile-only
     schedule:
-      interval: weekly
-      day: monday
+      interval: daily
     open-pull-requests-limit: 2
     groups:
       python-compatible:
@@ -17,8 +16,7 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
-      day: monday
+      interval: daily
     open-pull-requests-limit: 2
     groups:
       actions-compatible:
@@ -32,8 +30,7 @@ updates:
       - /deploy
       - /openclaw
     schedule:
-      interval: weekly
-      day: monday
+      interval: daily
     open-pull-requests-limit: 2
     groups:
       containers-compatible:

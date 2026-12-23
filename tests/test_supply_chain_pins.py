@@ -237,7 +237,7 @@ def test_scheduled_audits_and_grouped_dependency_proposals() -> None:
     assert python["versioning-strategy"] == "lockfile-only"
     for entry in updates["updates"]:
         assert entry["open-pull-requests-limit"] <= 2
-        assert entry["schedule"]["interval"] == "weekly"
+        assert entry["schedule"]["interval"] == "daily"
         groups = list(entry["groups"].values())
         assert any(group.get("applies-to") == "security-updates" for group in groups)
         version_groups = [
@@ -254,9 +254,9 @@ def test_scheduled_audits_and_grouped_dependency_proposals() -> None:
 def test_setup_uv_actions_pin_the_export_tool_version() -> None:
     for workflow in WORKFLOW_DIR.glob("*.yml"):
         text = workflow.read_text(encoding="utf-8")
-        setup_count = text.count("astral-sh/setup-uv@")
-        assert text.count('version: "0.13.5"') == setup_count, (
-            f"{workflow.name} must pin uv 0.13.5 at every setup-uv step"
+        setup_count = len(re.findall(r"^\s*uses:\s*astral-sh/setup-uv@", text, re.MULTILINE))
+        assert text.count('version: "0.14.0"') == setup_count, (
+            f"{workflow.name} must pin uv 0.14.0 at every setup-uv step"
         )
 
 
@@ -290,7 +290,7 @@ def test_workflow_runs_are_never_cancelled() -> None:
 
 
 def test_ci_installs_newest_stable_cpython_from_the_job_manifest() -> None:
-    """uv 0.13.5 stops at 3.15.1, so CI must request 3.15.2 from a local manifest."""
+    """CI must request CPython 3.15.2 from the checked-in local manifest."""
     manifest_path = ROOT / ".github" / "python" / "cpython-3.15.2-downloads.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     linux = manifest["cpython-3.15.2-linux-x86_64-gnu"]
@@ -315,7 +315,7 @@ def test_container_requirement_exports_match_uv_lock() -> None:
         capture_output=True,
         text=True,
     ).stdout.split()[1]
-    assert installed_version == "0.13.5", "use the repository-pinned uv release"
+    assert installed_version == "0.14.0", "use the repository-pinned uv release"
     exports = {
         ROOT / "deploy" / "runtime-requirements.lock": ["--no-dev", "--extra", "api"],
         ROOT / "deploy" / "build-requirements.lock": [
