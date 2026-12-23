@@ -343,6 +343,8 @@ def _source_class_report(
     hiring_collected: bool,
     hiring_postings: int,
     partial_reason: str,
+    regulatory_status: str | None = None,
+    regulatory_reason: str = "",
 ) -> dict[str, dict[str, str]]:
     """Record whether each prep source class was captured, empty, failed, or skipped."""
     if assessment["qualifying"]:
@@ -384,9 +386,22 @@ def _source_class_report(
             "Requested hiring-signal collection produced no artifact.",
         )
 
-    return {
+    result = {
         "first_party_pages": first_party,
         "dns_recon": dns_recon,
         "hiring_signals": hiring,
         "public_fallbacks": public_fallbacks,
     }
+    if regulatory_status is not None:
+        state_map = {
+            "captured": "captured",
+            "not_applicable": "not applicable",
+            "not_queried": "not queried",
+            "empty": "queried and empty",
+            "error": "queried and failed",
+        }
+        result["regulatory_filings"] = _class_record(
+            state_map.get(regulatory_status, "not queried"),
+            regulatory_reason,
+        )
+    return result
