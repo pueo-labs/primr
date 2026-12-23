@@ -214,3 +214,16 @@ def test_replay_script_dry_run_and_cost_gates(tmp_path: Path, capsys: pytest.Cap
 
     rc_over_cap = replay.main([str(tmp_path), "--yes", "--max-cost", "0.01"])
     assert rc_over_cap == 2
+
+    called = False
+
+    def _fail_if_called(*_args, **_kwargs) -> int:
+        nonlocal called
+        called = True
+        return 0
+
+    replay._run_replay = _fail_if_called
+    for bad_cap in ("nan", "inf", "-1"):
+        rc_bad_cap = replay.main([str(tmp_path), "--yes", "--max-cost", bad_cap])
+        assert rc_bad_cap == 2
+    assert called is False
