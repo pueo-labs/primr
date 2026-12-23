@@ -23,16 +23,19 @@ function takes both, mirroring fast_run_validation.
 
 from __future__ import annotations
 
+import json
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from primr.core.insights_assembly import build_combined_insights, build_external_sources_raw
 from primr.core.run_state_io import _update_run_state
 from primr.data.scrape import scrape_external_sources_validated
 from primr.data.search_utils import search_web
+from primr.utils.atomic_io import atomic_write_text
 from primr.utils.console import console
 from primr.utils.logging_config import get_logger
 from primr.utils.observability import log_structured
@@ -42,6 +45,47 @@ if TYPE_CHECKING:
     from primr.ai.stage_routing import StageModelRoute
 
 logger = get_logger("core.fast_run_gaps")
+FROZEN_WRITER_INPUTS_NAME = "_frozen_writer_inputs.json"
+FROZEN_WRITER_INPUTS_VERSION = 1
+
+
+def _write_frozen_writer_inputs(
+    folder_path: str,
+    *,
+    company_label: str,
+    website: str | None,
+    raw_corpus: str,
+    external_sources_raw: str,
+    combined_insights: str,
+    summarized: str,
+    hiring_block: str,
+    source_urls: list[str],
+    external_text_parts: list[str],
+    external_raw_parts: list[str],
+    hypothesis_block: str,
+) -> None:
+    """Persist exact post-gap inputs consumed by workbook and section writers."""
+    payload = {
+        "version": FROZEN_WRITER_INPUTS_VERSION,
+        "company_label": company_label,
+        "website": website,
+        "raw_corpus": raw_corpus,
+        "external_sources_raw": external_sources_raw,
+        "combined_insights": combined_insights,
+        "summarized": summarized,
+        "hiring_block": hiring_block,
+        "source_urls": list(source_urls),
+        "external_text_parts": list(external_text_parts),
+        "external_raw_parts": list(external_raw_parts),
+        "hypothesis_block": hypothesis_block,
+    }
+    try:
+        atomic_write_text(
+            Path(folder_path) / FROZEN_WRITER_INPUTS_NAME,
+            json.dumps(payload, ensure_ascii=False),
+        )
+    except OSError as exc:
+        logger.warning("Could not persist frozen writer inputs: %s", exc)
 
 
 @dataclass(frozen=True)
@@ -104,6 +148,20 @@ def deepen_research(
                 gap_queries=0,
                 gap_new_sources=0,
                 external_sources_validated=len(source_urls),
+            )
+            _write_frozen_writer_inputs(
+                folder_path,
+                company_label=company_label,
+                website=website,
+                raw_corpus=raw_corpus,
+                external_sources_raw=external_sources_raw,
+                combined_insights=combined_insights,
+                summarized=summarized,
+                hiring_block=hiring_block,
+                source_urls=source_urls,
+                external_text_parts=external_text_parts,
+                external_raw_parts=external_raw_parts,
+                hypothesis_block=hypothesis_block,
             )
             return GapDeepeningResult(
                 external_sources_raw=external_sources_raw,
@@ -281,6 +339,20 @@ def deepen_research(
     console.phase_complete(
         "Research Deepening",
         [("New sources", str(gap_new_sources)), ("Total external", str(total_external))],
+    )
+    _write_frozen_writer_inputs(
+        folder_path,
+        company_label=company_label,
+        website=website,
+        raw_corpus=raw_corpus,
+        external_sources_raw=external_sources_raw,
+        combined_insights=combined_insights,
+        summarized=summarized,
+        hiring_block=hiring_block,
+        source_urls=source_urls,
+        external_text_parts=external_text_parts,
+        external_raw_parts=external_raw_parts,
+        hypothesis_block=hypothesis_block,
     )
 
     return GapDeepeningResult(

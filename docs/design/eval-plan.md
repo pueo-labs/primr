@@ -417,6 +417,68 @@ higher at equal rates because Hydrogen generated more tokens in Eval 6; see #410
 
 ---
 
+## Side-by-side read decision rule
+
+Every version gate that asks whether a change improves whole reports relies on
+blind side-by-side reads of the same companies. This section fixes the decision
+rule before pairs are read so outcomes end in **accept**, **reject**, or
+**no decision (keep default)** with known error rates rather than post-hoc
+arguments. It follows the blinding and staged-stop discipline in
+[Standard versus Premium quality eval](premium-quality-eval.md) and records
+confidence bounds via `wilson_lower_bound`
+(`src/primr/qa/calibration_measurement.py`).
+
+**Unit of independence and blinding.**
+
+- One trial is one **company pair** (baseline vs candidate whole report on the
+  same company). Sections inside a report are correlated and never count as
+  separate trials.
+- Blind arm labels and shuffle presentation order before reading.
+- Model judges (including whole-report pairwise screens) are an optional second
+  opinion only; they never decide acceptance or rejection alone.
+
+**Ties and non-effects.**
+
+- Exclude exact ties from the win-rate denominator, and always report ties
+  alongside wins, losses, and total pairs so readers can see when a change is
+  mostly indistinguishable from baseline.
+- A bounded sample cannot reliably separate small effects (for example a true
+  65% win rate). Small or mixed outcomes end as **no decision, keep default**.
+
+**Planned pairs and error rates (exact binomial, ties excluded, acceptance only
+after all planned pairs are read).**
+
+| Planned pairs | Wins needed | No-effect (50%) passes | 75% change passes | 85% change passes |
+|---------------|-------------|------------------------|-------------------|-------------------|
+| 5 (Premium screen) | 4 | 19% | 63% | 84% |
+| 10 | 8 | 5.5% | 53% | 82% |
+| 12 | 9 | 7.3% | 65% | 91% |
+| 21 | 14 | 9.5% | 87% | 99% |
+
+**Early stops.**
+
+- **Default (futility-only, matching the Premium design):** stop early only when
+  reaching the required win count is mathematically impossible (for example,
+  after 8 losses in a 21-pair plan needing 14 wins). Futility stops end a
+  no-effect change after about 12.5 pairs on average with almost no loss in
+  power (87% becomes 86%). Early stopping never produces an acceptance verdict.
+- **Optional (Wald SPRT, maintainer opt-in only):** testing 50% vs 75%
+  (`alpha = beta = 0.10`, capped at 30 pairs) accepts a 75% change 85% of the
+  time after ~15 pairs (~10 at 85%) and passes a no-effect change 7.8% of the
+  time. Because this departs from the Premium rule against early positive
+  stops, opt in explicitly before the first read.
+
+**Frozen evidence replay.**
+
+When testing a writer, workbook, or prompt change (not a collection change),
+reuse the completed baseline run's frozen inputs (`_frozen_writer_inputs.json`
+plus `_frozen_cv_enrichment.json`) via `scripts/eval/replay_writer.py`. Replay
+skips live scraping, search, and hiring collection, removes source drift between
+arms, and roughly halves paid runs per pair. Every paid replay still requires a
+fresh estimate, `--yes`, and `--max-cost`.
+
+---
+
 ## Why pre-registration
 
 Stating the acceptance criteria *before* the run is the anti-Goodhart, anti-vibes

@@ -275,6 +275,7 @@ def cross_validate_and_enrich(
     unresolved_contradictions = len(contradictions)
     sections_enriched = 0
     cv_search_count = 0
+    enriched_records: list[dict[str, object]] = []
 
     if cv_failed:
         console.warn("Cross-validation failed; report was not quality-checked")
@@ -400,6 +401,14 @@ def cross_validate_and_enrich(
             if not new_evidence_parts:
                 continue
 
+            enriched_records.append(
+                {
+                    "section_title": section_title,
+                    "queries": list(queries),
+                    "new_evidence_parts": list(new_evidence_parts),
+                    "new_urls": list(source_urls[-cv_new_sources:]) if cv_new_sources else [],
+                }
+            )
             new_evidence = "\n\n".join(new_evidence_parts)
 
             # Find the original section content in the report
@@ -531,6 +540,17 @@ If no safe surgical edit is needed, return []. No preamble.
         atomic_write_text(cv_output_path, json.dumps(cv_result, indent=2) + "\n")
     except (OSError, TypeError, ValueError) as exc:
         logger.warning("Cross-validation diagnostic could not be persisted: %s", exc)
+    frozen_cv_path = Path(folder_path) / "_frozen_cv_enrichment.json"
+    try:
+        atomic_write_text(
+            frozen_cv_path,
+            json.dumps(
+                {"version": 1, "sections": enriched_records},
+                ensure_ascii=False,
+            ),
+        )
+    except (OSError, TypeError, ValueError) as exc:
+        logger.warning("Frozen cross-validation enrichment could not be persisted: %s", exc)
 
     # Extract section count from report for metrics
     report_section_count = len(re.findall(r"^## ", report_content, re.MULTILINE))

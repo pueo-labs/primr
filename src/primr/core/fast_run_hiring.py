@@ -18,12 +18,16 @@ result propagates so an external caller can honor its bounded retry guidance.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from primr.ai.provider_availability import LocalCapacityBusyError
 from primr.core.run_state_io import _update_run_state
+from primr.utils.atomic_io import atomic_write_text
 from primr.utils.console import console
 from primr.utils.logging_config import get_logger
 
 logger = get_logger("core.fast_run_hiring")
+FROZEN_HIRING_BLOCK_NAME = "_frozen_hiring_block.txt"
 
 
 def collect_hiring_block(
@@ -108,6 +112,10 @@ def collect_hiring_block(
         record_run_collection(folder_path, website, scraped_data)
     except (OSError, ValueError) as exc:
         logger.warning("Collection inventory could not be recorded: %s", exc)
+    try:
+        atomic_write_text(Path(folder_path) / FROZEN_HIRING_BLOCK_NAME, hiring_block)
+    except OSError as exc:
+        logger.warning("Could not persist frozen hiring block: %s", exc)
     return hiring_block
 
 
