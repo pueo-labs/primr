@@ -41,9 +41,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from primr.core.report_cleanup import _preserves_report_structure
+from primr.core.run_state_io import _update_run_state
 from primr.core.section_regeneration import _fast_regenerate_section
 from primr.data.scrape import scrape_external_sources_validated
-from primr.data.search_utils import search_web
+from primr.data.search_utils import SearchOutcomeSummary, search_web_with_outcome
 from primr.pipeline.llm_failover import LLMRole, call_with_failover
 from primr.utils.async_utils import detach_running_workers
 from primr.utils.atomic_io import atomic_write_text
@@ -149,6 +150,36 @@ def _normalize_review_output(
     review["weak_sections"] = weak_sections
     review["contradictions"] = contradictions
     return review, failed, weak_sections, contradictions
+
+
+def _record_cv_search_outcomes(
+    folder_path: str,
+    cv_result: dict[str, object],
+    search_outcomes: SearchOutcomeSummary,
+) -> None:
+    """Warn on degraded cross-validation searches and persist typed counts."""
+    if search_outcomes.total_queries <= 0:
+        return
+    summary = search_outcomes.to_dict()
+    cv_result["search_outcomes"] = summary
+    if search_outcomes.degraded_queries > 0:
+        degraded_detail = search_outcomes.degraded_summary()
+        suffix = f" ({degraded_detail})" if degraded_detail else ""
+        console.warn(
+            f"{search_outcomes.degraded_queries}/{search_outcomes.total_queries} "
+            f"cross-validation search queries failed{suffix} - enrichment coverage may be reduced"
+        )
+        log_structured(
+            "warning",
+            "Cross-validation search queries failed",
+            failed=search_outcomes.degraded_queries,
+            total=search_outcomes.total_queries,
+            search_outcomes=summary,
+        )
+    try:
+        _update_run_state(folder_path, cv_search_outcomes=summary)
+    except (OSError, TypeError, ValueError) as exc:
+        logger.warning("Cross-validation search outcomes could not be persisted: %s", exc)
 
 
 def _is_external_candidate(candidate: object, website: str | None) -> bool:
@@ -275,6 +306,7 @@ def cross_validate_and_enrich(
     unresolved_contradictions = len(contradictions)
     sections_enriched = 0
     cv_search_count = 0
+    cv_search_outcomes = SearchOutcomeSummary()
     enriched_records: list[dict[str, object]] = []
 
     if cv_failed:
@@ -332,7 +364,9 @@ def cross_validate_and_enrich(
                 local_urls: list[str] = []
                 local_urls_seen: set[str] = set()
                 for q in _queries:
-                    results = search_web(q, company_name, website)
+                    outcome = search_web_with_outcome(q, company_name, website)
+                    cv_search_outcomes.record(outcome)
+                    results = outcome.results
                     if not results:
                         continue
                     filtered = [
@@ -451,6 +485,8 @@ def cross_validate_and_enrich(
                 console.ok(f"Enriched: {section_title} ({cv_new_sources} new source(s))")
     else:
         console.ok("Review complete: no sections flagged for enrichment")
+
+    _record_cv_search_outcomes(folder_path, cv_result, cv_search_outcomes)
 
     if contradictions:
         for c in contradictions:

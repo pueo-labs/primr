@@ -34,7 +34,11 @@ from typing import TYPE_CHECKING, Any
 from primr.core.insights_assembly import build_combined_insights, build_external_sources_raw
 from primr.core.run_state_io import _update_run_state
 from primr.data.scrape import scrape_external_sources_validated
-from primr.data.search_utils import search_web
+from primr.data.search_utils import (
+    SearchOutcome,
+    SearchOutcomeSummary,
+    search_web_with_outcome,
+)
 from primr.utils.atomic_io import atomic_write_text
 from primr.utils.console import console
 from primr.utils.logging_config import get_logger
@@ -86,6 +90,65 @@ def _write_frozen_writer_inputs(
         )
     except OSError as exc:
         logger.warning("Could not persist frozen writer inputs: %s", exc)
+
+
+def _run_gap_searches(
+    gap_queries: list[str],
+    *,
+    company_name: str | None,
+    website: str | None,
+    source_urls_seen: set[str],
+) -> tuple[list[dict], int, SearchOutcomeSummary]:
+    """Run parallel gap-filling searches and aggregate typed outcomes."""
+
+    def _gap_search_one(gq: str) -> tuple[list[dict], SearchOutcome]:
+        outcome = search_web_with_outcome(gq, company_name, website)
+        if not outcome.results:
+            return [], outcome
+        filtered = [
+            r
+            for r in outcome.results[:3]
+            if web_url_is_external(r.get("url", ""), website)
+            and r.get("url", "") not in source_urls_seen
+        ]
+        return filtered, outcome
+
+    gap_search_results: list[dict] = []
+    search_outcomes = SearchOutcomeSummary()
+    queries_done = 0
+    console.status(f"Searching for gap-filling sources (0/{len(gap_queries)} queries)")
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        futures = [executor.submit(_gap_search_one, gq) for gq in gap_queries]
+        for future in as_completed(futures):
+            try:
+                results, outcome = future.result()
+                search_outcomes.record(outcome)
+                gap_search_results.extend(results)
+            except Exception as e:
+                search_outcomes.record(
+                    SearchOutcome(status="error", results=[], count=0, error=str(e))
+                )
+                logger.warning("Gap search query failed: %s", e)
+            queries_done += 1
+            console.status(
+                f"Searching for gap-filling sources ({queries_done}/{len(gap_queries)} queries, {len(gap_search_results)} results)"
+            )
+
+    if search_outcomes.degraded_queries > 0:
+        degraded_detail = search_outcomes.degraded_summary()
+        suffix = f" ({degraded_detail})" if degraded_detail else ""
+        console.warn(
+            f"{search_outcomes.degraded_queries}/{len(gap_queries)} gap search queries failed"
+            f"{suffix} - gap-filling coverage may be reduced"
+        )
+        log_structured(
+            "warning",
+            "Gap search queries failed",
+            failed=search_outcomes.degraded_queries,
+            total=len(gap_queries),
+            search_outcomes=search_outcomes.to_dict(),
+        )
+    return gap_search_results, queries_done, search_outcomes
 
 
 @dataclass(frozen=True)
@@ -196,6 +259,7 @@ def deepen_research(
 
     gap_new_sources = 0
     gap_search_count = 0
+    gap_search_outcomes: SearchOutcomeSummary | None = None
 
     if gap_queries:
         console.ok(f"Gap analysis: {len(gap_queries)} questions identified")
@@ -203,38 +267,16 @@ def deepen_research(
 
         _gap_start = time.time()
 
-        def _gap_search_one(gq: str) -> list[dict]:
-            """Search for a single gap query (thread-safe HTTP call)."""
-            results = search_web(gq, company_name, website)
-            if not results:
-                return []
-            return [
-                r
-                for r in results[:3]
-                if web_url_is_external(r.get("url", ""), website)
-                and r.get("url", "") not in source_urls_seen
-            ]
-
         # Phase 1: parallel searches (thread-safe HTTP calls)
-        gap_search_results: list[dict] = []
-        _gap_queries_done = 0
-        console.status(f"Searching for gap-filling sources (0/{len(gap_queries)} queries)")
-        with ThreadPoolExecutor(max_workers=3) as executor:
-            futures = [executor.submit(_gap_search_one, gq) for gq in gap_queries]
-            for future in as_completed(futures):
-                try:
-                    gap_search_results.extend(future.result())
-                except Exception as e:
-                    logger.warning("Gap search query failed: %s", e)
-                _gap_queries_done += 1
-                console.status(
-                    f"Searching for gap-filling sources ({_gap_queries_done}/{len(gap_queries)} queries, {len(gap_search_results)} results)"
-                )
-
         # Record how many gap searches we actually issued, so the usage
-        # telemetry total (search_queries) includes them — gap_search_count
+        # telemetry total (search_queries) includes them - gap_search_count
         # was previously summed into that total but never assigned.
-        gap_search_count = _gap_queries_done
+        gap_search_results, gap_search_count, gap_search_outcomes = _run_gap_searches(
+            gap_queries,
+            company_name=company_name,
+            website=website,
+            source_urls_seen=source_urls_seen,
+        )
 
         # Phase 2: parallel validation with a hard attempt cap (same
         # design as the main external-source pass: 4 workers, cap at
@@ -330,11 +372,17 @@ def deepen_research(
         f.write(gap_text if gap_text else "(no gap analysis performed)")
 
     total_external = len(source_urls)
+    run_state_extra = (
+        {"gap_search_outcomes": gap_search_outcomes.to_dict()}
+        if gap_search_outcomes is not None
+        else {}
+    )
     _update_run_state(
         folder_path,
         gap_queries=len(gap_queries or []),
         gap_new_sources=gap_new_sources,
         external_sources_validated=total_external,
+        **run_state_extra,
     )
     console.phase_complete(
         "Research Deepening",

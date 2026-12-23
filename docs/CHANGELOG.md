@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `pymdown-extensions>=11.0.0` and `mkdocs.yml`) across `pyproject.toml`,
   `ci.yml`, `docs.yml`, `AGENTS.md`, `docs/CONTRIBUTING.md`, and docs tests
   (#421).
+- Wire typed search outcomes (`search_web_with_outcome`, `SearchOutcomeSummary`)
+  into research deepening (`fast_run_gaps.py`) and cross-validation enrichment
+  (`fast_run_validation.py`), warning on degraded searches and recording
+  `gap_search_outcomes` / `cv_search_outcomes` in `_run_state.json` and
+  `cross_validation.json` (#407).
 
 ## [1.39.52] - 2026-12-22
 
