@@ -1,6 +1,6 @@
 # Next Steps
 
-Released baseline: **v1.39.51**
+Released baseline: **v1.39.52**
 
 Next implementation candidate: **v1.40.0**
 
@@ -40,11 +40,20 @@ product.
 
 ## Current executable card
 
-A scheduled maintenance patch executes the planned 2027-01-01
-`DEFAULT_FLASH_MODEL` promotion from `gemini-3.8-flash` to `gemini-4-hydrogen`
-(#410, moving the static xAI+Gemini estimate to ~$1.14 / ~$1.33 with AI
-Strategy; reversible via `AI_FAST_MODEL` / `PRIMR_GEMINI_UTILITY_MODEL` or
-reverting `DEFAULT_FLASH_MODEL`). That patch does not finish the Overview read.
+v1.39.52 executes the planned 2027-01-01 `DEFAULT_FLASH_MODEL` promotion from
+`gemini-3.8-flash` to `gemini-4-hydrogen` (#410, moving the static xAI+Gemini
+estimate to ~$1.14 / ~$1.33 with AI Strategy; reversible via `AI_FAST_MODEL` /
+`PRIMR_GEMINI_UTILITY_MODEL` or reverting `DEFAULT_FLASH_MODEL`), accounts for
+and opts out of paid Gemini 4 cache writes before 2027-01-12 (#411), demotes
+Google Custom Search ahead of 2027-01-01 retirement and adds typed search
+outcomes, `model_synthesis` labels, and doctor engine attribution (#407), adds
+domain-anchored SEC XBRL disclosed figures (#406), adds frozen post-gap writer
+replay and a written side-by-side read decision rule (#409), documents the
+MCP/A2A keyless prep design (#408), moves Dependabot to daily on `uv 0.14.0`
+with reviewed dependency bumps (#412; Pillow hold tracked in #414), fixes
+one-arg dry-run prep hints (#399), replaces emoji status marks with ASCII
+prefixes plus a hygiene test (#400), and hardens replay cost-cap and XBRL
+validation. That patch does not finish the Overview read.
 v1.39.51 records a body-free run pointer for companies the operator already
 tracks, adds `primr memory clear`, lets skill packs take `--strategy-report`
 and `--opportunity-links` with no extra model spend, and fills `--execs` from
@@ -335,7 +344,7 @@ support. Use the [compatibility review](ROADMAP_REVIEW.md) as a dated evidence
 snapshot, then recheck primary sources when upgrading. Keep transport and
 installed-layout regressions in the normal free release gate.
 
-## Version gates after v1.39.51
+## Version gates after v1.39.52
 
 Later bands advance in dependency order. A version is cut when its exit criteria
 hold, not because a date or effort estimate was written down.
