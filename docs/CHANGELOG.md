@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Refresh compatible minor/patch Python dependencies (`mcp 2.4.1`,
+  `a2a-sdk 1.4.1`, `openai 3.76.1`, `recon-tool 2.33.0`, `httpx 0.29.0`,
+  `filelock 4.7.0`, `lxml 6.2.1`, `google-api-core 2.46.2`, `google-auth
+  2.63.7`, and related compatible updates), regenerate
+  `deploy/runtime-requirements.lock` and `deploy/build-requirements.lock` with
+  `uv 0.14.0`, and track `pymupdf 2.x` plus deferred major bumps in #432.
 - Migrate the documentation site build from Material for MkDocs (EOL
   2027-05-05) to Zensical (`zensical>=0.1.7`, keeping
   `pymdown-extensions>=11.0.0` and `mkdocs.yml`) across `pyproject.toml`,
