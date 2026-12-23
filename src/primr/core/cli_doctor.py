@@ -676,7 +676,7 @@ def run_doctor(*, fix: bool = False) -> int:
         console.wrapped("Keyless ready: prep | recon | render ($0 model calls)")
         if warnings_count:
             console.wrapped(f"{warnings_count} warning(s); see details above")
-        console.wrapped('Next: primr prep "ExampleCo" https://example.co --dry-run')
+        console.wrapped('Next: primr prep "ExampleCo" https://example.com --dry-run')
     else:
         console.error("Some checks failed; see details above")
         console.wrapped("Next: primr doctor --fix")

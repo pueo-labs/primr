@@ -9,6 +9,7 @@ import sys
 
 _SAFE_DOUBLE_QUOTED_RE = re.compile(r'^[^"$`\\!\r\n\x00]+$')
 _SAFE_BARE_URL_RE = re.compile(r"^[A-Za-z0-9._~:/@+-]+$")
+_BARE_HOST_RE = re.compile(r"^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$")
 
 
 def _quote_company_arg(company_name: str) -> str:
@@ -25,10 +26,23 @@ def _quote_url_arg(website: str) -> str:
     """Quote a website URL when it contains shell-sensitive characters."""
     cleaned = website.replace("\r", "").replace("\n", "").replace("\x00", "").strip()
     if not cleaned:
-        return "https://example.co"
+        return "https://example.com"
     if _SAFE_BARE_URL_RE.fullmatch(cleaned):
         return cleaned
     return shlex.quote(cleaned)
+
+
+def _infer_prep_url_placeholder(company_name: str | None, website: str | None) -> str:
+    """Derive a safe website argument for `primr prep` hints."""
+    if website:
+        return _quote_url_arg(website)
+    if company_name:
+        cleaned = company_name.replace("\r", "").replace("\n", "").replace("\x00", "").strip()
+        if _BARE_HOST_RE.fullmatch(cleaned):
+            return _quote_url_arg(f"https://{cleaned.lower()}")
+        if cleaned:
+            return "<company-website>"
+    return "https://example.com"
 
 
 def format_prep_command(
@@ -39,7 +53,7 @@ def format_prep_command(
 ) -> str:
     """Build a shell-safe `primr prep` command using parsed target inputs when present."""
     quoted_company = _quote_company_arg(company_name) if company_name else '"ExampleCo"'
-    quoted_url = _quote_url_arg(website) if website else "https://example.co"
+    quoted_url = _infer_prep_url_placeholder(company_name, website)
     suffix = " --dry-run" if dry_run else ""
     return f"primr prep {quoted_company} {quoted_url}{suffix}"
 
@@ -76,22 +90,22 @@ Build evidence-grounded company research, from a zero-API-spend host handoff
 to a provider-backed strategic dossier.
 
 Agent host, $0 Primr model API spend
-  In an agent chat, say: primr ExampleCo https://example.co
+  In an agent chat, say: primr ExampleCo https://example.com
   Primr-aware agents default to Primr Zero when no paid run is requested.
-  Terminal collection: primr prep "ExampleCo" https://example.co --dry-run
-  Then collect:        primr prep "ExampleCo" https://example.co
+  Terminal collection: primr prep "ExampleCo" https://example.com --dry-run
+  Then collect:        primr prep "ExampleCo" https://example.com
 
 Provider-backed dossier
   primr init
   primr doctor
-  primr "ExampleCo" https://example.co --dry-run
-  primr "ExampleCo" https://example.co
+  primr "ExampleCo" https://example.com --dry-run
+  primr "ExampleCo" https://example.com
   Always review the fresh estimate before launching a billable run.
 
 Recovery and outputs
   primr --check-jobs          Read pending cloud and latest local state
   primr --resume-latest       Finalize completed provider jobs
-  primr "ExampleCo" https://example.co --resume-local
+  primr "ExampleCo" https://example.com --resume-local
                               Continue the latest local interrupted run
   primr --list-recent         List recent deliverables and diagnostics
   primr --clear-jobs          Confirm removal of pending recovery records
@@ -99,9 +113,9 @@ Recovery and outputs
 
 Other keyless and agent workflows
   primr draft --local BUNDLE  Cited local draft from captured prep evidence
-  primr recon example.co      Run standalone DNS intelligence
+  primr recon example.com     Run standalone DNS intelligence
   primr render report.md      Markdown to DOCX/TXT at $0
-  primr skills "ExampleCo" https://example.co --dry-run
+  primr skills "ExampleCo" https://example.com --dry-run
   primr mcp                   Start the MCP server
 
 Common research options
@@ -247,7 +261,7 @@ def _create_scoped_help_parser(command: str) -> argparse.ArgumentParser:
             ),
             epilog=(
                 "Examples:\n"
-                '  primr company track "ExampleCo" https://example.co\n'
+                '  primr company track "ExampleCo" https://example.com\n'
                 "  primr company list\n"
                 '  primr company show "ExampleCo"\n'
                 '  primr company export "ExampleCo"\n'
