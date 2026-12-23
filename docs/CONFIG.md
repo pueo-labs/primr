@@ -92,6 +92,7 @@ and [pricing page](https://ai.google.dev/gemini-api/docs/pricing).
 | `PRIMR_BROWSER_SESSION_MODE` | `persistent` enables a reused browser profile per host (set internally during adaptive retry). | unset |
 | `PRIMR_PDF_LLM_MAX_CALLS` | Per-process experimental budget for Gemini-backed PDF extraction during scraping. Default `0` keeps PDF extraction local with PyMuPDF only. Governed CLI/MCP/A2A research runs reject positive values because these calls are not yet estimate-bound. | `0` |
 | `PRIMR_PDF_LLM_MAX_TOTAL_MB` | Total PDF bytes that Gemini extraction may receive after `PRIMR_PDF_LLM_MAX_CALLS` is enabled. | `40` |
+| `PRIMR_SEC_CONTACT` | Optional fair-access contact header required for keyless SEC XBRL `companyfacts` disclosed figures (`#406`). When unset, Primr records `not_queried` and sends no placeholder contact. | unset |
 
 Provider-backed single-company research prompts for approval by default. JSON
 execution never opens an interactive prompt: without `--skip-confirm`, it

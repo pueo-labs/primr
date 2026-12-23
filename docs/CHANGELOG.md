@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `gap_search_outcomes` / `cv_search_outcomes` in `_run_state.json` and
   `cross_validation.json` (#407).
 
+### Fixed
+
+- Qualify the MCP/A2A no-key `doctor_status.py` warning to name CLI
+  `primr prep` and `primr recon` until transport prep tools ship (#408),
+  document optional `PRIMR_SEC_CONTACT` in `docs/CONFIG.md` and
+  `docs/ZERO_COST.md` (#406), refresh stale model IDs, OpenRouter defaults, and
+  Google Custom Search sunset notes in `.env.example`, and set
+  `asyncio_default_fixture_loop_scope = "function"` in `pyproject.toml`.
+
 ## [1.39.52] - 2026-12-22
 
 ### Added
