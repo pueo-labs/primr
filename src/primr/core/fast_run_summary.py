@@ -196,8 +196,8 @@ def finalize_fast_run(
                 )
                 if isinstance(candidate, Mapping):
                     resolved_outcomes = candidate
-            except (OSError, json.JSONDecodeError, UnicodeError):
-                pass
+            except (OSError, json.JSONDecodeError, UnicodeError) as exc:
+                logger.debug("Could not read search_outcomes from %s: %s", state_path, exc)
     external_label = str(validated_source_count)
     if resolved_outcomes and int(resolved_outcomes.get("degraded_queries", 0) or 0) > 0:
         counts = resolved_outcomes.get("counts_by_status")
