@@ -107,3 +107,14 @@ def test_render_dispatched_from_main(tmp_path: Path):
     rc = cli.main(["render", str(md), "--no-txt"])
     assert rc == 0
     assert md.with_suffix(".docx").exists()
+
+
+def test_render_json_missing_report_emits_structured_error(tmp_path: Path, capsys):
+    import json
+
+    rc = run_render(["render", str(tmp_path / "missing.md"), "--json"])
+    assert rc == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["error"] is True
+    assert payload["operation"] == "render"
+    assert payload["error_type"] == "not_found"
