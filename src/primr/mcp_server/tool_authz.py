@@ -42,6 +42,7 @@ READ_TOOLS = frozenset(
 RESEARCH_TOOLS = frozenset(
     {
         "research_company",
+        "prep_company",
         "generate_strategy",
         "generate_skill_pack",
         "run_qa",

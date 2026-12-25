@@ -53,6 +53,7 @@ from primr.mcp_server.job_responses import build_job_response, include_artifacts
 from primr.mcp_server.job_store import JobInProgressError, ResearchJobState
 from primr.mcp_server.job_tools import handle_cancel_job as _handle_cancel_job
 from primr.mcp_server.platforms import normalize_platform
+from primr.mcp_server.prep_tool_handler import handle_prep_company as _handle_prep_company
 from primr.mcp_server.qa_tool_handler import handle_run_qa as _handle_run_qa
 from primr.mcp_server.research_policy import (
     build_research_estimate as _build_research_estimate,
@@ -145,6 +146,8 @@ def register_tools(server: Server, mcp_server: MCPServerContext) -> None:
             return await _handle_estimate_strategy(arguments)
         elif name == "research_company":
             return await _handle_research_company(mcp_server, arguments, client_id)
+        elif name == "prep_company":
+            return await _handle_prep_company(mcp_server, arguments, client_id)
         elif name == "generate_strategy":
             return await _handle_generate_strategy(mcp_server, arguments)
         elif name == "check_jobs":

@@ -7,6 +7,10 @@ from typing import Any
 from urllib.parse import urlencode
 
 from primr.mcp_server.artifact_resources import ARTIFACT_METADATA_BY_JOB_URI
+from primr.mcp_server.bundle_resources import (
+    BUNDLE_PACKET_BY_JOB_URI,
+    BUNDLE_SOURCES_BY_JOB_URI,
+)
 from primr.mcp_server.report_resources import REPORT_CONTENT_BY_JOB_URI
 from primr.mcp_server.stage_scorecard_summary import STAGE_SCORECARD_SUMMARY_URI
 
@@ -92,6 +96,60 @@ def report_read_uri_from_text(text: str) -> str:
         return f"{prefix}{job_id}{query}"
 
     job_id = parse_job_id(text, uri_prefix=REPORT_CONTENT_BY_JOB_URI)
+    return f"{prefix}{job_id}" if job_id else ""
+
+
+def bundle_sources_uri_from_text(text: str) -> str:
+    """Build a paginated bundle-sources URI from A2A JSON, URI, or plain job id input."""
+    return _bundle_uri_from_text(
+        text,
+        base_uri=BUNDLE_SOURCES_BY_JOB_URI,
+        query_keys=(("offset", "offset"), ("limit", "limit")),
+    )
+
+
+def bundle_packet_uri_from_text(text: str) -> str:
+    """Build a chunked bundle-packet URI from A2A JSON, URI, or plain job id input."""
+    return _bundle_uri_from_text(
+        text,
+        base_uri=BUNDLE_PACKET_BY_JOB_URI,
+        query_keys=(
+            ("chunk", "chunk"),
+            ("chunk_chars", "chunk_chars"),
+            ("chunkChars", "chunk_chars"),
+        ),
+    )
+
+
+def _bundle_uri_from_text(
+    text: str,
+    *,
+    base_uri: str,
+    query_keys: tuple[tuple[str, str], ...],
+) -> str:
+    value = text.strip()
+    prefix = f"{base_uri}/"
+    if value.startswith(prefix):
+        return value
+    try:
+        parsed = json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        parsed = None
+    if isinstance(parsed, dict):
+        job_id = _first_string(parsed, ("job_id", "jobId"))
+        if not job_id:
+            return ""
+        query: dict[str, str] = {}
+        for source_key, query_key in query_keys:
+            raw_val = parsed.get(source_key)
+            if raw_val is None or isinstance(raw_val, bool):
+                continue
+            normalized = str(raw_val).strip()
+            if normalized:
+                query[query_key] = normalized
+        suffix = f"?{urlencode(query)}" if query else ""
+        return f"{prefix}{job_id}{suffix}"
+    job_id = parse_job_id(text, uri_prefix=base_uri)
     return f"{prefix}{job_id}" if job_id else ""
 
 

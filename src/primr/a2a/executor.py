@@ -38,6 +38,7 @@ from primr.a2a.input_parsing import (
 )
 from primr.a2a.lifecycle_events import A2ALifecycleEvents
 from primr.a2a.prelaunch import publish_working_status, start_worker_or_terminalize
+from primr.a2a.prep_handler import handle_a2a_prep_company
 from primr.a2a.resource_reads import handle_a2a_resource_read, resource_read_skill_list
 from primr.a2a.skill_ids import A2A_READ_SKILLS, A2A_RESEARCH_SKILLS, A2A_RESOURCE_READ_SKILLS
 from primr.a2a.status_events import new_opening_task
@@ -187,6 +188,18 @@ class PrimrAgentExecutor(AgentExecutor):
                 audit_payload = await self._handle_estimate(text, event_queue)
             elif skill_id == "research_company":
                 audit_payload = await self._handle_research(text, context, event_queue)
+            elif skill_id == "prep_company":
+                audit_payload = await handle_a2a_prep_company(
+                    text,
+                    context,
+                    event_queue,
+                    mcp_server=self._mcp,
+                    task_store=self._task_store,
+                    lifecycle_events=self._lifecycle_events,
+                    client_id=_a2a_client_id(self._mcp),
+                    enqueue_opening_task=_enqueue_opening_task,
+                    poll_interval=_JOB_POLL_INTERVAL,
+                )
             elif skill_id == "check_jobs":
                 audit_payload = await self._handle_check_jobs(event_queue)
             elif skill_id == "run_qa":
@@ -855,7 +868,7 @@ class PrimrAgentExecutor(AgentExecutor):
     ) -> dict[str, Any]:
         """Handle unrecognized skill - try to route by content."""
         available = (
-            "estimate_research, research_company, check_jobs, run_qa, "
+            "estimate_research, research_company, prep_company, check_jobs, run_qa, "
             f"{resource_read_skill_list()}, system_health"
         )
         await event_queue.enqueue_event(

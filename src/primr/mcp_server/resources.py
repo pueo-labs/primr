@@ -49,6 +49,17 @@ from primr.mcp_server.artifact_resources import (
     read_usage_summary_by_job_resource,
 )
 from primr.mcp_server.audit_log import audit_resource_reads, read_agent_audit_recent_resource
+from primr.mcp_server.bundle_resources import (
+    BUNDLE_MANIFEST_BY_JOB_RESOURCE,
+    BUNDLE_MANIFEST_BY_JOB_URI,
+    BUNDLE_PACKET_BY_JOB_RESOURCE,
+    BUNDLE_PACKET_BY_JOB_URI,
+    BUNDLE_SOURCES_BY_JOB_RESOURCE,
+    BUNDLE_SOURCES_BY_JOB_URI,
+    read_bundle_manifest_by_job_resource,
+    read_bundle_packet_by_job_resource,
+    read_bundle_sources_by_job_resource,
+)
 from primr.mcp_server.calibration_resources import (
     CALIBRATION_BASELINE_INSPECTION_RESOURCE,
     CALIBRATION_BASELINE_INSPECTION_URI,
@@ -145,6 +156,96 @@ def _check_resource_rate_limit(
     )
 
 
+def _dispatch_static_resource_prefix(
+    mcp_server: MCPServerContext,
+    uri_str: str,
+) -> list[ReadResourceContents] | None:
+    """Match fixed-URI resources preserving exact original prefix semantics."""
+    for prefix, handler in (
+        ("primr://research/status", lambda: _read_research_status(mcp_server)),
+        ("primr://research/next-actions", lambda: _read_research_next_actions(mcp_server)),
+        ("primr://agent/governance", _read_agent_governance),
+        ("primr://research/modes", _read_research_modes),
+        ("primr://output/artifacts", lambda: _read_artifacts(mcp_server)),
+        ("primr://config", lambda: _read_config(mcp_server)),
+        ("primr://strategies/available", _read_strategies_available),
+        ("primr://output/manifest/latest", lambda: _read_manifest_latest(mcp_server)),
+    ):
+        if uri_str == prefix or uri_str.startswith(prefix):
+            return handler()
+    return None
+
+
+def _dispatch_resource_read(
+    mcp_server: MCPServerContext, uri_str: str
+) -> list[ReadResourceContents]:
+    """Route an authorized, rate-limit-checked MCP resource URI."""
+    agentic_result = read_agentic_resource(uri_str, mcp_server)
+    if agentic_result is not None:
+        return agentic_result
+
+    if uri_str == "primr://agent/audit/recent" or uri_str.startswith("primr://agent/audit/recent"):
+        return read_agent_audit_recent_resource(
+            mcp_server,
+            uri_str,
+            can_read=caller_can_read_audit(mcp_server),
+        )
+    if uri_str == "primr://output/latest" or uri_str.startswith("primr://output/latest"):
+        return _read_latest_output(
+            mcp_server,
+            uri_str,
+            can_read_report=caller_can_read_report(mcp_server),
+        )
+    for report_uri, report_reader in (
+        (REPORT_CONTENT_BY_JOB_URI, read_report_by_job_resource),
+        (BUNDLE_PACKET_BY_JOB_URI, read_bundle_packet_by_job_resource),
+    ):
+        if uri_str.startswith(f"{report_uri}/"):
+            return report_reader(
+                mcp_server,
+                uri_str,
+                client_id=caller_client_id(mcp_server),
+                can_read_report=caller_can_read_report(mcp_server),
+            )
+    for resource_uri, reader in (
+        (ARTIFACT_METADATA_BY_JOB_URI, read_artifact_metadata_by_job_resource),
+        (QA_SUMMARY_BY_JOB_URI, read_qa_summary_by_job_resource),
+        (USAGE_SUMMARY_BY_JOB_URI, read_usage_summary_by_job_resource),
+        (SOURCE_SUMMARY_BY_JOB_URI, read_source_summary_by_job_resource),
+        (TRACE_SUMMARY_BY_JOB_URI, read_trace_summary_by_job_resource),
+        (VERIFICATION_SUMMARY_BY_JOB_URI, read_verification_summary_by_job_resource),
+        (CALIBRATION_SUMMARY_BY_JOB_URI, read_calibration_summary_by_job_resource),
+        (BUNDLE_MANIFEST_BY_JOB_URI, read_bundle_manifest_by_job_resource),
+        (BUNDLE_SOURCES_BY_JOB_URI, read_bundle_sources_by_job_resource),
+    ):
+        if uri_str.startswith(f"{resource_uri}/"):
+            return reader(mcp_server, uri_str, client_id=caller_client_id(mcp_server))
+    if uri_str.startswith(f"{STAGE_SCORECARD_SUMMARY_URI}/"):
+        return read_stage_scorecard_summary_resource(uri_str, mcp_server=mcp_server)
+    if uri_str.startswith("primr://output/by_job/"):
+        return _read_output_by_job(
+            mcp_server,
+            uri_str,
+            client_id=caller_client_id(mcp_server),
+            can_read_report=caller_can_read_report(mcp_server),
+        )
+    if uri_str == CALIBRATION_BASELINE_INSPECTION_URI or uri_str.startswith(
+        f"{CALIBRATION_BASELINE_INSPECTION_URI}?"
+    ):
+        return read_calibration_baseline_inspection_resource(
+            mcp_server,
+            uri_str,
+            client_id=caller_client_id(mcp_server),
+        )
+    static_result = _dispatch_static_resource_prefix(mcp_server, uri_str)
+    if static_result is not None:
+        return static_result
+
+    # Spec 2026-07-28: an unknown resource is Invalid Params (-32602);
+    # the dedicated -32002 resource-not-found code was retired.
+    raise MCPError(INVALID_PARAMS, f"Unknown resource: {uri_str}")
+
+
 def register_resources(server: Server, mcp_server: MCPServerContext) -> None:
     """Register all Primr resources with the MCP server."""
 
@@ -223,6 +324,9 @@ def register_resources(server: Server, mcp_server: MCPServerContext) -> None:
                 mime_type="application/json",
             ),
             REPORT_CONTENT_BY_JOB_RESOURCE,
+            BUNDLE_MANIFEST_BY_JOB_RESOURCE,
+            BUNDLE_SOURCES_BY_JOB_RESOURCE,
+            BUNDLE_PACKET_BY_JOB_RESOURCE,
             Resource(
                 uri="primr://output/manifest/latest",
                 name="Latest Run Manifest",
@@ -251,88 +355,7 @@ def register_resources(server: Server, mcp_server: MCPServerContext) -> None:
         if rate_error is not None:
             return rate_error
 
-        # Try agentic resources first
-        agentic_result = read_agentic_resource(uri_str, mcp_server)
-        if agentic_result is not None:
-            return agentic_result
-
-        if uri_str == "primr://research/status" or uri_str.startswith("primr://research/status"):
-            return _read_research_status(mcp_server)
-        elif uri_str == "primr://research/next-actions" or uri_str.startswith(
-            "primr://research/next-actions"
-        ):
-            return _read_research_next_actions(mcp_server)
-        elif uri_str == "primr://agent/governance" or uri_str.startswith(
-            "primr://agent/governance"
-        ):
-            return _read_agent_governance()
-        elif uri_str == "primr://agent/audit/recent" or uri_str.startswith(
-            "primr://agent/audit/recent"
-        ):
-            return read_agent_audit_recent_resource(
-                mcp_server,
-                uri_str,
-                can_read=caller_can_read_audit(mcp_server),
-            )
-        elif uri_str == "primr://research/modes" or uri_str.startswith("primr://research/modes"):
-            return _read_research_modes()
-        elif uri_str == "primr://output/latest" or uri_str.startswith("primr://output/latest"):
-            return _read_latest_output(
-                mcp_server,
-                uri_str,
-                can_read_report=caller_can_read_report(mcp_server),
-            )
-        elif uri_str.startswith(f"{REPORT_CONTENT_BY_JOB_URI}/"):
-            return read_report_by_job_resource(
-                mcp_server,
-                uri_str,
-                client_id=caller_client_id(mcp_server),
-                can_read_report=caller_can_read_report(mcp_server),
-            )
-        for resource_uri, reader in (
-            (ARTIFACT_METADATA_BY_JOB_URI, read_artifact_metadata_by_job_resource),
-            (QA_SUMMARY_BY_JOB_URI, read_qa_summary_by_job_resource),
-            (USAGE_SUMMARY_BY_JOB_URI, read_usage_summary_by_job_resource),
-            (SOURCE_SUMMARY_BY_JOB_URI, read_source_summary_by_job_resource),
-            (TRACE_SUMMARY_BY_JOB_URI, read_trace_summary_by_job_resource),
-            (VERIFICATION_SUMMARY_BY_JOB_URI, read_verification_summary_by_job_resource),
-            (CALIBRATION_SUMMARY_BY_JOB_URI, read_calibration_summary_by_job_resource),
-        ):
-            if uri_str.startswith(f"{resource_uri}/"):
-                return reader(mcp_server, uri_str, client_id=caller_client_id(mcp_server))
-        if uri_str.startswith(f"{STAGE_SCORECARD_SUMMARY_URI}/"):
-            return read_stage_scorecard_summary_resource(uri_str, mcp_server=mcp_server)
-        if uri_str == "primr://output/artifacts" or uri_str.startswith("primr://output/artifacts"):
-            return _read_artifacts(mcp_server)
-        elif uri_str == "primr://config" or uri_str.startswith("primr://config"):
-            return _read_config(mcp_server)
-        elif uri_str == "primr://strategies/available" or uri_str.startswith(
-            "primr://strategies/available"
-        ):
-            return _read_strategies_available()
-        elif uri_str.startswith("primr://output/by_job/"):
-            return _read_output_by_job(
-                mcp_server,
-                uri_str,
-                client_id=caller_client_id(mcp_server),
-                can_read_report=caller_can_read_report(mcp_server),
-            )
-        elif uri_str == "primr://output/manifest/latest" or uri_str.startswith(
-            "primr://output/manifest/latest"
-        ):
-            return _read_manifest_latest(mcp_server)
-        elif uri_str == CALIBRATION_BASELINE_INSPECTION_URI or uri_str.startswith(
-            f"{CALIBRATION_BASELINE_INSPECTION_URI}?"
-        ):
-            return read_calibration_baseline_inspection_resource(
-                mcp_server,
-                uri_str,
-                client_id=caller_client_id(mcp_server),
-            )
-
-        # Spec 2026-07-28: an unknown resource is Invalid Params (-32602);
-        # the dedicated -32002 resource-not-found code was retired.
-        raise MCPError(INVALID_PARAMS, f"Unknown resource: {uri}")
+        return _dispatch_resource_read(mcp_server, uri_str)
 
     async def _on_list_resources(
         _ctx: object, _params: PaginatedRequestParams | None

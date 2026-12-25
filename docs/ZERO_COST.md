@@ -287,10 +287,14 @@ Use `~/.claude/skills/primr-zero` as the destination for Claude Code.
 | Gemini CLI personal skills | Install to `~/.agents/skills/primr-zero/` or `~/.gemini/skills/primr-zero/` |
 | Agent Plugins v1 client | Use the experimental `agent-plugin/` package when the client supports its declared skills or MCP components. The MCP component requires an installed `primr` executable, but the skills remain usable if that component is unavailable. Loading the package does not authorize spend. |
 | Kiro, Cursor, or another skill-aware host | Use the host's documented Agent Skills directory; prefer the canonical repository folder when supported |
-| Cowork or another research UI without a local shell | Run `primr prep` elsewhere, attach or import the bundle, and use `HOST_WORKFLOW.md` plus the skill instructions through the host's official skill or instruction surface |
+| MCP-only host or Cowork client without a local shell | Call `prep_company` over MCP or A2A (`$0.00`, no approval token required), then inspect `primr://bundle/manifest/by_job/{job_id}`, `primr://bundle/sources/by_job/{job_id}`, and chunked `primr://bundle/packet/by_job/{job_id}?chunk=0`; if MCP/A2A is unavailable, run `primr prep` elsewhere, attach or import the bundle, and use `HOST_WORKFLOW.md` |
 
-If the host has no shell, cannot launch Primr, or cannot install it with user
-approval, it cannot run `primr prep`. It can still analyze an attached bundle.
+When a host has MCP/A2A access to Primr without a local shell, `prep_company`
+collects the deterministic bundle at `$0.00` Primr model API spend without
+calling billable `research_company`, serving metadata via `read` scope and
+fenced packet chunks via `report` scope. If the host has no shell, no Primr
+MCP/A2A server, and cannot install Primr with user approval, it can still
+analyze an attached bundle.
 If it has web research but no bundle, the skill falls back to host-native
 research and explicitly records which Primr collection advantages were
 unavailable. Installation is optional for this fallback, not a blocker. If the

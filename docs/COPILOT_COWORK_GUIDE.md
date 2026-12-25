@@ -36,7 +36,8 @@ Copilot Cowork needs to understand what your agent can do. In the agent's **Inst
 
 ```
 This agent researches companies using Primr. It can:
-- Estimate research costs before running
+- Run keyless Primr Zero evidence collection (`prep_company`) and read chunked bundle resources at $0.00 Primr API cost
+- Estimate provider-backed research costs before running
 - Submit company research jobs (scrape, deep, or full analysis)
 - Monitor job progress and report status
 - Retrieve completed research results
@@ -51,7 +52,8 @@ Trigger phrases: "research [company]", "analyze [company]", "look up [company]",
 Before publishing, thoroughly test the agent:
 
 1. In the Copilot Studio test panel, verify:
-   - Tool discovery works (agent lists available research tools)
+   - Tool discovery works (agent lists available research tools including `prep_company`)
+   - Keyless collection works (`prep_company`) and returns bundle resource URIs
    - Cost estimation works (`estimate_run`)
    - Job submission works (`research_company`)
    - Status checking works (`check_jobs`)

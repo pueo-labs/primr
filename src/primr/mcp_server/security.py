@@ -423,6 +423,7 @@ class RateLimiter:
         "estimate_strategy": 30,  # Lightweight, encourage use
         "doctor": 10,
         "research_company": 2,  # Expensive operation
+        "prep_company": 4,  # Keyless collection (egress + disk write)
         "generate_strategy": 5,
         "generate_skill_pack": 3,
         "delegate_to_agent": 5,

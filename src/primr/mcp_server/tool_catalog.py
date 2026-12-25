@@ -409,6 +409,53 @@ def build_base_tools() -> list[Tool]:
             },
         ),
         Tool(
+            name="prep_company",
+            title="Prepare Evidence Bundle",
+            description="Run deterministic, keyless evidence collection (Primr Zero) and return a job_id with chunked bundle resource URIs. Makes zero model calls and incurs $0.00 Primr model API cost; no approval token is required.",
+            annotations=ToolAnnotations(
+                title="Prepare Evidence Bundle",
+                read_only_hint=False,
+                destructive_hint=False,
+                idempotent_hint=False,
+                open_world_hint=True,
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "company_name": {
+                        "type": "string",
+                        "description": "Display name for the company",
+                    },
+                    "company_url": {
+                        "type": "string",
+                        "description": "Company website URL (must be valid public HTTP/HTTPS)",
+                    },
+                    "max_pages": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 50,
+                        "default": 20,
+                        "description": "Maximum company pages to collect (1 to 50, default 20)",
+                    },
+                    "include_recon": {
+                        "type": "boolean",
+                        "default": True,
+                        "description": "Include keyless DNS reconnaissance (default true)",
+                    },
+                    "include_hiring": {
+                        "type": "boolean",
+                        "default": True,
+                        "description": "Include keyless ATS hiring signals (default true)",
+                    },
+                    "destination": {
+                        "type": "string",
+                        "description": "Optional destination directory under output/ for the bundle",
+                    },
+                },
+                "required": ["company_name", "company_url"],
+            },
+        ),
+        Tool(
             name="show_usage",
             title="Show API Usage and Budget",
             description="Check your current spending and remaining budget. Shows daily, monthly, and all-time costs with remaining limits.",

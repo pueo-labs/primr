@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Expose keyless Primr Zero collection and chunked evidence-bundle resources
+  over MCP and A2A (`#408`): add supervised `prep` worker execution,
+  `prep_company` tool and A2A skill (`RESEARCH_SCOPE`, `$0.00` Primr model API
+  spend, no approval token required), body-free `primr://bundle/manifest/by_job/{job_id}`
+  and paginated `primr://bundle/sources/by_job/{job_id}` (`READ_SCOPE`),
+  fenced chunked `primr://bundle/packet/by_job/{job_id}` (`REPORT_SCOPE`),
+  aligned `doctor_status` messaging, and updated MCP host guides.
+
 ### Fixed
 
 - Fix `PipelineRunner._run_qa` in `src/primr/mcp_server/pipeline_runner.py` to
