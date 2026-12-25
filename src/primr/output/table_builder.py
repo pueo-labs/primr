@@ -8,7 +8,7 @@ and callout boxes.
 import re
 from typing import Any
 
-from docx import Document
+from docx.document import Document as DocxDocument
 
 _XML_ILLEGAL_RE = re.compile(r"[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]")
 
@@ -36,7 +36,7 @@ class TableBuilder:
     WHITE = RGBColor(255, 255, 255)  # White - header text
     CALLOUT_BG = RGBColor(240, 248, 255)  # Alice blue - callout backgrounds
 
-    def __init__(self, document: Document):
+    def __init__(self, document: DocxDocument):
         """
         Initialize TableBuilder with a Document.
 
@@ -136,7 +136,7 @@ class TableBuilder:
 
     def create_key_metrics_table(
         self, metrics: dict[str, str], title: str = "KEY METRICS"
-    ) -> Table:
+    ) -> Table | None:
         """
         Create a key metrics summary table with professional styling.
 
@@ -237,7 +237,7 @@ class TableBuilder:
         )
         cell._tc.get_or_add_tcPr().append(shading_elm)
 
-    def create_from_markdown(self, headers: list[str], rows: list[list[str]]) -> Table:
+    def create_from_markdown(self, headers: list[str], rows: list[list[str]]) -> Table | None:
         """
         Create a table from parsed markdown table data.
 

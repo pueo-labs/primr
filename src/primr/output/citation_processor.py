@@ -61,7 +61,10 @@ class CitationProcessor:
     # truncated at the first ")" (which corrupted the stored source URL and left
     # a stray ")" in the prose).
     MARKDOWN_LINK_PATTERN = re.compile(r"(?<!!)\[([^\]]+)\]\(([^()]*(?:\([^()]*\)[^()]*)*)\)")
-    _CODE_FENCE_RE = re.compile(r"(```[\s\S]*?```|~~~[\s\S]*?~~~)")
+    _CODE_FENCE_RE = re.compile(
+        r"(^[ \t]*```[^\n]*\n[\s\S]*?^[ \t]*```[ \t]*\r?$|^[ \t]*~~~[^\n]*\n[\s\S]*?^[ \t]*~~~[ \t]*\r?$)",
+        re.MULTILINE,
+    )
 
     def __init__(self, style: CitationStyle = CitationStyle.NUMBERED):
         """

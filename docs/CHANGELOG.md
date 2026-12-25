@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Anchor `CitationProcessor._CODE_FENCE_RE` in `src/primr/output/citation_processor.py`
+  to multiline CommonMark fenced code blocks (`re.MULTILINE`) so inline triple
+  backticks do not suppress link extraction.
 - Fix `PipelineRunner._run_qa` in `src/primr/mcp_server/pipeline_runner.py` to
   call `ReportLoader.load_report_from_path(Path(report_path))` and read actual
   `QAAnalysis` fields (`completeness_check.score`, `citation_check.score`,
@@ -29,6 +32,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Eliminate the final 7 `ignore_errors = True` overrides from `mypy.ini`
+  (`browsers`, `content`, `structured_content`, `style_engine`,
+  `table_builder`, `polish_elements`, `markdown_converter`) and add a
+  permanent architecture test (`test_mypy_ini_has_no_ignore_errors_modules`)
+  ratcheting `mypy.ini` at zero ignored modules.
 - Refresh tooling and compatible dependencies (`pyproject.toml`, `.pre-commit-config.yaml`, `uv.lock`, and `deploy/*-requirements.lock`): upgrade `ruff` (`0.15.22` to `0.17.8`), pre-commit hooks (`pre-commit-hooks v6.0.0`, `ruff-pre-commit v0.17.8`, `mirrors-mypy v2.5.0`), and 15 compatible packages (`boto3`, `botocore`, `httpcore2`, `httpx2`, `hypothesis`, `jsonpointer`, `markdown`, `networkx`, `publicsuffixlist`, `python-discovery`, `recon-tool`, `rpds-py`, `types-pyyaml`, `zensical`, and `zensical-ui`).
 - Upgrade the remaining 8 non-PyMuPDF deferred major dependencies from `#432`
   in `uv.lock` (`chardet 7.8.0`, `importlib-metadata 10.2.0`, `primp 2.0.3`,

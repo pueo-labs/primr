@@ -8,7 +8,7 @@ WCAG 2.1 AA accessibility standards and follows cognitive science principles.
 import logging
 from typing import Any
 
-from docx import Document
+from docx.document import Document as DocxDocument
 
 logger = logging.getLogger("primr.output.style_engine")
 from docx.shared import Inches, Pt, RGBColor
@@ -57,7 +57,7 @@ class StyleEngine:
         "bullet_indent": Inches(0.25),  # Bullet indentation per level
     }
 
-    def __init__(self, document: Document):
+    def __init__(self, document: DocxDocument):
         """
         Initialize StyleEngine with a Document.
 
