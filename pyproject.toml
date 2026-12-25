@@ -61,7 +61,8 @@ dependencies = [
     "beautifulsoup4>=4.12.0",
     "fpdf>=1.7.2",
     "python-docx>=0.8.11",
-    "pymupdf>=1.23.0",
+    # Hold <2 until #432 resolves: pymupdf 2.3 pulls onnxruntime 1.32.0 (no cp315 wheels) and ~92 MB transitive layout/ML deps. Review expiry: 2027-06-30.
+    "pymupdf>=1.23.0,<2",
     # Darwin PDF workers account for existing VM mappings before setting RLIMIT_AS.
     "psutil>=7.2.2; sys_platform == 'darwin'",
     "pandas>=2.0.0",
