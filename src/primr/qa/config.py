@@ -132,18 +132,9 @@ class QAConfigManager:
             self.config_path.parent.mkdir(parents=True, exist_ok=True)
 
             # Convert to serializable format
-            config_data = {
-                "default_model": self.config.default_model,
-                "enabled_by_default": self.config.enabled_by_default,
-                "save_detailed_reports": self.config.save_detailed_reports,
-                "max_retries": self.config.max_retries,
-                "retry_base_delay": self.config.retry_base_delay,
-                "timeout_seconds": self.config.timeout_seconds,
-                "models": {},
-            }
-
+            models_data: dict[str, dict[str, Any]] = {}
             for name, model in self.config.models.items():
-                config_data["models"][name] = {
+                models_data[name] = {
                     "name": model.name,
                     "display_name": model.display_name,
                     "provider": model.provider,
@@ -153,6 +144,16 @@ class QAConfigManager:
                     "recommended_for": model.recommended_for,
                     "available": model.available,
                 }
+
+            config_data: dict[str, Any] = {
+                "default_model": self.config.default_model,
+                "enabled_by_default": self.config.enabled_by_default,
+                "save_detailed_reports": self.config.save_detailed_reports,
+                "max_retries": self.config.max_retries,
+                "retry_base_delay": self.config.retry_base_delay,
+                "timeout_seconds": self.config.timeout_seconds,
+                "models": models_data,
+            }
 
             with open(self.config_path, "w", encoding="utf-8") as f:
                 json.dump(config_data, f, indent=2)

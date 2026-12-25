@@ -250,6 +250,23 @@ class TestValidateDataclass:
         result = validate_dataclass(data, NestedData)
         assert result is data
 
+    def test_reports_field_name_when_field_validation_fails(self, monkeypatch):
+        """Should qualify dc_field.name rather than shadowing dataclasses.field."""
+        from primr.utils import type_guards
+
+        user = SimpleUser(name="Alice", age="bad")  # type: ignore[arg-type]
+        with pytest.raises(TypeValidationError) as exc_info:
+            validate_dataclass(user, SimpleUser)
+        assert "SimpleUser.age" in str(exc_info.value)
+
+        def raise_without_field(_value, _expected, _name=""):
+            raise TypeValidationError(expected="int", actual="str", field="")
+
+        monkeypatch.setattr(type_guards, "validate_type", raise_without_field)
+        with pytest.raises(TypeValidationError) as exc_info2:
+            validate_dataclass(user, SimpleUser)
+        assert "SimpleUser.name" in str(exc_info2.value)
+
 
 # =============================================================================
 # UNIT TESTS - validate_api_response
