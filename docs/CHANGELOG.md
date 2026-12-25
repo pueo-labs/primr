@@ -32,6 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Upgrade `fastapi` (`0.168.4` to `0.168.5`) in `uv.lock`, regenerate
+  `deploy/runtime-requirements.lock`, and exclude pipe-table syntax (`|...|`)
+  from the plain-text generator precondition in
+  `tests/test_output/test_markdown_parser_properties.py`.
 - Eliminate the final 7 `ignore_errors = True` overrides from `mypy.ini`
   (`browsers`, `content`, `structured_content`, `style_engine`,
   `table_builder`, `polish_elements`, `markdown_converter`) and add a
