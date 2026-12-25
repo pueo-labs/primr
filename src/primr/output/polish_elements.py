@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from docx import Document
+from docx.document import Document as DocxDocument
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_PARAGRAPH_ALIGNMENT
 from docx.oxml import OxmlElement
@@ -75,7 +75,7 @@ class DocumentDisclaimer:
             "Data reflects publicly available information at the time of generation."
         )
 
-    def add_to_document(self, document: Document, style_engine: Any) -> None:
+    def add_to_document(self, document: DocxDocument, style_engine: Any) -> None:
         """Add disclaimer to document."""
         para = document.add_paragraph()
         para.alignment = WD_PARAGRAPH_ALIGNMENT.CENTER
@@ -93,7 +93,7 @@ class KeyImplicationsBox:
     Extracts 2-3 key implications from chapter content.
     """
 
-    def __init__(self, document: Document, style_engine: Any):
+    def __init__(self, document: DocxDocument, style_engine: Any):
         self.document = document
         self.style_engine = style_engine
 
@@ -189,7 +189,7 @@ class StrategicRecommendationFormatter:
         "low": "[LOW]",
     }
 
-    def __init__(self, document: Document):
+    def __init__(self, document: DocxDocument):
         self.document = document
 
     def detect_priority(self, text: str) -> str:
@@ -246,7 +246,7 @@ class QuickWinsSection:
         "soon",
     ]
 
-    def __init__(self, document: Document, style_engine: Any):
+    def __init__(self, document: DocxDocument, style_engine: Any):
         self.document = document
         self.style_engine = style_engine
 
@@ -300,7 +300,7 @@ class FinancialDashboard:
     Adds trend indicators where data supports.
     """
 
-    def __init__(self, document: Document, style_engine: Any):
+    def __init__(self, document: DocxDocument, style_engine: Any):
         self.document = document
         self.style_engine = style_engine
 

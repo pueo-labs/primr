@@ -12,6 +12,7 @@ import platform
 import threading
 import time
 from abc import ABC, abstractmethod
+from typing import Any
 from urllib.parse import urlparse
 
 from .browser_egress import (
@@ -409,20 +410,19 @@ class PlaywrightSession(BrowserSession):
         self._egress_proxy = egress_proxy
         self._tier_name = tier_name
         self._launch_args = browser_launch_args(BROWSER_LAUNCH_ARGS, egress_plan, egress_proxy)
-        self._browser = None
-        self._context = None
-        self._page = None
-        self._original_url = None
+        self._browser: Any = None
+        self._context: Any = None
+        self._page: Any = None
+        self._original_url: str | None = None
         self._closed = False
         self._consent_dismissed = False  # Track if we've dismissed consent for this session
-
         self._setup_browser()
 
     def _setup_browser(self) -> None:
         """Initialize Playwright browser."""
         try:
             self._owns_browser = False
-            self._playwright = None
+            self._playwright: Any = None
             use_shared_browser = _can_use_shared_browser() and not (
                 (self._egress_plan and self._egress_plan.launch_arg) or self._egress_proxy
             )
@@ -716,9 +716,8 @@ class DrissionPageSession(BrowserSession):
         self._headless = headless
         self._egress_plan = egress_plan
         self._egress_proxy = egress_proxy
-        self._page = None
-        self._original_url = None
-
+        self._page: Any = None
+        self._original_url: str | None = None
         self._setup_browser()
 
     def _setup_browser(self) -> None:
@@ -999,9 +998,9 @@ def _scrape_with_playwright_impl(
     egress_proxy = None
     host = extract_host(url)
     headless = _resolve_headless(headless)
-    browser = None
-    context = None
-    page = None
+    browser: Any = None
+    context: Any = None
+    page: Any = None
     initial_html = ""
     _using_shared = False
     _using_persistent_context = False

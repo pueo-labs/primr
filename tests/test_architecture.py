@@ -59,7 +59,7 @@ FILE_LINE_CEILINGS: dict[str, int] = {
     "core/research_agent.py": 3965,
     "core/cli.py": 2406,
     "ai/deep_research.py": 3794,
-    "data/scraping/browsers.py": 1825,
+    "data/scraping/browsers.py": 1824,
     "data/hiring_signals.py": 1571,
     "core/model_eval.py": 1587,
     "data/scrape.py": 1775,
@@ -68,7 +68,7 @@ FILE_LINE_CEILINGS: dict[str, int] = {
     # cli.py decomposition; pinned here now that it exceeds the new-file cap.
     "core/cli_batch_runtime.py": 1038,
     "data/scraping/orchestrator.py": 1050,
-    "data/scraping/structured_content.py": 1023,
+    "data/scraping/structured_content.py": 1022,
 }
 
 
@@ -447,3 +447,15 @@ def test_agent_guidance_has_one_source():
     ):
         assert marker in contract
     assert (root / "clients" / "primr-operator.md").is_file()
+
+
+def test_mypy_ini_has_no_ignore_errors_modules():
+    """Keep type checking active across all non-excluded source modules."""
+    root = SRC_ROOT.parent.parent
+    mypy_text = (root / "mypy.ini").read_text(encoding="utf-8")
+    offenders = [
+        line.strip()
+        for line in mypy_text.splitlines()
+        if line.strip().lower().startswith("ignore_errors")
+    ]
+    assert not offenders, f"Found ignore_errors overrides in mypy.ini: {offenders}"

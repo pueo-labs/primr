@@ -20,6 +20,13 @@ from .dom_metrics import link_density, subtree_metrics
 
 logger = logging.getLogger(__name__)
 
+
+def _element_classes(element: Any) -> str:
+    """Coerce BeautifulSoup's multi-valued class attribute into one space-joined string."""
+    raw_classes = element.get("class")
+    return " ".join(str(c) for c in raw_classes) if isinstance(raw_classes, list) else ""
+
+
 XML_DOCUMENT_TOKENS = (
     "<urlset",
     "<sitemapindex",
@@ -350,9 +357,8 @@ def extract_clean_text(
         for element in soup.find_all(True):
             if element is None or not hasattr(element, "attrs") or element.attrs is None:
                 continue
-            classes = element.get("class", [])
-            element_id = element.get("id", "")
-            all_attrs = " ".join(classes) + " " + element_id
+            element_id = str(element.get("id") or "")
+            all_attrs = _element_classes(element) + " " + element_id
 
             # Use word-boundary matching to avoid false positives (e.g., "ddpa" matching "ad")
             if BOILERPLATE_PATTERN.search(all_attrs):
@@ -546,23 +552,21 @@ Return the extracted content in clean, readable format with proper structure."""
         cache_control = gemini_cache_control_opt_out(settings.ai.flash_model)
         if cache_control is not None:
             pdf_config["cache_control"] = cache_control
+        contents: list[Any] = [
+            {"text": prompt},
+            {"inline_data": {"mime_type": "application/pdf", "data": pdf_b64}},
+        ]
         try:
             response = client.models.generate_content(
                 model=settings.ai.flash_model,
-                contents=[
-                    {"text": prompt},
-                    {"inline_data": {"mime_type": "application/pdf", "data": pdf_b64}},
-                ],
-                config=pdf_config,
+                contents=contents,
+                config=pdf_config,  # type: ignore[arg-type]
             )
         except TypeError:
             # Older google-genai SDKs reject the config kwarg.
             response = client.models.generate_content(
                 model=settings.ai.flash_model,
-                contents=[
-                    {"text": prompt},
-                    {"inline_data": {"mime_type": "application/pdf", "data": pdf_b64}},
-                ],
+                contents=contents,
             )
 
         text = response.text.strip() if response.text else ""
@@ -618,10 +622,8 @@ def extract_main_content(raw_html: bytes) -> str:
     for element in soup.find_all(True):
         if element is None or not hasattr(element, "get"):
             continue
-        classes = element.get("class", []) or []
-        element_id = element.get("id", "") or ""
-
-        all_attrs = " ".join(classes) + " " + element_id
+        element_id = str(element.get("id") or "")
+        all_attrs = _element_classes(element) + " " + element_id
 
         # Use word-boundary matching to avoid false positives (e.g., "ddpa" matching "ad")
         if BOILERPLATE_PATTERN.search(all_attrs):
@@ -644,9 +646,8 @@ def extract_main_content(raw_html: bytes) -> str:
             for element in soup.find_all(tag):
                 if element is None or not hasattr(element, "get"):
                     continue
-                classes = " ".join(element.get("class", []) or [])
-                element_id = element.get("id", "") or ""
-                attrs = (classes + " " + element_id).lower()
+                element_id = str(element.get("id") or "")
+                attrs = (_element_classes(element) + " " + element_id).lower()
 
                 if any(cc in attrs for cc in CONTENT_CLASSES):
                     main_content = element
@@ -669,7 +670,7 @@ def extract_main_content(raw_html: bytes) -> str:
 def _find_content_rich_element(soup: BeautifulSoup):
     """Find the element with the most meaningful text content."""
     best_element = None
-    best_score = 0
+    best_score = 0.0
 
     metrics = subtree_metrics(soup)
     for element in soup.find_all(["div", "section", "article", "main"]):

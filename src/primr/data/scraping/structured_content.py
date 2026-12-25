@@ -49,10 +49,11 @@ import contextlib
 import re
 from collections import Counter
 from dataclasses import dataclass, field
+from typing import Any
 
 from bs4 import BeautifulSoup, Tag
 
-from .content import _parse_markup_document
+from .content import _element_classes, _parse_markup_document
 from .dom_metrics import link_density, structured_score, subtree_metrics
 
 # =============================================================================
@@ -441,11 +442,9 @@ def prune_dom(soup: BeautifulSoup) -> BeautifulSoup:
             continue
 
         try:
-            classes = element.get("class", []) or []
-            element_id = element.get("id", "") or ""
-            role = element.get("role", "") or ""
-
-            attrs = " ".join(classes) + " " + element_id + " " + role
+            cls_s = _element_classes(element)
+            el_id, role = str(element.get("id") or ""), str(element.get("role") or "")
+            attrs = f"{cls_s} {el_id} {role}"
 
             if LAYOUT_REMOVE_RE.search(attrs):
                 to_remove.append(element)
@@ -487,7 +486,7 @@ def find_main_content(soup: BeautifulSoup) -> Tag:
 
     # Fall back to container scoring
     best_element = None
-    best_score = 0
+    best_score = 0.0
 
     metrics = subtree_metrics(soup)
     for element in soup.find_all(["div", "section", "article", "main"]):
@@ -549,7 +548,7 @@ def is_cta_block(text: str, link_density: float = 0.0) -> bool:
 
 def extract_metadata(soup: BeautifulSoup) -> dict:
     """Extract page metadata (title, description, date, etc.)."""
-    metadata = {
+    metadata: dict[str, Any] = {
         "title": None,
         "meta_description": None,
         "lang": None,
@@ -583,7 +582,7 @@ def extract_metadata(soup: BeautifulSoup) -> dict:
         metadata["lang"] = html_tag.get("lang", "")
 
     # Published date (multiple sources)
-    date_sources = [
+    date_sources: list[tuple[str, dict[str, Any]]] = [
         ("meta", {"property": "article:published_time"}),
         ("meta", {"name": "date"}),
         ("meta", {"name": "publish-date"}),
@@ -601,7 +600,7 @@ def extract_metadata(soup: BeautifulSoup) -> dict:
                 break
 
     # Byline/author
-    author_sources = [
+    author_sources: list[tuple[str, dict[str, Any]]] = [
         ("meta", {"name": "author"}),
         ("meta", {"property": "article:author"}),
         (".author", {}),
@@ -704,7 +703,7 @@ def extract_blocks(element: Tag) -> list[ContentBlock]:
 
         # Divs with testimonial/quote classes
         elif tag_name == "div":
-            classes = " ".join(child.get("class", []) or []).lower()
+            classes = _element_classes(child).lower()
             if "testimonial" in classes or "quote" in classes:
                 text = child.get_text(strip=True)
                 add_block("quote", text)

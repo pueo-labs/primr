@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from docx import Document
+from docx.document import Document as DocxDocument
 from docx.enum.text import WD_PARAGRAPH_ALIGNMENT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
@@ -162,7 +163,7 @@ def parse_inline_markdown(paragraph: Any, text: str) -> None:
             paragraph.add_run(restore(part))
 
 
-def render_table(doc: Document, table_lines: list[str]) -> None:
+def render_table(doc: DocxDocument, table_lines: list[str]) -> None:
     """Render markdown table as DOCX table."""
     if not table_lines or len(table_lines) < 2:
         return
@@ -202,7 +203,7 @@ def _is_table_separator(line: str) -> bool:
     return bool(s) and "-" in s and set(s) <= {"|", "-", ":", " "}
 
 
-def _flush_table_block(doc: Document, table_lines: list[str]) -> None:
+def _flush_table_block(doc: DocxDocument, table_lines: list[str]) -> None:
     """Render buffered potential-table lines.
 
     Only render a DOCX table when the block is an actual markdown table (it has
@@ -309,7 +310,7 @@ def _blockquote_text(line: str) -> str:
     return ""
 
 
-def _render_code_block(doc: Document, code_lines: list[str]) -> None:
+def _render_code_block(doc: DocxDocument, code_lines: list[str]) -> None:
     """Render a fenced code block as a monospaced paragraph."""
     text = sanitize_text("\n".join(code_lines))
     paragraph = doc.add_paragraph()
@@ -318,7 +319,7 @@ def _render_code_block(doc: Document, code_lines: list[str]) -> None:
     run.font.size = Pt(10)
 
 
-def _render_body_lines(doc: Document, lines: list[str], *, allow_h1: bool) -> None:
+def _render_body_lines(doc: DocxDocument, lines: list[str], *, allow_h1: bool) -> None:
     """Render markdown body lines into ``doc``. Shared by full and section renders."""
     i = 0
     in_table = False
@@ -391,7 +392,7 @@ def _render_body_lines(doc: Document, lines: list[str], *, allow_h1: bool) -> No
         _flush_table_block(doc, table_lines)
 
 
-def setup_document_styles(doc: Document) -> None:
+def setup_document_styles(doc: DocxDocument) -> None:
     """
     Set up consistent document styles.
 
@@ -510,7 +511,7 @@ def markdown_to_docx(
     os.close(fd)
     tmp_path = Path(tmp_name)
     try:
-        doc.save(tmp_path)
+        doc.save(str(tmp_path))
         atomic_replace(tmp_path, target)
     except Exception:
         with contextlib.suppress(OSError):
@@ -519,7 +520,7 @@ def markdown_to_docx(
     return output_path
 
 
-def render_section_content(doc: Document, content: str) -> None:
+def render_section_content(doc: DocxDocument, content: str) -> None:
     """
     Render markdown section content directly to a document.
 

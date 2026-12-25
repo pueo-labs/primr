@@ -562,3 +562,33 @@ class TestCitationDataLossRegressions:
         result = processor.process_content(content)
         assert len(result.citations) == 1
         assert "See Acme [1] here." in result.transformed_content
+
+    def test_inline_triple_backticks_do_not_swallow_links(self):
+        # Inline or same-line triple backticks (e.g. from Hypothesis or inline
+        # formatting) must not be treated as fenced code blocks that suppress
+        # real Markdown links on the same line.
+        processor = CitationProcessor()
+        content = "``` [```](https://acme.example)"
+        result = processor.process_content(content)
+        assert len(result.citations) == 1
+        assert result.citations[0].url == "https://acme.example"
+        assert "``` [1]" in result.transformed_content
+
+    def test_multiline_fenced_code_blocks_preserved_verbatim(self):
+        # Real multiline CommonMark fenced code blocks (backtick or tilde, LF or CRLF)
+        # remain verbatim while links before and after the block are converted.
+        for newline in ("\n", "\r\n"):
+            for fence in ("```", "~~~"):
+                processor = CitationProcessor()
+                content = (
+                    f"Before [Alpha](https://alpha.example){newline}{newline}"
+                    f"{fence}python{newline}"
+                    f"# [CodeLink](https://code.example){newline}"
+                    f"{fence}{newline}{newline}"
+                    f"After [Beta](https://beta.example)"
+                )
+                result = processor.process_content(content)
+                assert len(result.citations) == 2
+                assert "Alpha [1]" in result.transformed_content
+                assert "Beta [2]" in result.transformed_content
+                assert "[CodeLink](https://code.example)" in result.transformed_content
