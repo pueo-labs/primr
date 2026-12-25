@@ -30,6 +30,7 @@ Design Principles:
 import os
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
 
 from primr.ai.genai_factory import default_genai_http_options
 from primr.config.settings import get_settings
@@ -125,9 +126,9 @@ class PreflightValidator:
         Returns:
             PreflightResult with success status and any errors/warnings
         """
-        errors = []
-        warnings = []
-        checks = {}
+        errors: list[str] = []
+        warnings: list[str] = []
+        checks: dict[str, dict[str, Any]] = {}
 
         def progress(msg: str) -> None:
             if on_progress:

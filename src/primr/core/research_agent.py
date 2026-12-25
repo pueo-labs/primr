@@ -2082,7 +2082,7 @@ def perform_fast_research(
             ),
             has_strategies=has_strategies,
             ai_strategy=ai_strategy,
-            platforms=platforms,
+            platforms=list(platforms) if platforms is not None else None,
             strategy_types=strategy_types,
             company_label=company_name or display_name,
             website=website,
@@ -2094,8 +2094,8 @@ def perform_fast_research(
             grok_reasoning=grok_reasoning,
             grok_writing=grok_writing,
             folder_path=folder_path,
-            output_dir=output_dir,
-            diagnostics_dir=diagnostics_dir,
+            output_dir=str(output_dir) if output_dir is not None else None,
+            diagnostics_dir=str(diagnostics_dir),
             write_txt=write_txt,
             recovery_executor=_recovery_executor,
             total_phases=total_phases,
@@ -2637,7 +2637,7 @@ def perform_research(
                     if fallback not in all_queries:
                         all_queries.append(fallback)
 
-                external_data = {}
+                external_data: dict[str, str] = {}
                 max_external_sources = MAX_EXTERNAL_SOURCES
 
                 for query in all_queries:

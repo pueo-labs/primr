@@ -9,6 +9,7 @@ Goal: Derisk the refactor and ensure module boundaries are correct.
 
 import logging
 import time
+from pathlib import Path
 
 from .cache import ScrapeCache
 from .content import extract_clean_text, get_page_title
@@ -163,7 +164,7 @@ def run_vertical_slice_test(
     cache = ScrapeCache(memory_size=100)
     trace_logger = TraceLogger(
         company_name="vertical_slice_test",
-        output_dir=output_dir,
+        output_dir=Path(output_dir),
     )
 
     try:

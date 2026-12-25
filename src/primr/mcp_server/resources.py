@@ -19,6 +19,7 @@ Requirements: 2.1-2.13, 3.1-3.6, 3A.1-3A.8, 4.1-4.7
 import hashlib
 import logging
 from pathlib import Path
+from typing import Any
 
 from mcp.server import Server
 from mcp.server.lowlevel.helper_types import ReadResourceContents
@@ -394,6 +395,7 @@ def _read_research_next_actions(mcp_server: MCPServerContext) -> list[ReadResour
         job = None
         source = None
 
+    data: dict[str, Any]
     if job is None:
         data = {
             "job_source": None,
@@ -411,17 +413,18 @@ def _read_research_next_actions(mcp_server: MCPServerContext) -> list[ReadResour
         status = job.get_status().value
         if status == "in_progress":
             possibly_stuck = job.is_possibly_stuck()
+            follow_up: list[str] = [
+                "Read primr://research/status",
+                "Use wait_for_status_change for short blocking waits",
+                "Reconnect and resume monitoring if the client session drops",
+            ]
             data = {
                 "job_source": source,
                 "job_id": job.job_id,
                 "status": status,
                 "recommended_action": "monitor_job",
                 "message": "Research is still running. Monitor status instead of relaunching the job.",
-                "follow_up": [
-                    "Read primr://research/status",
-                    "Use wait_for_status_change for short blocking waits",
-                    "Reconnect and resume monitoring if the client session drops",
-                ],
+                "follow_up": follow_up,
                 "possibly_stuck": possibly_stuck,
             }
             if possibly_stuck:
@@ -429,7 +432,7 @@ def _read_research_next_actions(mcp_server: MCPServerContext) -> list[ReadResour
                 data["message"] = (
                     "Research may be stuck. Inspect status and consider cancellation only if progress has stopped."
                 )
-                data["follow_up"].append(
+                follow_up.append(
                     "If the process was interrupted, use resume/recovery commands outside MCP when appropriate"
                 )
         elif status == "completed":

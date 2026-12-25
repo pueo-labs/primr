@@ -115,7 +115,7 @@ def guess_common_urls(base_url: str, organization_type: str = "commercial") -> l
 
 def verify_urls_exist(
     links: list[DiscoveredLink],
-    rate_limiter: RateLimiter | None = None,
+    rate_limiter: RateLimiter | NoOpRateLimiter | None = None,
     max_concurrent: int = 10,
     timeout_per_url: float = 3.0,
 ) -> list[DiscoveredLink]:
@@ -726,7 +726,7 @@ def score_links_heuristically(
 
 def extract_links_from_homepage(
     base_url: str,
-    rate_limiter: RateLimiter | None = None,
+    rate_limiter: RateLimiter | NoOpRateLimiter | None = None,
     homepage_html: bytes | None = None,
 ) -> list[DiscoveredLink]:
     """

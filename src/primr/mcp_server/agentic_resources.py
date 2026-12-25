@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
+from typing import Any
 
 from mcp.server.lowlevel.helper_types import ReadResourceContents
 from mcp.types import Resource
@@ -182,6 +183,7 @@ def _read_context() -> list[ReadResourceContents]:
     # AGENTS.md is the single development contract; CLAUDE.md only imports it.
     context_path = Path("AGENTS.md")
 
+    data: dict[str, Any]
     if not context_path.exists():
         data = {
             "error": "context_not_found",

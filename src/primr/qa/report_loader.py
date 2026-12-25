@@ -187,7 +187,7 @@ class ReportLoader:
                 logger.warning("python-docx not available, cannot read DOCX files")
                 return None
 
-            doc = Document(file_path)
+            doc = Document(str(file_path))
             paragraphs = []
 
             for paragraph in doc.paragraphs:

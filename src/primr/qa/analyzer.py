@@ -113,7 +113,7 @@ class QAAnalyzer:
 
         # Dynamically determine report type and expected sections
         report_type = self._identify_report_type(report)
-        expected_sections = self._get_expected_sections(report_type, report.sections.keys())
+        expected_sections = self._get_expected_sections(report_type, list(report.sections.keys()))
 
         prompt = f"""You are a quality assurance analyst reviewing a {report_type} report for {report.company_name}.
 
@@ -159,7 +159,7 @@ Focus on internal consistency, logical structure, and appropriate qualification 
 Provide your analysis in this JSON format:
 {{
     "overall_score": 85,
-    "section_scores": {{{self._format_section_scores_template(report.sections.keys())}}},
+    "section_scores": {{{self._format_section_scores_template(list(report.sections.keys()))}}},
     "citation_check": {{
         "total_citations": {len(report.citations)},
         "valid_citations": {len(report.citations)},
@@ -180,7 +180,7 @@ Provide your analysis in this JSON format:
     }},
     "issues": [],
     "confidence_assessment": {{
-        "section_confidence": {{{self._format_section_scores_template(report.sections.keys())}}},
+        "section_confidence": {{{self._format_section_scores_template(list(report.sections.keys()))}}},
         "overall_confidence": 85
     }}
 }}
