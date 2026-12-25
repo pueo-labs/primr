@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import queue
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -40,6 +41,19 @@ from tests.mcp_server.sdk_compat import (
 
 def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+class _QueueControlStream:
+    """Blocking binary stream so worker tests avoid immediate control-pipe EOF."""
+
+    def __init__(self) -> None:
+        self._lines: queue.Queue[bytes] = queue.Queue()
+
+    def readline(self, _size: int = -1) -> bytes:
+        return self._lines.get(timeout=30)
+
+    def feed(self, line: bytes) -> None:
+        self._lines.put(line)
 
 
 def _auth(scopes: list[str], client_id: str = "client-a") -> AuthContext:
@@ -350,15 +364,18 @@ class TestPrepWorkerProtocolAndExecution:
             lambda *_args, **_kwargs: fake_result,
         )
 
-        control_stream = io.BytesIO(b"")
+        control_stream = _QueueControlStream()
         protocol_stream = io.BytesIO()
         stderr = io.StringIO()
-        rc = await job_worker.run_worker(
-            cmd,
-            control_stream=control_stream,
-            protocol_stream=protocol_stream,
-            stderr=stderr,
-        )
+        try:
+            rc = await job_worker.run_worker(
+                cmd,
+                control_stream=control_stream,  # type: ignore[arg-type]
+                protocol_stream=protocol_stream,
+                stderr=stderr,
+            )
+        finally:
+            control_stream.feed(b"")
         assert rc == 0
         events = [
             decode_message(line) for line in protocol_stream.getvalue().splitlines(keepends=True)
