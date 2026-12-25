@@ -19,10 +19,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Upgrade the remaining 8 non-PyMuPDF deferred major dependencies from `#432`
+  in `uv.lock` (`chardet 7.8.0`, `importlib-metadata 10.2.0`, `primp 2.0.3`,
+  `pyee 14.0.0`, `python-dateutil 4.0.0`, `readme-renderer 46.0`,
+  `sse-starlette 4.0.2`, `websockets 17.4`, keeping `pymupdf<2` held) and
+  regenerate `deploy/runtime-requirements.lock`.
 - Remove 38 `ignore_errors = True` overrides from `mypy.ini` (bringing 524 of
   531 source files under active type checking) after adding explicit type
   annotations across MCP, QA, AI, scraping, core, and output modules.
-
 - Upgrade `cryptography` from `50.0.2` to `51.0.1` in `uv.lock` and regenerate
   both container requirement lock exports (`deploy/runtime-requirements.lock`
   and `deploy/build-requirements.lock`).
