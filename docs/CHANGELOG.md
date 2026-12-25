@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Refresh tooling and compatible dependencies (`pyproject.toml`, `.pre-commit-config.yaml`, `uv.lock`, and `deploy/*-requirements.lock`): upgrade `ruff` (`0.15.22` to `0.17.8`), pre-commit hooks (`pre-commit-hooks v6.0.0`, `ruff-pre-commit v0.17.8`, `mirrors-mypy v2.5.0`), and 15 compatible packages (`boto3`, `botocore`, `httpcore2`, `httpx2`, `hypothesis`, `jsonpointer`, `markdown`, `networkx`, `publicsuffixlist`, `python-discovery`, `recon-tool`, `rpds-py`, `types-pyyaml`, `zensical`, and `zensical-ui`).
 - Upgrade the remaining 8 non-PyMuPDF deferred major dependencies from `#432`
   in `uv.lock` (`chardet 7.8.0`, `importlib-metadata 10.2.0`, `primp 2.0.3`,
   `pyee 14.0.0`, `python-dateutil 4.0.0`, `readme-renderer 46.0`,

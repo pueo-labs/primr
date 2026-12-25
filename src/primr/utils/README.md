@@ -24,17 +24,21 @@ result = run_sync(async_function())
 # Run blocking code from async context without blocking event loop
 result = await run_async(blocking_function, arg1, arg2)
 
+
 # Wrap sync function for async use
 @ensure_async
 def blocking_io():
     return read_file()
 
+
 result = await blocking_io()
+
 
 # Wrap async function for sync use
 @ensure_sync
 async def async_operation():
     return await fetch_data()
+
 
 result = async_operation()  # Can call from sync code
 
@@ -120,23 +124,18 @@ from primr.utils.errors import (
     PermanentError,
     TypedRateLimitError,
     QuotaError,
-    
     # Legacy errors (still supported)
     AIError,
     ScrapingError,
     ValidationError,
-    
     # Utilities
     retry_on_failure,
     safe_call,
-    error_context
+    error_context,
 )
 
 # Typed errors with automatic retry classification
-raise TypedRateLimitError(
-    message="Rate limit exceeded",
-    retry_after_seconds=60.0
-)
+raise TypedRateLimitError(message="Rate limit exceeded", retry_after_seconds=60.0)
 
 # Check if error is retryable
 if isinstance(error, TransientError) and error.recoverable:
@@ -146,10 +145,12 @@ if isinstance(error, TransientError) and error.recoverable:
 # Legacy errors (deprecated but still work)
 raise AIError("Model failed", model="gemini-3-flash-preview", cause=original_error)
 
+
 # Retry decorator
 @retry_on_failure(max_retries=3, delay=1.0)
 def flaky_operation():
     pass
+
 
 # Safe call with default
 result = safe_call(risky_function, default_value="fallback")
@@ -169,7 +170,7 @@ from primr.utils.files import (
     secure_temp_dir,
     sanitize_filename,
     get_company_folder,
-    get_cache_key
+    get_cache_key,
 )
 
 # Secure temp file with cleanup
@@ -193,7 +194,7 @@ from primr.utils.formatting import (
     format_number,
     format_currency,
     remove_emojis,
-    remove_em_dashes
+    remove_em_dashes,
 )
 
 clean = clean_content(raw_text)
@@ -210,7 +211,7 @@ from primr.utils.validators import (
     validate_url,
     validate_company_name,
     validate_file_path,
-    safe_json_parse
+    safe_json_parse,
 )
 
 url = validate_url("example.com")  # "https://example.com"
@@ -223,11 +224,7 @@ data = safe_json_parse(json_string, default={})
 Runtime type checking:
 
 ```python
-from primr.utils.type_guards import (
-    validate_type,
-    validate_dataclass,
-    is_valid_type
-)
+from primr.utils.type_guards import validate_type, validate_dataclass, is_valid_type
 
 # Validate and raise if wrong type
 validate_type(value, str, "parameter_name")
@@ -268,7 +265,7 @@ from primr.utils.observability import (
     timed,
     Metrics,
     emit_metrics,
-    get_correlation_id
+    get_correlation_id,
 )
 
 # Track operation
@@ -276,17 +273,15 @@ with operation_context("research", company="Acme Corp"):
     # Operations are tracked with correlation ID
     pass
 
+
 # Timing decorator
 @timed("my_operation")
 def slow_function():
     pass
 
+
 # Emit custom metrics
-metrics = Metrics(
-    operation="custom",
-    duration_seconds=5.0,
-    success=True
-)
+metrics = Metrics(operation="custom", duration_seconds=5.0, success=True)
 emit_metrics(metrics)
 ```
 
@@ -297,11 +292,7 @@ Logs AI interactions for debugging:
 ```python
 from primr.utils.chat_logger import log_chat_interaction
 
-log_chat_interaction(
-    prompt=prompt,
-    response=response,
-    model="gemini-3-flash-preview"
-)
+log_chat_interaction(prompt=prompt, response=response, model="gemini-3-flash-preview")
 ```
 
 ## Key Patterns
@@ -312,23 +303,65 @@ The codebase uses a typed error hierarchy for automatic retry classification:
 
 ```python
 # Typed hierarchy (preferred for new code)
-class PrimrError(Exception, ABC): pass      # Base with correlation_id, retry_after
-class TransientError(PrimrError): pass      # Recoverable errors (retry)
-class PermanentError(PrimrError): pass      # Non-recoverable errors (don't retry)
-class TypedRateLimitError(TransientError): pass
-class QuotaError(TransientError): pass
-class TypedNetworkError(TransientError): pass
-class PrimrValidationError(PermanentError): pass
-class AuthenticationError(PermanentError): pass
-class PrimrConfigurationError(PermanentError): pass
+class PrimrError(Exception, ABC):
+    pass  # Base with correlation_id, retry_after
+
+
+class TransientError(PrimrError):
+    pass  # Recoverable errors (retry)
+
+
+class PermanentError(PrimrError):
+    pass  # Non-recoverable errors (don't retry)
+
+
+class TypedRateLimitError(TransientError):
+    pass
+
+
+class QuotaError(TransientError):
+    pass
+
+
+class TypedNetworkError(TransientError):
+    pass
+
+
+class PrimrValidationError(PermanentError):
+    pass
+
+
+class AuthenticationError(PermanentError):
+    pass
+
+
+class PrimrConfigurationError(PermanentError):
+    pass
+
 
 # Legacy hierarchy (deprecated, use typed hierarchy for new code)
-class ResearchError(Exception): pass
-class AIError(ResearchError): pass
-class ScrapingError(ResearchError): pass
-class ConfigurationError(ResearchError): pass
-class ValidationError(ResearchError): pass
-class OutputError(ResearchError): pass
+class ResearchError(Exception):
+    pass
+
+
+class AIError(ResearchError):
+    pass
+
+
+class ScrapingError(ResearchError):
+    pass
+
+
+class ConfigurationError(ResearchError):
+    pass
+
+
+class ValidationError(ResearchError):
+    pass
+
+
+class OutputError(ResearchError):
+    pass
 ```
 
 ### Retry with Backoff
@@ -338,12 +371,7 @@ Exponential backoff with jitter:
 ```python
 from primr.utils.errors import calculate_backoff_delay
 
-delay = calculate_backoff_delay(
-    attempt=2,
-    base_delay=1.0,
-    max_delay=60.0,
-    jitter=True
-)
+delay = calculate_backoff_delay(attempt=2, base_delay=1.0, max_delay=60.0, jitter=True)
 ```
 
 ### Thread-Safe Singletons
@@ -353,8 +381,10 @@ Pattern used across the codebase:
 ```python
 from primr.utils.resources import ThreadSafeSingleton
 
+
 class MyService(metaclass=ThreadSafeSingleton):
     pass
+
 
 # Always returns same instance
 service = MyService()

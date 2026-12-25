@@ -47,6 +47,7 @@ registration seam:
 async def _on_call_tool(_ctx, params: CallToolRequestParams) -> CallToolResult:
     return CallToolResult(content=list(await call_tool(params.name, params.arguments or {})))
 
+
 server.add_request_handler("tools/call", CallToolRequestParams, _on_call_tool)
 ```
 
@@ -119,10 +120,10 @@ alongside `/healthz`, `/readyz`, and the co-hosted `/a2a` app (server.py).
 Unchanged from v1 in the parts Primr uses:
 
 ```python
-from mcp.server.auth.provider import AccessToken           # + new optional
-from mcp.server.auth.middleware.bearer_auth import (       #   resource/subject/claims
-    BearerAuthBackend,        # BearerAuthBackend(token_verifier)
-    RequireAuthMiddleware,    # RequireAuthMiddleware(app, required_scopes, resource_metadata_url=None)
+from mcp.server.auth.provider import AccessToken  # + new optional
+from mcp.server.auth.middleware.bearer_auth import (  #   resource/subject/claims
+    BearerAuthBackend,  # BearerAuthBackend(token_verifier)
+    RequireAuthMiddleware,  # RequireAuthMiddleware(app, required_scopes, resource_metadata_url=None)
 )
 ```
 
