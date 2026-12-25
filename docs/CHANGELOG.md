@@ -18,6 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add `primr.core.host_completion_manifest` (`primr.host-report-completion` v1.0)
+  and extend `primr render` with `--manifest`, `--no-manifest`, and `--json`
+  (`primr.render.v1` JSON stdout contract). Passing `--evidence-bundle` now
+  writes a sibling `<stem>_completion_manifest.json` carrying artifact SHA-256
+  digests, offline `ReportAnalyzer` discipline metrics, verified collection
+  coverage, and factual bundle citation URL reconciliation at `$0.00` spend.
 - Extend `scripts/eval/grade_pairwise.py` with `--mode whole-report` and
   `--evidence-dir` (via `load_frozen_writer_inputs` and `fence_untrusted`),
   explicit per-judge position-flip counts/rates, inter-judge agreement rates,

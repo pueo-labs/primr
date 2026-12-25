@@ -374,12 +374,27 @@ confidence labels, hypothesis memory, and explicit cost governance. The ideas
 worth borrowing are bounded research loops, provider portability, resumable
 state, and honest local-model fit checks.
 
+If the host writes a Markdown dossier for a bundle, render DOCX, TXT, and a
+machine-readable completion manifest with zero model calls:
+
+```bash
+primr render "path/to/ExampleCo_Strategic_Overview.md" --evidence-bundle "output/ExampleCo_Primr_Prep_20261011" --json
+```
+
+Passing `--evidence-bundle` automatically writes a sibling
+`<stem>_completion_manifest.json` (`primr.host-report-completion`, v1.0)
+containing SHA-256 artifact digests (`.md`, `.docx`, `.txt`), offline
+`ReportAnalyzer` artifact-discipline metrics (`discipline_only: true`), verified
+collection coverage counts, and factual bundle URL citation reconciliation. Passing
+`--manifest` writes the completion manifest without a bundle, `--no-manifest`
+suppresses the disk write, and `--json` emits one structured `primr.render.v1`
+JSON object to stdout.
+
 The next refinements are therefore narrow: more official host-runner adapters
 only after stage-scoped evals and billing provenance or explicit operator
-acknowledgment, a machine-readable host report completion
-manifest, stronger resume checkpoints across host quota resets, and a one-shot
-scheduler integration that consumes the existing busy retry metadata. None
-should weaken the hard-zero boundary or turn subscription OAuth into an API.
+acknowledgment, stronger resume checkpoints across host quota resets, and a
+one-shot scheduler integration that consumes the existing busy retry metadata.
+None should weaken the hard-zero boundary or turn subscription OAuth into an API.
 
 ## Subscription and terms boundaries
 
