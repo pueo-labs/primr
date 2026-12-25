@@ -31,8 +31,12 @@ def test_scope_table_covers_public_skills_and_cancel() -> None:
         "read_trace_summary_by_job": ("read",),
         "read_verification_summary_by_job": ("read",),
         "read_stage_scorecard": ("read",),
+        "read_bundle_manifest_by_job": ("read",),
+        "read_bundle_sources_by_job": ("read",),
         "read_report_by_job": ("report",),
+        "read_bundle_packet_by_job": ("report",),
         "research_company": ("research",),
+        "prep_company": ("research",),
         "run_qa": ("research",),
         "cancel_task": ("research",),
     }

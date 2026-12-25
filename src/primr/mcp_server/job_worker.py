@@ -110,13 +110,14 @@ from primr.mcp_server.pipeline_runner import PipelineRunner
 from primr.mcp_server.types import ResearchStage
 from primr.mcp_server.worker_protocol import (
     MAX_LINE_BYTES,
+    PREP_START_KIND,
     WorkerProtocolError,
     decode_message,
     encode_message,
     make_event,
     read_message,
     validate_cancel_command,
-    validate_start_command,
+    validate_worker_start_command,
 )
 from primr.utils.async_utils import run_sync
 
@@ -195,14 +196,14 @@ class CancellationController:
         *,
         job_id: str,
         loop: asyncio.AbstractEventLoop,
-        runner: PipelineRunner,
+        runner: PipelineRunner | None,
         task: asyncio.Task[None],
         stderr: TextIO,
         parent_loss_hard_exit: bool,
     ) -> None:
         self.job_id = job_id
         self.loop = loop
-        self.runner = runner
+        self.runner: PipelineRunner | None = runner
         self.task = task
         self.stderr = stderr
         self.parent_loss_hard_exit = parent_loss_hard_exit
@@ -228,7 +229,8 @@ class CancellationController:
             timer.start()
 
     def _cancel_in_loop(self) -> None:
-        self.runner.request_cancel()
+        if self.runner is not None:
+            self.runner.request_cancel()
         self.task.cancel()
 
     def close(self) -> None:
@@ -271,6 +273,67 @@ def _control_reader(
         return
 
 
+async def _run_prep_worker(
+    *,
+    job: ResearchJobState,
+    store: WorkerJobStore,
+    start: dict[str, Any],
+) -> None:
+    """Execute deterministic keyless evidence collection inside the supervised worker."""
+    from primr.config.config import OUTPUT_DIR
+    from primr.core.evidence_bundle import collect_evidence_bundle
+
+    try:
+        if job.advance_stage(ResearchStage.ACCEPTED, 5):
+            store.update(job)
+        if job.advance_stage(ResearchStage.SCRAPING, 25):
+            store.update(job)
+
+        result = await asyncio.to_thread(
+            collect_evidence_bundle,
+            job.company_name,
+            start["company_url"],
+            output_root=start["destination"] or OUTPUT_DIR,
+            max_pages=start["max_pages"],
+            include_recon=start["include_recon"],
+            include_hiring=start["include_hiring"],
+        )
+
+        job.output_paths = [
+            str(result.manifest_path),
+            str(result.host_packet_path),
+            str(result.source_index_path),
+            str(result.workflow_path),
+        ]
+        job.actual_cost_usd = 0.0
+        audit = dict(job.governance_audit or {})
+        audit.update(
+            {
+                "job_kind": "prep",
+                "incremental_api_cost_usd": 0.0,
+                "bundle_status": result.status,
+                "bundle_dir": str(result.bundle_dir),
+                "pages_collected": result.pages_collected,
+                "hiring_postings": result.hiring_postings,
+                "recon_collected": result.recon_collected,
+                "coverage_warnings": list(result.coverage_warnings),
+                "partial_reason": result.partial_reason,
+                "next_step": result.next_step,
+            }
+        )
+        job.governance_audit = audit
+        job.advance_stage(ResearchStage.COMPLETED, 100)
+        store.update(job)
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        if not job.is_terminal():
+            job.advance_stage(ResearchStage.FAILED)
+            job.error_type = "prep_failed"
+            job.error_message = f"Keyless prep failed ({type(exc).__name__})"
+            store.update(job)
+
+
 async def run_worker(
     start: dict[str, Any],
     *,
@@ -280,28 +343,32 @@ async def run_worker(
     parent_loss_hard_exit: bool = False,
 ) -> int:
     """Run one validated start command to a terminal worker event."""
-    start = validate_start_command(start)
+    start = validate_worker_start_command(start)
     job = ResearchJobState.from_journal_dict(start["job"])
     emitter = WorkerEventEmitter(protocol_stream, job.job_id)
     store = WorkerJobStore(emitter)
-    context = WorkerServerContext(job_store=store)
-    runner = PipelineRunner(context)  # type: ignore[arg-type]
 
     emitter.emit("ready")
     emitter.emit("state", state=job.to_journal_dict())
 
-    research_task = asyncio.create_task(
-        runner.run_research(
-            job=job,
-            company_url=start["company_url"],
-            mode=start["mode"],
-            platform=start["platform"],
-            skip_qa=start["skip_qa"],
-            verify=start["verify"],
-            destination=start["destination"],
-            budget_usd=start["budget_usd"],
+    if start["kind"] == PREP_START_KIND:
+        runner: PipelineRunner | None = None
+        research_task = asyncio.create_task(_run_prep_worker(job=job, store=store, start=start))
+    else:
+        context = WorkerServerContext(job_store=store)
+        runner = PipelineRunner(context)  # type: ignore[arg-type]
+        research_task = asyncio.create_task(
+            runner.run_research(
+                job=job,
+                company_url=start["company_url"],
+                mode=start["mode"],
+                platform=start["platform"],
+                skip_qa=start["skip_qa"],
+                verify=start["verify"],
+                destination=start["destination"],
+                budget_usd=start["budget_usd"],
+            )
         )
-    )
     controller = CancellationController(
         job_id=job.job_id,
         loop=asyncio.get_running_loop(),
@@ -388,7 +455,7 @@ def main(
     error_stream = stderr or sys.stderr
 
     try:
-        start = validate_start_command(read_message(input_stream))
+        start = validate_worker_start_command(read_message(input_stream))
     except (WorkerProtocolError, KeyError, TypeError, ValueError) as exc:
         print(f"Worker start protocol error: {exc}", file=error_stream, flush=True)
         return EXIT_PROTOCOL_ERROR

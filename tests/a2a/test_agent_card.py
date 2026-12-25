@@ -23,13 +23,14 @@ class TestBuildAgentCard:
 
     def test_skills_count(self):
         card = build_agent_card(version="1.0.0")
-        assert len(card.skills) == 14
+        assert len(card.skills) == 18
 
     def test_skill_ids(self):
         card = build_agent_card(version="1.0.0")
         skill_ids = {s.id for s in card.skills}
         assert "estimate_research" in skill_ids
         assert "research_company" in skill_ids
+        assert "prep_company" in skill_ids
         assert "check_jobs" in skill_ids
         assert "run_qa" in skill_ids
         assert "read_report_by_job" in skill_ids
@@ -41,6 +42,9 @@ class TestBuildAgentCard:
         assert "read_trace_summary_by_job" in skill_ids
         assert "read_verification_summary_by_job" in skill_ids
         assert "read_stage_scorecard" in skill_ids
+        assert "read_bundle_manifest_by_job" in skill_ids
+        assert "read_bundle_sources_by_job" in skill_ids
+        assert "read_bundle_packet_by_job" in skill_ids
         assert "system_health" in skill_ids
 
     def test_system_health_description_matches_runtime_checks(self):

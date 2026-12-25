@@ -16,7 +16,7 @@ import sys
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
-from typing import BinaryIO
+from typing import Any, BinaryIO
 
 from primr.mcp_server.job_process_types import (
     CancellationOutcome,
@@ -38,6 +38,7 @@ from primr.mcp_server.worker_protocol import (
     PROTOCOL_VERSION,
     WorkerProtocolError,
     build_cancel_command,
+    build_prep_start_command,
     build_start_command,
     decode_message,
     encode_message,
@@ -133,6 +134,60 @@ class LocalJobSupervisor:
         budget_usd: float | None = None,
     ) -> asyncio.Task[None]:
         """Spawn one worker and return the task that observes its lifecycle."""
+        start_message = build_start_command(
+            job=job.to_journal_dict(),
+            company_url=company_url,
+            mode=mode,
+            platform=platform,
+            skip_qa=skip_qa,
+            verify=verify,
+            destination=destination,
+            budget_usd=budget_usd,
+        )
+        return await self._start_worker_message(
+            job=job,
+            start_message=start_message,
+            company_url=company_url,
+            mode=mode,
+            budget_usd=budget_usd,
+        )
+
+    async def start_prep(
+        self,
+        *,
+        job: ResearchJobState,
+        company_url: str,
+        max_pages: int = 20,
+        include_recon: bool = True,
+        include_hiring: bool = True,
+        destination: str | None = None,
+    ) -> asyncio.Task[None]:
+        """Spawn one supervised worker for deterministic keyless prep collection."""
+        start_message = build_prep_start_command(
+            job=job.to_journal_dict(),
+            company_url=company_url,
+            max_pages=max_pages,
+            include_recon=include_recon,
+            include_hiring=include_hiring,
+            destination=destination,
+        )
+        return await self._start_worker_message(
+            job=job,
+            start_message=start_message,
+            company_url=company_url,
+            mode="prep",
+            budget_usd=0.0,
+        )
+
+    async def _start_worker_message(
+        self,
+        *,
+        job: ResearchJobState,
+        start_message: dict[str, Any],
+        company_url: str,
+        mode: str,
+        budget_usd: float | None,
+    ) -> asyncio.Task[None]:
         async with self._start_lock:
             if self._shutdown_started:
                 self._commit_failure(
@@ -150,16 +205,7 @@ class LocalJobSupervisor:
             spawn_task: asyncio.Task[asyncio.subprocess.Process] | None = None
             handle: _WorkerHandle | None = None
             try:
-                start_message = build_start_command(
-                    job=job.to_journal_dict(),
-                    company_url=company_url,
-                    mode=mode,
-                    platform=platform,
-                    skip_qa=skip_qa,
-                    verify=verify,
-                    destination=destination,
-                    budget_usd=budget_usd,
-                )
+                _ = start_message["kind"]
 
                 log_path = self._worker_log_path(job.job_id)
                 try:

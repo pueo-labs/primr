@@ -53,6 +53,9 @@ _KNOWN_RESOURCE_KINDS = frozenset(
 )
 _RESOURCE_ID_PREFIXES = frozenset(
     {
+        "primr://bundle/manifest/by_job",
+        "primr://bundle/packet/by_job",
+        "primr://bundle/sources/by_job",
         "primr://eval/stage_scorecard",
         "primr://memory",
         "primr://output/artifacts/by_job",

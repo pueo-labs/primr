@@ -17,6 +17,7 @@ PROTOCOL_VERSION = 1
 MAX_LINE_BYTES = 1024 * 1024
 
 START_KIND = "start"
+PREP_START_KIND = "prep"
 CANCEL_KIND = "cancel"
 EVENT_KINDS = frozenset({"ready", "state", "terminal"})
 TERMINAL_STAGES = frozenset({"completed", "failed", "cancelled"})
@@ -44,6 +45,15 @@ _START_FIELDS = _BASE_FIELDS | {
     "destination",
     "budget_usd",
 }
+_PREP_START_FIELDS = _BASE_FIELDS | {
+    "job",
+    "company_url",
+    "mode",
+    "max_pages",
+    "include_recon",
+    "include_hiring",
+    "destination",
+}
 _CANCEL_FIELDS = _BASE_FIELDS | {"reason"}
 _EVENT_FIELDS = _BASE_FIELDS | {"seq", "ts", "state", "exit_reason"}
 _JOB_JOURNAL_FIELDS = frozenset(
@@ -67,7 +77,7 @@ _JOB_JOURNAL_FIELDS = frozenset(
         "governance_audit",
     }
 )
-_MODES = frozenset({"scrape", "deep", "full", "premium"})
+_MODES = frozenset({"scrape", "deep", "full", "premium", "prep"})
 
 
 class WorkerProtocolError(ValueError):
@@ -142,6 +152,33 @@ def build_start_command(
     return validate_start_command(command)
 
 
+def build_prep_start_command(
+    *,
+    job: dict[str, Any],
+    company_url: str,
+    max_pages: int = 20,
+    include_recon: bool = True,
+    include_hiring: bool = True,
+    destination: str | None = None,
+) -> dict[str, Any]:
+    """Build and validate a keyless prep worker start command."""
+    job_id = job.get("job_id") if isinstance(job, dict) else None
+    command = {
+        "protocol": PROTOCOL_NAME,
+        "version": PROTOCOL_VERSION,
+        "kind": PREP_START_KIND,
+        "job_id": job_id,
+        "job": job,
+        "company_url": company_url,
+        "mode": "prep",
+        "max_pages": max_pages,
+        "include_recon": include_recon,
+        "include_hiring": include_hiring,
+        "destination": destination,
+    }
+    return validate_prep_start_command(command)
+
+
 def build_cancel_command(job_id: str, *, reason: str = "user_cancelled") -> dict[str, Any]:
     """Build and validate a cooperative cancellation command."""
     command = {
@@ -191,6 +228,53 @@ def validate_start_command(command: dict[str, Any]) -> dict[str, Any]:
             raise WorkerProtocolError("Start command budget_usd must be finite and non-negative")
 
     return dict(command)
+
+
+def validate_prep_start_command(command: dict[str, Any]) -> dict[str, Any]:
+    """Validate a keyless prep worker start command and return a normalized copy."""
+    _validate_envelope(command, expected_kind=PREP_START_KIND, allowed_fields=_PREP_START_FIELDS)
+
+    job = command.get("job")
+    if not isinstance(job, dict):
+        raise WorkerProtocolError("Prep start command job must be an object")
+    validate_job_snapshot(job, label="job snapshot")
+
+    job_id = _required_string(command, "job_id")
+    if job.get("job_id") != job_id:
+        raise WorkerProtocolError("Prep start command job_id does not match the job snapshot")
+
+    company_url = _required_string(command, "company_url")
+    if not company_url.strip():
+        raise WorkerProtocolError("Prep start command company_url must not be blank")
+
+    mode = _required_string(command, "mode")
+    if mode != "prep":
+        raise WorkerProtocolError(f"Unsupported prep worker mode: {mode}")
+    if job.get("mode") != "prep":
+        raise WorkerProtocolError("Prep start command mode does not match the job snapshot")
+
+    max_pages = command.get("max_pages")
+    if isinstance(max_pages, bool) or not isinstance(max_pages, int) or not 1 <= max_pages <= 50:
+        raise WorkerProtocolError("Prep start command max_pages must be an integer from 1 to 50")
+
+    for field_name in ("include_recon", "include_hiring"):
+        if not isinstance(command.get(field_name), bool):
+            raise WorkerProtocolError(f"Prep start command {field_name} must be a boolean")
+
+    _optional_string(command, "destination")
+    return dict(command)
+
+
+def validate_worker_start_command(command: dict[str, Any]) -> dict[str, Any]:
+    """Validate either a research start or keyless prep worker start command."""
+    if not isinstance(command, dict):
+        raise WorkerProtocolError("Protocol message must be an object")
+    kind = command.get("kind")
+    if kind == START_KIND:
+        return validate_start_command(command)
+    if kind == PREP_START_KIND:
+        return validate_prep_start_command(command)
+    raise WorkerProtocolError(f"Unsupported worker start kind: {kind}")
 
 
 def validate_cancel_command(

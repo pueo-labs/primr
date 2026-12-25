@@ -192,7 +192,8 @@ class TestDoctorStatus:
         assert result["api_keys_configured"] is False
         assert any("direct LLM provider key" in w for w in result["warnings"])
         assert any(
-            "keyless CLI primr prep and primr recon remain available" in w
+            "keyless prep_company over MCP/A2A and CLI primr prep / primr recon remain available"
+            in w
             for w in result["warnings"]
         )
 

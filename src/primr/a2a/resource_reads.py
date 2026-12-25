@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 
 from a2a.helpers import new_text_message as new_agent_text_message
 
 from primr.a2a.input_parsing import (
+    bundle_packet_uri_from_text,
+    bundle_sources_uri_from_text,
     parse_eval_id,
     parse_job_id,
     report_read_uri_from_text,
@@ -25,6 +28,13 @@ from primr.mcp_server.artifact_resources import (
     read_artifact_metadata_by_job_resource,
     read_qa_summary_by_job_resource,
     read_usage_summary_by_job_resource,
+)
+from primr.mcp_server.bundle_resources import (
+    BUNDLE_MANIFEST_BY_JOB_URI,
+    BUNDLE_SOURCES_BY_JOB_URI,
+    read_bundle_manifest_by_job_resource,
+    read_bundle_packet_by_job_resource,
+    read_bundle_sources_by_job_resource,
 )
 from primr.mcp_server.calibration_summary import (
     CALIBRATION_SUMMARY_BY_JOB_URI,
@@ -74,6 +84,7 @@ class JobResourceReadSpec:
     reader: JobResourceReader
     missing_message: str
     success_status: str
+    uri_builder: Callable[[str], str] | None = None
 
 
 JOB_RESOURCE_READ_SPECS: dict[str, JobResourceReadSpec] = {
@@ -119,6 +130,19 @@ JOB_RESOURCE_READ_SPECS: dict[str, JobResourceReadSpec] = {
         missing_message="Please provide a job_id for the verification summary.",
         success_status="verification_summary_read",
     ),
+    "read_bundle_manifest_by_job": JobResourceReadSpec(
+        resource_uri=BUNDLE_MANIFEST_BY_JOB_URI,
+        reader=read_bundle_manifest_by_job_resource,
+        missing_message="Please provide a job_id for the bundle manifest.",
+        success_status="bundle_manifest_read",
+    ),
+    "read_bundle_sources_by_job": JobResourceReadSpec(
+        resource_uri=BUNDLE_SOURCES_BY_JOB_URI,
+        reader=read_bundle_sources_by_job_resource,
+        missing_message="Please provide a job_id for the bundle sources.",
+        success_status="bundle_sources_read",
+        uri_builder=bundle_sources_uri_from_text,
+    ),
 }
 
 assert set(JOB_RESOURCE_READ_SPECS) == A2A_COMPACT_RESOURCE_READ_SKILLS - {"read_stage_scorecard"}
@@ -144,6 +168,13 @@ async def handle_a2a_resource_read(
     if skill_id == "read_stage_scorecard":
         return await _handle_stage_scorecard_summary(text, event_queue, mcp_server=mcp_server)
     if skill_id in A2A_REPORT_RESOURCE_READ_SKILLS:
+        if skill_id == "read_bundle_packet_by_job":
+            return await _handle_bundle_packet_read(
+                text,
+                event_queue,
+                mcp_server=mcp_server,
+                client_id=client_id,
+            )
         return await _handle_report_read(
             text,
             event_queue,
@@ -173,8 +204,12 @@ async def _handle_job_resource_summary(
     client_id: str,
     spec: JobResourceReadSpec,
 ) -> dict[str, Any]:
-    job_id = parse_job_id(text, uri_prefix=spec.resource_uri)
-    if not job_id:
+    if spec.uri_builder is not None:
+        uri = spec.uri_builder(text)
+    else:
+        job_id = parse_job_id(text, uri_prefix=spec.resource_uri)
+        uri = f"{spec.resource_uri}/{job_id}" if job_id else ""
+    if not uri:
         payload = {
             "error": True,
             "error_type": "missing_job_id",
@@ -185,7 +220,7 @@ async def _handle_job_resource_summary(
 
     contents = spec.reader(
         mcp_server,
-        f"{spec.resource_uri}/{job_id}",
+        uri,
         client_id=client_id,
     )
     payload = _resource_payload(contents)
@@ -244,6 +279,34 @@ async def _handle_report_read(
     payload = _resource_payload(contents)
     await event_queue.enqueue_event(new_agent_text_message(json.dumps(payload, indent=2)))
     return payload if isinstance(payload, dict) else {"status": "report_read"}
+
+
+async def _handle_bundle_packet_read(
+    text: str,
+    event_queue: EventQueue,
+    *,
+    mcp_server: MCPServerContext,
+    client_id: str,
+) -> dict[str, Any]:
+    uri = bundle_packet_uri_from_text(text)
+    if not uri:
+        payload = {
+            "error": True,
+            "error_type": "missing_job_id",
+            "message": "Please provide a job_id for the bundle packet read.",
+        }
+        await event_queue.enqueue_event(new_agent_text_message(json.dumps(payload)))
+        return payload
+
+    contents = read_bundle_packet_by_job_resource(
+        mcp_server,
+        uri,
+        client_id=client_id,
+        can_read_report=caller_can_read_report(mcp_server),
+    )
+    payload = _resource_payload(contents)
+    await event_queue.enqueue_event(new_agent_text_message(json.dumps(payload, indent=2)))
+    return payload if isinstance(payload, dict) else {"status": "bundle_packet_read"}
 
 
 def _resource_payload(contents: list[Any]) -> Any:

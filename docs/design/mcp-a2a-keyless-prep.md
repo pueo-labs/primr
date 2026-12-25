@@ -1,7 +1,6 @@
 # Keyless Prep Tool over MCP and A2A
 
-Status: Design proposal for `#408` (no runtime code changes yet).
-Owner decision gates are listed at the end of this document.
+Status: Implemented for `#408` (hermetically verified on `main`; manual MCP-only host 23-section validation remains tracked under `#408`).
 
 ## Problem
 
@@ -152,14 +151,14 @@ Mirror the MCP surface in `src/primr/a2a/skill_ids.py`:
 
 ### 6. Doctor Alignment and Docs
 
-Once the tool lands:
+Implemented on `main`:
 
-- Update `src/primr/mcp_server/doctor_status.py` so the no-key message
-  accurately names `prep_company` on MCP/A2A. (Until then, qualify the message
-  to say CLI `primr prep` / `primr recon`.)
-- Update `docs/ZERO_COST.md`, `docs/COPILOT_STUDIO_GUIDE.md`,
+- `src/primr/mcp_server/doctor_status.py` reports that keyless
+  `prep_company` over MCP/A2A and CLI `primr prep` / `primr recon` remain
+  available when no provider key is set.
+- Updated `docs/ZERO_COST.md`, `docs/COPILOT_STUDIO_GUIDE.md`,
   `docs/COPILOT_COWORK_GUIDE.md`, `docs/OPENCLAW.md`, and
-  `clients/primr-operator.md` to present the $0 `prep_company` route before
+  `clients/primr-operator.md` to present the `$0` `prep_company` route before
   paid `research_company`.
 
 ### 7. Optional Later: Skill Serving via SEP-2640
@@ -188,15 +187,19 @@ Zero Primr API spend is required:
 3. **A2A parity test:** verify skill registration, scope mapping, and state
    transitions match MCP.
 
-## Open Decisions for the Maintainer
+## Resolved Design Decisions
 
-1. **Scope:** keep `prep_company` under `RESEARCH_SCOPE` (conservative default)
-   or add a narrower `COLLECT_SCOPE` so hosts can run $0 prep without paid
-   research authority?
-2. **Single-job slot:** confirm that a 5 to 15 minute prep job occupying the
-   single active slot is acceptable.
-3. **Host check 2:** identify which MCP-only host(s) should pass the manual
-   23-section bundle test before writing runtime code.
-4. **Partial bundles:** confirm whether a zero-qualifying-page bundle should
-   settle as `completed` with warnings (matching CLI exit/manifest semantics)
-   or A2A `input-required`.
+1. **Scope:** `prep_company` uses `RESEARCH_SCOPE` (conservative default in
+   `RESEARCH_TOOLS` and `A2A_RESEARCH_SKILLS`; legacy `write` remains supported).
+   Bundle manifest and source index metadata resources stay on `READ_SCOPE`,
+   while chunked `research_packet.md` reads require `REPORT_SCOPE` and are
+   fenced with `fence_untrusted`.
+2. **Single-job slot:** `prep_company` reuses `LocalJobSupervisor` and
+   `SingleJobStore` (`mode="prep"`) so active collection respects the
+   single-job product boundary with no added concurrency or daemon.
+3. **Partial bundles:** when zero qualifying pages are collected
+   (`bundle_status == "partial"` and `pages_collected == 0`), A2A settles as
+   `input-required` (`TASK_STATE_INPUT_REQUIRED`) with coverage warnings and
+   bundle URIs; usable bundles settle as `completed`.
+4. **Remaining manual gate:** check 2 above (manual 23-section bundle test in a
+   target MCP-only host) stays tracked under `#408`.

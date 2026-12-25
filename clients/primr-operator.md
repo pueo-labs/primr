@@ -109,12 +109,14 @@ provider-backed research, but they do not block `primr prep` or `primr recon`.
 ## Detecting MCP vs CLI
 
 Choose Primr Zero versus provider-backed execution before choosing transport.
-Primr Zero collection uses `primr prep`; never call a billable MCP research
-tool as a substitute. For an explicitly provider-backed request, look at your
+Primr Zero collection uses CLI `primr prep` when a shell is available, or
+keyless `prep_company` over MCP/A2A (`$0.00`, no approval token required) on
+hosts without a local shell; never call a billable `research_company` tool as
+a substitute. For an explicitly provider-backed request, look at your
 available-tools list:
 
-- If you see `mcp__primr__*` tools (`mcp__primr__estimate_run`, `mcp__primr__research_company`, etc.) → **prefer MCP**. It returns structured objects, exposes job state via resources, and the cost gate is enforced server-side.
-- Otherwise → fall back to the `primr` CLI. Same workflow, file-based artifacts.
+- If you see `mcp__primr__*` tools (`mcp__primr__prep_company`, `mcp__primr__estimate_run`, `mcp__primr__research_company`, etc.) -> **prefer MCP**. It returns structured objects, exposes job and bundle state via resources, and the cost gate is enforced server-side.
+- Otherwise -> fall back to the `primr` CLI. Same workflow, file-based artifacts.
 
 Do not call an MCP tool speculatively to test connectivity. To get from CLI-only to MCP, the user adds primr to their host's MCP config (the snippet is `{ "command": "primr", "args": ["mcp"] }`; see the `clients/` directory in the primr repo for per-host paths).
 

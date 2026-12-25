@@ -148,9 +148,15 @@ primr doctor
 
 ## Operating model
 
+- Default to **Primr Zero** for bare company-and-URL or free-tier requests:
+  call keyless `prep_company` (`$0.00` Primr model API spend, no approval token
+  needed), monitor via `primr://research/status` or `check_jobs`, and inspect
+  `primr://bundle/manifest/by_job/{job_id}`,
+  `primr://bundle/sources/by_job/{job_id}`, and chunked
+  `primr://bundle/packet/by_job/{job_id}?chunk=0` without calling billable
+  `research_company`.
 
-
-- Read `primr://research/modes` before advising on mode selection.
+- For provider-backed runs, read `primr://research/modes` before advising on mode selection.
 
 - Call `estimate_run` before starting new research work and show the user the expected cost/time.
 - The packaged research workflow propagates the approved estimate as

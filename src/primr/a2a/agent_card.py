@@ -288,6 +288,61 @@ _SKILLS: list[dict] = [
             "Run a health check",
         ],
     },
+    {
+        "id": "prep_company",
+        "name": "Prepare Evidence Bundle",
+        "description": (
+            "Run deterministic, keyless evidence collection (Primr Zero) and return "
+            "a job ID plus chunked bundle resource coordinates. Incurs $0.00 Primr "
+            "model API spend and requires no approval token.\n\n"
+            'Input (JSON or natural language): {"name": "Acme Corp", "url": "https://example.com", "max_pages": 20}\n\n'
+            "Output: SSE status events reaching completed (or input-required when "
+            "zero pages qualify) with bundle_resources URIs"
+        ),
+        "tags": ["prep", "primr-zero", "keyless", "evidence", "async"],
+        "examples": [
+            '{"name": "Acme Corp", "url": "https://example.com"}',
+            "Prepare evidence bundle for Acme Corp at https://example.com",
+        ],
+    },
+    {
+        "id": "read_bundle_manifest_by_job",
+        "name": "Read Bundle Manifest by Job",
+        "description": (
+            "Read body-free prep bundle manifest, coverage counts, artifact metadata, "
+            "and packet chunk counts for one owned prep job.\n\n"
+            'Input (JSON or text): {"job_id": "job-20260630-abc123"}\n\n'
+            "Output: JSON with job_id, bundle_status, coverage, quality, artifacts "
+            "metadata, packet_total_chars, packet_chunk_count, and full_content_included=false"
+        ),
+        "tags": ["bundle", "manifest", "read", "primr-zero"],
+        "examples": ['{"job_id": "job-20260630-abc123"}'],
+    },
+    {
+        "id": "read_bundle_sources_by_job",
+        "name": "Read Bundle Sources by Job",
+        "description": (
+            "Read paginated, body-free evidence source metadata rows for one owned prep job.\n\n"
+            'Input (JSON or text): {"job_id": "job-20260630-abc123", "offset": 0, "limit": 50}\n\n'
+            "Output: JSON with job_id, total_sources, offset, limit, has_more, "
+            "next_offset, sources metadata rows, and full_content_included=false"
+        ),
+        "tags": ["bundle", "sources", "read", "primr-zero"],
+        "examples": ['{"job_id": "job-20260630-abc123", "offset": 0, "limit": 50}'],
+    },
+    {
+        "id": "read_bundle_packet_by_job",
+        "name": "Read Bundle Packet Chunk by Job",
+        "description": (
+            "Read one bounded, untrusted-fenced chunk of research_packet.md for an "
+            "owned prep job (requires report scope for authenticated HTTP callers).\n\n"
+            'Input (JSON or text): {"job_id": "job-20260630-abc123", "chunk": 0, "chunk_chars": 24000}\n\n'
+            "Output: JSON with job_id, chunk, total_chunks, has_more, next_chunk, "
+            "untrusted_fenced=true, and fenced_content"
+        ),
+        "tags": ["bundle", "packet", "read", "primr-zero"],
+        "examples": ['{"job_id": "job-20260630-abc123", "chunk": 0}'],
+    },
 ]
 
 

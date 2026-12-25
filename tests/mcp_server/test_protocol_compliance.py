@@ -102,6 +102,7 @@ class TestProtocolListResponseCompleteness:
             "estimate_run": (True, False, True, False),
             "estimate_strategy": (True, False, True, False),
             "research_company": (False, False, False, True),
+            "prep_company": (False, False, False, True),
             "generate_strategy": (False, False, False, True),
             "check_jobs": (True, False, True, False),
             "run_qa": (False, False, False, True),
