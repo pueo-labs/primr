@@ -116,25 +116,25 @@ not available through `--ai-strategy-only`.
 Generate the Strategic Overview and default AI Strategy:
 
 ```bash
-primr "ExampleCo" https://example.co
+primr "ExampleCo" https://example.com
 ```
 
 Generate only the Strategic Overview:
 
 ```bash
-primr "ExampleCo" https://example.co --no-ai-strategy
+primr "ExampleCo" https://example.com --no-ai-strategy
 ```
 
 Apply an explicit ecosystem emphasis:
 
 ```bash
-primr "ExampleCo" https://example.co --platform azure
+primr "ExampleCo" https://example.com --platform azure
 ```
 
 Generate a different strategy type:
 
 ```bash
-primr "ExampleCo" https://example.co --strategy-type customer_experience
+primr "ExampleCo" https://example.com --strategy-type customer_experience
 ```
 
 Quote a standalone strategy from an existing report without starting model

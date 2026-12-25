@@ -87,7 +87,7 @@ Once approved, verify the agent is discoverable:
 1. Open Microsoft 365 Copilot (in Teams, Edge, or microsoft365.com)
 2. In the Copilot chat, try:
    ```
-   Research ExampleCo at https://example.co for me
+   Research ExampleCo at https://example.com for me
    ```
 3. Copilot should route the request to your Primr agent
 4. The agent should estimate costs, confirm, and submit the research job
@@ -99,7 +99,7 @@ Users can invoke the agent in various ways:
 ```
 @Company Research analyze Northwind Corp at https://northwind.com
 Research ExampleCo for me
-Can you look up what ExampleCo does? Their website is https://example.co
+Can you look up what ExampleCo does? Their website is https://example.com
 I need a strategic analysis of ExampleCo
 ```
 

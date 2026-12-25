@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Upgrade `cryptography` from `50.0.2` to `51.0.1` in `uv.lock` and regenerate
+  both container requirement lock exports (`deploy/runtime-requirements.lock`
+  and `deploy/build-requirements.lock`).
+- Replace remaining active `https://example.co` documentation and skill-prompt
+  placeholders with RFC 2606 `https://example.com` and enforce via repository
+  hygiene checks.
+
 ### Added
 
 - Extend `scripts/eval/grade_pairwise.py` with `--mode whole-report` and

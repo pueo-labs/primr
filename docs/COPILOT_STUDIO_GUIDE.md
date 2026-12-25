@@ -163,14 +163,14 @@ In the Copilot Studio test panel, try these queries:
 
 ### Cost estimation
 ```
-How much would it cost to research ExampleCo at https://example.co?
+How much would it cost to research ExampleCo at https://example.com?
 ```
 
 Expected: The agent calls `estimate_run` and returns cost/duration.
 
 ### Submit research
 ```
-Research ExampleCo at https://example.co for me.
+Research ExampleCo at https://example.com for me.
 ```
 
 Expected: The agent estimates, confirms, submits, and monitors the job.

@@ -36,7 +36,7 @@ When an agent can see this repository or the installed Primr skill, the user
 does not need to know the collection subcommand. The public request stays:
 
 ```text
-primr "ExampleCo" https://example.co
+primr "ExampleCo" https://example.com
 ```
 
 Without explicit paid intent, the agent defaults to `primr-zero`, runs
@@ -59,8 +59,8 @@ billable pipeline:
 
 ```bash
 uv tool install --python 3.15 primr
-primr prep "ExampleCo" https://example.co --dry-run
-primr prep "ExampleCo" https://example.co
+primr prep "ExampleCo" https://example.com --dry-run
+primr prep "ExampleCo" https://example.com
 ```
 
 With pipx, use `pipx install --python python3.15 primr` (with Python 3.15

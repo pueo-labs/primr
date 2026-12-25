@@ -66,7 +66,7 @@ PRIMR_OPENROUTER_ENABLED=0
 Then inspect the exact plan before any billable run:
 
 ```bash
-primr "ExampleCo" https://example.co --dry-run --budget 10
+primr "ExampleCo" https://example.com --dry-run --budget 10
 ```
 
 The dry run remains network-free and makes no model calls. Normal terminal
@@ -80,7 +80,7 @@ use the same estimate-bound approval and cost-cap contract.
 not approve the run. For example:
 
 ```bash
-primr "ExampleCo" https://example.co --dry-run --budget 10
+primr "ExampleCo" https://example.com --dry-run --budget 10
 ```
 
 The human preview shows the $10 ceiling, the estimate, and whether the plan is
