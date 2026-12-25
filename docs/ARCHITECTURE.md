@@ -578,6 +578,16 @@ contracts: [MediaWiki page properties](https://www.mediawiki.org/wiki/API:Pagepr
 [JobPosting employer identity](https://developers.google.com/search/docs/appearance/structured-data/job-posting). Every added fetch uses
 the existing SSRF-safe HTTP seam; identity metadata never authorizes egress.
 
+Regulatory and entity registry enrichment builds on this shared identity seam:
+`data/disclosed_figures.py` pulls up to 3 annual periods of SEC EDGAR XBRL
+`companyfacts` metrics (when `PRIMR_SEC_CONTACT` is set) and computes
+deterministic derived financial ratios (`gross_margin_pct`,
+`operating_margin_pct`, `fcf_margin_pct`, `rd_intensity_pct`,
+`capex_intensity_pct`, `cash_to_debt`, `debt_to_equity`). `data/gleif_entity.py`
+queries the CC0 GLEIF API only when domain-anchored Wikidata verification returns a
+validated ISO 17442 LEI (`P1278`), capturing registered entity metadata plus
+direct and ultimate parent entities into `corporate_structure.json`.
+
 Integration: the extracted signals are rendered via `render_for_prompt` into a `=== HIRING SIGNALS ===` block and appended to `insights.txt` plus the raw external-sources bundle. The Phase 2 gap-filling rebuild preserves this block so every downstream phase (workbook, section writing, cross-validation, Phase 6 strategy) can see it.
 
 Fail-open at every stage. No ATS match + no careers page + no web-search hits → `source: none`, run continues unchanged. Companies that don't publish jobs produce reports as if the phase never ran. Skip entirely with `PRIMR_SKIP_HIRING_SIGNALS=1`.
@@ -892,6 +902,8 @@ src/primr/
 │   ├── scrape.py           # Multi-page site-to-corpus workflow
 │   ├── hiring_*.py         # ATS discovery, extraction, routing, and artifacts
 │   ├── fallback_sources.py # Public-data fallback fan-out
+│   ├── disclosed_figures.py # 3-year SEC XBRL companyfacts and derived ratios
+│   ├── gleif_entity.py     # LEI-gated CC0 GLEIF legal entity and parent lookups
 │   └── search_utils.py     # External search seam
 │
 ├── pipeline/                # Recovery, retry, failover, and model breakers

@@ -79,6 +79,18 @@ def seams(monkeypatch, tmp_path):
     relevance = MagicMock(side_effect=lambda company, data, folder_path=None: data)
     monkeypatch.setattr("primr.core.source_relevance._assess_source_relevance", relevance)
 
+    from primr.data.disclosed_figures import DisclosedFiguresResult
+    from primr.data.gleif_entity import CorporateStructureResult
+
+    monkeypatch.setattr(
+        "primr.data.disclosed_figures.collect_disclosed_figures",
+        lambda *a, **k: DisclosedFiguresResult(status="not_queried", reason="test"),
+    )
+    monkeypatch.setattr(
+        "primr.data.gleif_entity.collect_corporate_structure",
+        lambda *a, **k: CorporateStructureResult(status="not_applicable", reason="test"),
+    )
+
     captured.update(
         {
             "fetch": fetch,
@@ -253,3 +265,33 @@ class TestCollectionResumeCache:
 
         seams["fetch"].assert_called_once()
         assert result.pages_scraped == 1
+
+
+class TestCorporateStructureWiring:
+    def test_wires_gleif_corporate_structure_when_captured(self, seams, monkeypatch):
+        from primr.data.gleif_entity import GLEIF_API_BASE, CorporateStructureResult
+
+        lei = "549300EXAMPLELEI0001"
+        source_url = f"{GLEIF_API_BASE}/{lei}"
+        corporate = CorporateStructureResult(
+            status="captured",
+            lei=lei,
+            legal_name="Acme Operating Corp.",
+            entity_status="ACTIVE",
+            jurisdiction="US-DE",
+            direct_parent_name="Acme Holdings Inc.",
+            direct_parent_lei="549300DIRECTPARENT01",
+            source_url=source_url,
+        )
+        monkeypatch.setattr(
+            "primr.data.gleif_entity.collect_corporate_structure",
+            lambda *a, **k: corporate,
+        )
+
+        result = _call(seams)
+
+        assert source_url in result.source_urls
+        assert any("CORPORATE STRUCTURE (GLEIF LEI)" in part for part in result.external_raw_parts)
+        assert (seams["tmp"] / "corporate_structure.json").is_file()
+        assert seams["run_state"]["corporate_structure"]["status"] == "captured"
+        assert seams["run_state"]["corporate_structure"]["lei"] == lei

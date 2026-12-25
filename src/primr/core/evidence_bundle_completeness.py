@@ -345,6 +345,8 @@ def _source_class_report(
     partial_reason: str,
     regulatory_status: str | None = None,
     regulatory_reason: str = "",
+    corporate_status: str | None = None,
+    corporate_reason: str = "",
 ) -> dict[str, dict[str, str]]:
     """Record whether each prep source class was captured, empty, failed, or skipped."""
     if assessment["qualifying"]:
@@ -392,7 +394,7 @@ def _source_class_report(
         "hiring_signals": hiring,
         "public_fallbacks": public_fallbacks,
     }
-    if regulatory_status is not None:
+    if regulatory_status is not None or corporate_status is not None:
         state_map = {
             "captured": "captured",
             "not_applicable": "not applicable",
@@ -400,8 +402,14 @@ def _source_class_report(
             "empty": "queried and empty",
             "error": "queried and failed",
         }
-        result["regulatory_filings"] = _class_record(
-            state_map.get(regulatory_status, "not queried"),
-            regulatory_reason,
-        )
+        if regulatory_status is not None:
+            result["regulatory_filings"] = _class_record(
+                state_map.get(regulatory_status, "not queried"),
+                regulatory_reason,
+            )
+        if corporate_status is not None:
+            result["corporate_structure"] = _class_record(
+                state_map.get(corporate_status, "not queried"),
+                corporate_reason,
+            )
     return result

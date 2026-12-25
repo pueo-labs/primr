@@ -123,17 +123,49 @@ def _assemble_evidence_bundle(
         collect_disclosed_figures,
         render_disclosed_figures_block,
     )
+    from primr.data.gleif_entity import (
+        CorporateStructureResult,
+        collect_corporate_structure,
+        render_corporate_structure_block,
+    )
     from primr.data.scrape import fetch_web_content
+    from primr.data.wikipedia_identity import VerifiedCompanyIdentity
 
     collection_started = time.monotonic()
     use_split_evidence = bool(getattr(evidence_module, "is_default_collector", lambda: False)())
     recon_duration_s = 0.0
     hiring_duration_s = 0.0
 
-    def _run_disclosed() -> tuple[Any, float]:
+    def _run_disclosed_and_gleif() -> tuple[tuple[Any, CorporateStructureResult], float]:
         t0 = time.monotonic()
-        res = collect_disclosed_figures(company_name, normalized_url)
-        return res, time.monotonic() - t0
+        disclosed_res = collect_disclosed_figures(company_name, normalized_url)
+        if disclosed_res.match_basis == "wikidata_p856_p5531":
+            if disclosed_res.lei:
+                shared_id = VerifiedCompanyIdentity(
+                    title=disclosed_res.entity_name or company_name,
+                    wikidata_id="",
+                    cik=disclosed_res.cik,
+                    lei=disclosed_res.lei,
+                    ticker=disclosed_res.ticker,
+                )
+                corporate_res = collect_corporate_structure(
+                    company_name,
+                    normalized_url,
+                    verified_identity=shared_id,
+                )
+            else:
+                corporate_res = CorporateStructureResult(
+                    status="not_applicable",
+                    reason="no domain-anchored LEI",
+                )
+        elif disclosed_res.status == "not_queried":
+            corporate_res = collect_corporate_structure(company_name, normalized_url)
+        else:
+            corporate_res = CorporateStructureResult(
+                status="not_applicable",
+                reason="no domain-anchored Wikidata identity",
+            )
+        return (disclosed_res, corporate_res), time.monotonic() - t0
 
     def _run_recon() -> tuple[dict[str, str | None], float]:
         t0 = time.monotonic()
@@ -148,7 +180,7 @@ def _assemble_evidence_bundle(
         return res, time.monotonic() - t0
 
     with disable_model_calls(), ThreadPoolExecutor(max_workers=2) as pool:
-        disclosed_future = submit_with_model_policy(pool, _run_disclosed)
+        disclosed_future = submit_with_model_policy(pool, _run_disclosed_and_gleif)
         recon_future = (
             submit_with_model_policy(pool, _run_recon)
             if (use_split_evidence and include_recon)
@@ -208,7 +240,7 @@ def _assemble_evidence_bundle(
             if include_hiring:
                 hiring_duration_s = shared_duration
 
-        disclosed, regulatory_duration_s = disclosed_future.result()
+        (disclosed, corporate), regulatory_duration_s = disclosed_future.result()
     total_collection_s = time.monotonic() - collection_started
 
     regulatory_methods: dict[str, str] = {}
@@ -221,6 +253,17 @@ def _assemble_evidence_bundle(
         )
         corpus[disclosed.source_url] = disclosed_block
         regulatory_methods[disclosed.source_url] = "sec_companyfacts"
+
+    corporate_block = ""
+    if corporate.status == "captured" and corporate.source_url:
+        corporate_block = render_corporate_structure_block(corporate)
+        if corporate_block:
+            atomic_write_text(
+                bundle_dir / "corporate_structure.json",
+                json.dumps(corporate.to_dict(), indent=2, ensure_ascii=False) + "\n",
+            )
+            corpus[corporate.source_url] = corporate_block
+            regulatory_methods[corporate.source_url] = "gleif_lei"
 
     scraped_path = bundle_dir / "scraped_content.txt"
     atomic_write_text(
@@ -260,6 +303,7 @@ def _assemble_evidence_bundle(
         corpus=corpus,
         source_rows=source_rows,
         disclosed_figures_block=disclosed_block,
+        corporate_structure_block=corporate_block,
     )
     atomic_write_text(host_packet_path, host_packet)
     workflow_path = bundle_dir / "HOST_WORKFLOW.md"
@@ -339,6 +383,8 @@ def _assemble_evidence_bundle(
                 partial_reason=partial_reason if status != "completed" else "",
                 regulatory_status=disclosed.status,
                 regulatory_reason=disclosed.reason,
+                corporate_status=corporate.status,
+                corporate_reason=corporate.reason,
             ),
         },
         "quality": {
@@ -531,7 +577,7 @@ def _source_type_for_url(
 ) -> str:
     if collection_method == "wayback":
         return "archived_first_party"
-    if collection_method in {"edgar", "sec_companyfacts"}:
+    if collection_method in {"edgar", "sec_companyfacts", "gleif_lei"}:
         return "regulatory"
     if collection_method == "wikipedia":
         return "reference"
@@ -550,6 +596,7 @@ def _render_host_packet(
     corpus: dict[str, str],
     source_rows: list[dict[str, Any]],
     disclosed_figures_block: str = "",
+    corporate_structure_block: str = "",
 ) -> tuple[str, dict[str, Any]]:
     source_by_url = {row["url"]: row["source_id"] for row in source_rows}
     trusted_lines = [
@@ -581,6 +628,8 @@ def _render_host_packet(
     ]
     if disclosed_figures_block:
         sections.append(("Disclosed figures (SEC XBRL)", disclosed_figures_block, 12_000))
+    if corporate_structure_block:
+        sections.append(("Corporate structure (GLEIF LEI)", corporate_structure_block, 4_000))
     recon_path = bundle_dir / "_recon_context.txt"
     if recon_path.exists():
         sections.append(

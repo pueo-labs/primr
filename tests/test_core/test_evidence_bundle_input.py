@@ -41,7 +41,18 @@ def publish_bundle(tmp_path, monkeypatch):
     )
 
     def publish(corpus, *, hiring_url=HIRING_URL, legacy=False):
+        from primr.data.disclosed_figures import DisclosedFiguresResult
+        from primr.data.gleif_entity import CorporateStructureResult
+
         monkeypatch.setattr("primr.data.scrape.fetch_web_content", lambda **kwargs: corpus)
+        monkeypatch.setattr(
+            "primr.data.disclosed_figures.collect_disclosed_figures",
+            lambda *a, **k: DisclosedFiguresResult(status="not_queried", reason="test"),
+        )
+        monkeypatch.setattr(
+            "primr.data.gleif_entity.collect_corporate_structure",
+            lambda *a, **k: CorporateStructureResult(status="not_applicable", reason="test"),
+        )
 
         def collect(**kwargs):
             root = Path(kwargs["working_dir"])

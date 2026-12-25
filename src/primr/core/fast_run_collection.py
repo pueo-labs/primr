@@ -244,10 +244,19 @@ def _attach_disclosed_figures(
     folder_path: str,
     external_data: dict[str, Any],
 ) -> dict[str, Any]:
-    """Attach structured SEC XBRL figures after relevance filtering (fail-open).
+    """Attach SEC XBRL and GLEIF corporate structure after relevance filtering (fail-open).
 
     Returns optional extra ``_run_state.json`` fields so the caller stays flat.
     """
+    state_updates: dict[str, Any] = {}
+    disclosed_summary: dict[str, Any] | None = None
+    disclosed_match_basis = "none"
+    disclosed_status = "not_queried"
+    disclosed_entity_name: str | None = None
+    disclosed_cik: str | None = None
+    disclosed_lei: str | None = None
+    disclosed_ticker: str | None = None
+
     try:
         from primr.data.disclosed_figures import (
             collect_disclosed_figures,
@@ -256,6 +265,13 @@ def _attach_disclosed_figures(
         from primr.utils.atomic_io import atomic_write_text
 
         disclosed = collect_disclosed_figures(company_name, website)
+        disclosed_summary = disclosed.summary_dict()
+        disclosed_match_basis = disclosed.match_basis
+        disclosed_status = disclosed.status
+        disclosed_entity_name = disclosed.entity_name
+        disclosed_cik = disclosed.cik
+        disclosed_lei = disclosed.lei
+        disclosed_ticker = disclosed.ticker
         if disclosed.status == "captured" and disclosed.figures and disclosed.source_url:
             atomic_write_text(
                 Path(folder_path) / "disclosed_figures.json",
@@ -267,10 +283,63 @@ def _attach_disclosed_figures(
                 f"({disclosed.match_basis})",
                 show_time=False,
             )
-        return {"disclosed_figures": disclosed.summary_dict()}
+        state_updates["disclosed_figures"] = disclosed_summary
     except Exception as exc:
         logger.warning("Disclosed figures collection skipped: %s", exc)
-        return {}
+
+    try:
+        from primr.data.gleif_entity import (
+            CorporateStructureResult,
+            collect_corporate_structure,
+            render_corporate_structure_block,
+        )
+        from primr.data.wikipedia_identity import VerifiedCompanyIdentity
+        from primr.utils.atomic_io import atomic_write_text
+
+        if disclosed_match_basis == "wikidata_p856_p5531":
+            if disclosed_lei:
+                shared_id = VerifiedCompanyIdentity(
+                    title=disclosed_entity_name or (company_name or ""),
+                    wikidata_id="",
+                    cik=disclosed_cik,
+                    lei=disclosed_lei,
+                    ticker=disclosed_ticker,
+                )
+                corporate = collect_corporate_structure(
+                    company_name,
+                    website,
+                    verified_identity=shared_id,
+                )
+            else:
+                corporate = CorporateStructureResult(
+                    status="not_applicable",
+                    reason="no domain-anchored LEI",
+                )
+        elif disclosed_status == "not_queried":
+            corporate = collect_corporate_structure(company_name, website)
+        else:
+            corporate = CorporateStructureResult(
+                status="not_applicable",
+                reason="no domain-anchored Wikidata identity",
+            )
+
+        if corporate.status == "captured" and corporate.source_url:
+            block = render_corporate_structure_block(corporate)
+            if block:
+                atomic_write_text(
+                    Path(folder_path) / "corporate_structure.json",
+                    json.dumps(corporate.to_dict(), indent=2, ensure_ascii=False) + "\n",
+                )
+                external_data[corporate.source_url] = block
+                console.ok(
+                    f"Corporate structure: {corporate.legal_name} (LEI {corporate.lei})",
+                    show_time=False,
+                )
+        state_updates["corporate_structure"] = corporate.summary_dict()
+    except Exception as exc:
+        logger.warning("Corporate structure collection skipped: %s", exc)
+
+    return state_updates
 
 
 def _collect_research_data_fresh(
