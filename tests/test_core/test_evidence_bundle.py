@@ -72,6 +72,17 @@ def test_collect_evidence_bundle_emits_bounded_host_handoff(tmp_path, monkeypatc
     )
     monkeypatch.setattr("primr.data.scrape.fetch_web_content", fetch_web_content)
     monkeypatch.setattr("primr.skill_pack.evidence.collect_evidence", collect_evidence)
+    from primr.data.disclosed_figures import DisclosedFiguresResult
+    from primr.data.gleif_entity import CorporateStructureResult
+
+    monkeypatch.setattr(
+        "primr.data.disclosed_figures.collect_disclosed_figures",
+        lambda *a, **k: DisclosedFiguresResult(status="not_queried", reason="test"),
+    )
+    monkeypatch.setattr(
+        "primr.data.gleif_entity.collect_corporate_structure",
+        lambda *a, **k: CorporateStructureResult(status="not_applicable", reason="test"),
+    )
 
     result = collect_evidence_bundle(
         "Acme Corp",
@@ -309,6 +320,17 @@ def test_same_company_prep_runs_get_exclusive_directories(tmp_path, monkeypatch)
         "primr.skill_pack.evidence.collect_evidence",
         lambda **kwargs: {"recon": None, "hiring": None},
     )
+    from primr.data.disclosed_figures import DisclosedFiguresResult
+    from primr.data.gleif_entity import CorporateStructureResult
+
+    monkeypatch.setattr(
+        "primr.data.disclosed_figures.collect_disclosed_figures",
+        lambda *a, **k: DisclosedFiguresResult(status="not_queried", reason="test"),
+    )
+    monkeypatch.setattr(
+        "primr.data.gleif_entity.collect_corporate_structure",
+        lambda *a, **k: CorporateStructureResult(status="not_applicable", reason="test"),
+    )
 
     first = collect_evidence_bundle("Acme", "https://acme.example", output_root=tmp_path)
     second = collect_evidence_bundle("Acme", "https://acme.example", output_root=tmp_path)
@@ -342,6 +364,17 @@ def test_blocked_origin_never_enables_model_fallbacks(tmp_path, monkeypatch) -> 
     monkeypatch.setattr(
         "primr.utils.validators.validate_url_for_request",
         lambda _url: (True, "https://acme.example", None),
+    )
+    from primr.data.disclosed_figures import DisclosedFiguresResult
+    from primr.data.gleif_entity import CorporateStructureResult
+
+    monkeypatch.setattr(
+        "primr.data.disclosed_figures.collect_disclosed_figures",
+        lambda *a, **k: DisclosedFiguresResult(status="not_queried", reason="test"),
+    )
+    monkeypatch.setattr(
+        "primr.data.gleif_entity.collect_corporate_structure",
+        lambda *a, **k: CorporateStructureResult(status="not_applicable", reason="test"),
     )
 
     result = collect_evidence_bundle(
@@ -523,6 +556,17 @@ def _collect_stubbed_pages(
         "primr.skill_pack.evidence.collect_evidence",
         lambda **kwargs: {"recon": None, "hiring": None},
     )
+    from primr.data.disclosed_figures import DisclosedFiguresResult
+    from primr.data.gleif_entity import CorporateStructureResult
+
+    monkeypatch.setattr(
+        "primr.data.disclosed_figures.collect_disclosed_figures",
+        lambda *a, **k: DisclosedFiguresResult(status="not_queried", reason="test"),
+    )
+    monkeypatch.setattr(
+        "primr.data.gleif_entity.collect_corporate_structure",
+        lambda *a, **k: CorporateStructureResult(status="not_applicable", reason="test"),
+    )
     return collect_evidence_bundle(
         "Acme",
         company_url,
@@ -684,6 +728,12 @@ def test_prep_overlaps_scrape_recon_and_regulatory_with_model_policy(tmp_path, m
     monkeypatch.setattr("primr.skill_pack.evidence._collect_recon", fake_recon)
     monkeypatch.setattr("primr.skill_pack.evidence._collect_hiring", fake_hiring)
     monkeypatch.setattr("primr.data.disclosed_figures.collect_disclosed_figures", fake_disclosed)
+    from primr.data.gleif_entity import CorporateStructureResult
+
+    monkeypatch.setattr(
+        "primr.data.gleif_entity.collect_corporate_structure",
+        lambda *a, **k: CorporateStructureResult(status="not_applicable", reason="test"),
+    )
 
     result = collect_evidence_bundle("Acme Corp", "https://acme.example", output_root=tmp_path)
     assert result.status == "completed"
@@ -694,3 +744,62 @@ def test_prep_overlaps_scrape_recon_and_regulatory_with_model_policy(tmp_path, m
     timings = manifest["execution"]["phase_durations_seconds"]
     assert set(timings) == {"scrape", "recon", "hiring", "regulatory", "total_collection"}
     assert all(isinstance(value, float) and value >= 0.0 for value in timings.values())
+
+
+def test_prep_bundle_includes_gleif_corporate_structure(tmp_path, monkeypatch):
+    from primr.data.disclosed_figures import DisclosedFiguresResult
+    from primr.data.gleif_entity import GLEIF_API_BASE, CorporateStructureResult
+
+    lei = "549300EXAMPLELEI0001"
+    gleif_url = f"{GLEIF_API_BASE}/{lei}"
+    corporate = CorporateStructureResult(
+        status="captured",
+        lei=lei,
+        legal_name="Acme Operating Corp.",
+        entity_status="ACTIVE",
+        jurisdiction="US-DE",
+        headquarters="Wilmington, DE, US",
+        legal_form="Corporation",
+        direct_parent_name="Acme Holdings Inc.",
+        direct_parent_lei="549300DIRECTPARENT01",
+        source_url=gleif_url,
+    )
+    monkeypatch.setattr(
+        "primr.utils.validators.validate_url_for_request",
+        lambda url: (True, "https://acme.example", None),
+    )
+    monkeypatch.setattr(
+        "primr.data.scrape.fetch_web_content",
+        lambda **kwargs: {"https://acme.example/": "Acme builds industrial controls."},
+    )
+    monkeypatch.setattr(
+        "primr.skill_pack.evidence.collect_evidence",
+        lambda **kwargs: {"recon": None, "hiring": None},
+    )
+    monkeypatch.setattr(
+        "primr.data.disclosed_figures.collect_disclosed_figures",
+        lambda *a, **k: DisclosedFiguresResult(status="not_queried", reason="test"),
+    )
+    monkeypatch.setattr(
+        "primr.data.gleif_entity.collect_corporate_structure",
+        lambda *a, **k: corporate,
+    )
+
+    result = collect_evidence_bundle(
+        "Acme Corp",
+        "https://acme.example",
+        output_root=tmp_path,
+        include_recon=False,
+        include_hiring=False,
+    )
+
+    assert (result.bundle_dir / "corporate_structure.json").is_file()
+    packet = result.host_packet_path.read_text(encoding="utf-8")
+    assert "Corporate structure (GLEIF LEI)" in packet
+    assert "Acme Holdings Inc." in packet
+    source_rows = json.loads(result.source_index_path.read_text(encoding="utf-8"))["sources"]
+    gleif_row = next(row for row in source_rows if row["url"] == gleif_url)
+    assert gleif_row["source_type"] == "regulatory"
+    assert gleif_row["collection_method"] == "gleif_lei"
+    manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
+    assert manifest["coverage"]["source_classes"]["corporate_structure"]["state"] == "captured"

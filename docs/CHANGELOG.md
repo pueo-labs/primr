@@ -7,8 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add keyless CC0 GLEIF corporate structure collector (`primr.data.gleif_entity`)
+  gated strictly on domain-anchored Wikidata `P1278` ISO 17442 LEIs, resolving
+  registered entity metadata plus direct and ultimate parent records into
+  `corporate_structure.json`, `research_packet.md`, `source_index.json`, and
+  run external data.
+- Expand `primr.data.disclosed_figures` to capture up to 3 annual periods across
+  revenue, net income, gross profit, operating income, R&D expense, capital
+  expenditures, operating cash flow, capex-subtracted free cash flow, cash and
+  equivalents, total debt, and stockholders equity, alongside deterministic
+  derived financial ratios (`gross_margin_pct`, `operating_margin_pct`,
+  `fcf_margin_pct`, `rd_intensity_pct`, `capex_intensity_pct`, `cash_to_debt`,
+  `debt_to_equity`).
+
 ### Changed
 
+- Reuse one verified `VerifiedCompanyIdentity` lookup across SEC XBRL and GLEIF
+  collection in `collect_evidence_bundle` and fast-run external enrichment.
 - Add single-pass bounded HTML analysis (`primr.data.scraping.html_analysis.analyze_html_v1`)
   and reuse its `HtmlAnalysis` snapshot across `classify_page_access` and
   `ScrapeOrchestrator` so each fetched HTML page is parsed once instead of

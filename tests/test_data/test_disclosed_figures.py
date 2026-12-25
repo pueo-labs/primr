@@ -13,6 +13,7 @@ from primr.data.disclosed_figures import (
     EDGAR_TICKER_INDEX,
     DisclosedFigure,
     collect_disclosed_figures,
+    compute_derived_ratios,
     extract_disclosed_figures,
     format_figure_value,
     render_disclosed_figures_block,
@@ -20,6 +21,7 @@ from primr.data.disclosed_figures import (
 from primr.data.wikipedia_identity import (
     WIKIDATA_API,
     WIKIPEDIA_API,
+    VerifiedCompanyIdentity,
     find_verified_company_identity,
     find_verified_wikipedia_title,
 )
@@ -250,6 +252,7 @@ def test_collect_domain_anchored_and_extracts_latest_amended_annuals(monkeypatch
     assert [(fig.period, fig.value, fig.form) for fig in revenues] == [
         ("2025-12-31", 101_500_000, "10-K/A"),
         ("2024-12-31", 85_000_000, "10-K"),
+        ("2023-12-31", 70_000_000, "10-K"),
     ]
     block = render_disclosed_figures_block(result)
     assert "=== DISCLOSED FIGURES (SEC XBRL) ===" in block
@@ -277,7 +280,7 @@ def test_private_company_rejects_substring_false_positive(monkeypatch) -> None:
 
 def test_extract_and_format_helpers() -> None:
     figures = extract_disclosed_figures(_synthetic_companyfacts())
-    assert len(figures) == 5
+    assert len(figures) == 6
     assert format_figure_value(1_250_000, "USD") == "$1,250,000"
     assert format_figure_value(-4_200_000, "USD") == "-$4,200,000"
     assert format_figure_value(12_345_678, "shares") == "12,345,678"
@@ -406,6 +409,12 @@ def test_prep_bundle_includes_regulatory_figures_without_breaking_integrity(
         "primr.data.disclosed_figures.collect_disclosed_figures",
         lambda *args, **kwargs: disclosed,
     )
+    from primr.data.gleif_entity import CorporateStructureResult
+
+    monkeypatch.setattr(
+        "primr.data.gleif_entity.collect_corporate_structure",
+        lambda *args, **kwargs: CorporateStructureResult(status="not_applicable", reason="test"),
+    )
 
     result = collect_evidence_bundle(
         "Acme Corp",
@@ -494,6 +503,12 @@ def test_fast_run_collection_wires_disclosed_figures_after_relevance(monkeypatch
         "primr.data.disclosed_figures.collect_disclosed_figures",
         lambda *a, **k: disclosed,
     )
+    from primr.data.gleif_entity import CorporateStructureResult
+
+    monkeypatch.setattr(
+        "primr.data.gleif_entity.collect_corporate_structure",
+        lambda *a, **k: CorporateStructureResult(status="not_applicable", reason="test"),
+    )
 
     result = collect_research_data(
         company_name="Acme Corp",
@@ -506,3 +521,133 @@ def test_fast_run_collection_wires_disclosed_figures_after_relevance(monkeypatch
     assert (tmp_path / "disclosed_figures.json").is_file()
     assert recorded_state["disclosed_figures"]["status"] == "captured"
     assert recorded_state["disclosed_figures"]["figure_count"] == 1
+
+
+def test_extended_metrics_and_derived_ratios_and_identity_reuse(monkeypatch) -> None:
+    monkeypatch.setenv("PRIMR_SEC_CONTACT", "research@acme.example")
+    payload = _synthetic_companyfacts()
+    us_gaap = payload["facts"]["us-gaap"]
+    us_gaap["GrossProfit"] = {
+        "units": {
+            "USD": [
+                {
+                    "start": "2025-01-01",
+                    "end": "2025-12-31",
+                    "val": 60_900_000,
+                    "form": "10-K/A",
+                    "filed": "2026-03-15",
+                    "accn": "0000123456-26-000042",
+                }
+            ]
+        }
+    }
+    us_gaap["ResearchAndDevelopmentExpense"] = {
+        "units": {
+            "USD": [
+                {
+                    "start": "2025-01-01",
+                    "end": "2025-12-31",
+                    "val": 15_225_000,
+                    "form": "10-K/A",
+                    "filed": "2026-03-15",
+                    "accn": "0000123456-26-000042",
+                }
+            ]
+        }
+    }
+    us_gaap["PaymentsToAcquirePropertyPlantAndEquipment"] = {
+        "units": {
+            "USD": [
+                {
+                    "start": "2025-01-01",
+                    "end": "2025-12-31",
+                    "val": 5_000_000,
+                    "form": "10-K/A",
+                    "filed": "2026-03-15",
+                    "accn": "0000123456-26-000042",
+                }
+            ]
+        }
+    }
+    us_gaap["StockholdersEquity"] = {
+        "units": {
+            "USD": [
+                {
+                    "end": "2025-12-31",
+                    "val": 90_000_000,
+                    "form": "10-K/A",
+                    "filed": "2026-03-15",
+                    "accn": "0000123456-26-000042",
+                }
+            ]
+        }
+    }
+    us_gaap["LongTermDebt"] = {
+        "units": {
+            "USD": [
+                {
+                    "end": "2025-12-31",
+                    "val": 12_000_000,
+                    "form": "10-K/A",
+                    "filed": "2026-03-15",
+                    "accn": "0000123456-26-000042",
+                }
+            ]
+        }
+    }
+
+    figures = extract_disclosed_figures(payload)
+    metrics_seen = {fig.metric for fig in figures}
+    assert {"Gross Profit", "R&D Expense", "Capital Expenditures", "Stockholders Equity"} <= (
+        metrics_seen
+    )
+
+    ratios = {ratio.name: ratio for ratio in compute_derived_ratios(figures)}
+    assert ratios["Revenue YoY Growth"].value_display == "+19.4%"
+    assert ratios["Gross Margin"].value_display == "60.0%"
+    assert ratios["Operating Margin"].value_display == "-4.1%"
+    assert ratios["R&D Intensity"].value_display == "15.0%"
+    assert ratios["Net Cash / (Net Debt)"].value_display == "$28,000,000 (net cash)"
+
+    # Zero/negative prior revenue must not emit misleading YoY growth or divide by zero.
+    zero_rev = (
+        DisclosedFigure("Revenue", 100, "USD", "2025-12-31", "10-K", "2026-01-01", "a", "c"),
+        DisclosedFigure("Revenue", 0, "USD", "2024-12-31", "10-K", "2025-01-01", "b", "c"),
+    )
+    assert compute_derived_ratios(zero_rev) == ()
+
+    # Passing verified_identity avoids duplicate Wikipedia/Wikidata requests.
+    calls: list[str] = []
+
+    def _spy(url: str, **kwargs: Any) -> tuple[int | None, bytes | None, str | None]:
+        calls.append(url)
+        return _wikidata_http_get(url, **kwargs)
+
+    shared = VerifiedCompanyIdentity(
+        title="Acme Corp",
+        wikidata_id="Q42",
+        cik="0000123456",
+        lei="549300EXAMPLELEI0001",
+        ticker="ACME",
+    )
+    reused = collect_disclosed_figures(
+        "Acme Corp", "https://acme.example", verified_identity=shared, http_get=_spy
+    )
+    assert reused.status == "captured"
+    assert calls == [f"{EDGAR_COMPANYFACTS_BASE}/CIK0000123456.json"]
+
+    from primr.data.disclosed_figures import DisclosedFiguresResult
+
+    res_obj = DisclosedFiguresResult(
+        status="captured",
+        match_basis="wikidata_p856_p5531",
+        cik="0000123456",
+        entity_name="Acme Corp",
+        ticker="ACME",
+        source_url=f"{EDGAR_COMPANYFACTS_BASE}/CIK0000123456.json",
+        figures=figures,
+    )
+    rendered = render_disclosed_figures_block(res_obj)
+    assert "Derived ratios (computed deterministically from reported XBRL rows above):" in rendered
+    assert "Revenue YoY Growth: +19.4%" in rendered
+    assert len(res_obj.to_dict()["derived_ratios"]) == 5

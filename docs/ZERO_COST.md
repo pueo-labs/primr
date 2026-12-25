@@ -97,10 +97,16 @@ The command writes a dated directory under `output/` containing:
 - `scraped_content.txt`: collected first-party text;
 - DNS, hiring, posting, and scrape-trace artifacts when those collectors return
   evidence.
-- `disclosed_figures.json`: optional annual SEC XBRL `companyfacts` figures for
-  domain-anchored or exact-matched public filers when `PRIMR_SEC_CONTACT` is set
-  to your fair-access contact header. When unset, Primr skips SEC queries and
-  records `not_queried` with no placeholder contact.
+- `disclosed_figures.json`: optional 3-year annual SEC XBRL `companyfacts`
+  figures and deterministic derived financial ratios (gross margin, R&D
+  intensity, capex intensity, FCF margin, cash-to-debt, and debt-to-equity) for
+  domain-anchored or exact-matched public filers when `PRIMR_SEC_CONTACT` is
+  set to your fair-access contact header. When unset, Primr skips SEC queries
+  and records `not_queried` with no placeholder contact.
+- `corporate_structure.json`: optional CC0 GLEIF corporate registry hierarchy
+  (legal entity record plus direct and ultimate parent entities) collected
+  only when domain-anchored Wikidata verification supplies a validated ISO 17442
+  LEI (`P1278`).
 
 Read the manifest first. A `partial` bundle is still usable, but its missing
 coverage must remain visible in the final report.

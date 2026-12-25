@@ -26,7 +26,10 @@ from typing import Any, Literal
 from urllib.parse import urlparse
 
 from primr.data.safe_http import safe_http_get
-from primr.data.wikipedia_identity import find_verified_company_identity
+from primr.data.wikipedia_identity import (
+    VerifiedCompanyIdentity,
+    find_verified_company_identity,
+)
 from primr.utils.content_sanitizer import sanitize_for_llm
 from primr.utils.logging_config import get_logger
 
@@ -36,8 +39,8 @@ EDGAR_TICKER_INDEX = "https://www.sec.gov/files/company_tickers.json"
 EDGAR_COMPANYFACTS_BASE = "https://data.sec.gov/api/xbrl/companyfacts"
 MAX_COMPANYFACTS_BYTES = 20_000_000
 MAX_TICKER_INDEX_BYTES = 8_000_000
-MAX_DISCLOSED_ROWS = 20
-MAX_ANNUAL_PERIODS_PER_METRIC = 2
+MAX_DISCLOSED_ROWS = 36
+MAX_ANNUAL_PERIODS_PER_METRIC = 3
 MIN_ANNUAL_DURATION_DAYS = 330
 SEC_MIN_INTERVAL_SECONDS = 0.12
 
@@ -88,6 +91,12 @@ METRIC_SPECS: tuple[MetricSpec, ...] = (
         require_annual_duration=True,
     ),
     MetricSpec(
+        label="Gross Profit",
+        concepts=(("us-gaap", "GrossProfit"),),
+        units=("USD",),
+        require_annual_duration=True,
+    ),
+    MetricSpec(
         label="Operating Income",
         concepts=(("us-gaap", "OperatingIncomeLoss"),),
         units=("USD",),
@@ -96,6 +105,12 @@ METRIC_SPECS: tuple[MetricSpec, ...] = (
     MetricSpec(
         label="Net Income",
         concepts=(("us-gaap", "NetIncomeLoss"), ("us-gaap", "ProfitLoss")),
+        units=("USD",),
+        require_annual_duration=True,
+    ),
+    MetricSpec(
+        label="R&D Expense",
+        concepts=(("us-gaap", "ResearchAndDevelopmentExpense"),),
         units=("USD",),
         require_annual_duration=True,
     ),
@@ -122,8 +137,22 @@ METRIC_SPECS: tuple[MetricSpec, ...] = (
         units=("USD",),
     ),
     MetricSpec(
+        label="Stockholders Equity",
+        concepts=(
+            ("us-gaap", "StockholdersEquity"),
+            ("us-gaap", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"),
+        ),
+        units=("USD",),
+    ),
+    MetricSpec(
         label="Operating Cash Flow",
         concepts=(("us-gaap", "NetCashProvidedByUsedInOperatingActivities"),),
+        units=("USD",),
+        require_annual_duration=True,
+    ),
+    MetricSpec(
+        label="Capital Expenditures",
+        concepts=(("us-gaap", "PaymentsToAcquirePropertyPlantAndEquipment"),),
         units=("USD",),
         require_annual_duration=True,
     ),
@@ -165,6 +194,24 @@ class DisclosedFigure:
 
 
 @dataclass(frozen=True)
+class DerivedRatio:
+    """One deterministic financial ratio derived from matched reported XBRL rows."""
+
+    name: str
+    value_display: str
+    period: str
+    basis: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "value_display": self.value_display,
+            "period": self.period,
+            "basis": self.basis,
+        }
+
+
+@dataclass(frozen=True)
 class DisclosedFiguresResult:
     """Result returned by the keyless SEC XBRL collector."""
 
@@ -196,6 +243,9 @@ class DisclosedFiguresResult:
         payload["schema"] = "primr.disclosed-figures"
         payload["version"] = "1.0"
         payload["figures"] = [figure.to_dict() for figure in self.figures]
+        payload["derived_ratios"] = [
+            ratio.to_dict() for ratio in compute_derived_ratios(self.figures)
+        ]
         return payload
 
 
@@ -427,6 +477,72 @@ def format_figure_value(value: int | float, unit: str) -> str:
     return formatted_num
 
 
+def compute_derived_ratios(figures: tuple[DisclosedFigure, ...]) -> tuple[DerivedRatio, ...]:
+    """Compute exact ratios deterministically from matched annual USD XBRL figures."""
+    by_metric: dict[str, dict[str, float]] = {}
+    for fig in figures:
+        if fig.unit != "USD" or not math.isfinite(fig.value):
+            continue
+        by_metric.setdefault(fig.metric, {})[fig.period] = float(fig.value)
+
+    ratios: list[DerivedRatio] = []
+    rev_map = by_metric.get("Revenue", {})
+    rev_periods = sorted(rev_map, reverse=True)
+    if len(rev_periods) >= 2:
+        latest_p, prior_p = rev_periods[0], rev_periods[1]
+        prior_rev = rev_map[prior_p]
+        if prior_rev > 0:
+            yoy = ((rev_map[latest_p] - prior_rev) / prior_rev) * 100.0
+            ratios.append(
+                DerivedRatio(
+                    name="Revenue YoY Growth",
+                    value_display=f"{yoy:+.1f}%",
+                    period=f"{prior_p} -> {latest_p}",
+                    basis=f"Revenue {latest_p} vs {prior_p}",
+                )
+            )
+
+    for ratio_name, numerator_metric in (
+        ("Gross Margin", "Gross Profit"),
+        ("Operating Margin", "Operating Income"),
+        ("Net Margin", "Net Income"),
+        ("R&D Intensity", "R&D Expense"),
+    ):
+        num_map = by_metric.get(numerator_metric, {})
+        shared = sorted(set(rev_map) & set(num_map), reverse=True)
+        if shared:
+            period = shared[0]
+            rev = rev_map[period]
+            if rev > 0:
+                pct = (num_map[period] / rev) * 100.0
+                ratios.append(
+                    DerivedRatio(
+                        name=ratio_name,
+                        value_display=f"{pct:.1f}%",
+                        period=period,
+                        basis=f"{numerator_metric} / Revenue ({period})",
+                    )
+                )
+
+    cash_map = by_metric.get("Cash and Equivalents", {})
+    debt_map = by_metric.get("Long-Term Debt", {})
+    shared_balance = sorted(set(cash_map) & set(debt_map), reverse=True)
+    if shared_balance:
+        period = shared_balance[0]
+        net_cash = cash_map[period] - debt_map[period]
+        kind = "net cash" if net_cash >= 0 else "net debt"
+        ratios.append(
+            DerivedRatio(
+                name="Net Cash / (Net Debt)",
+                value_display=f"{format_figure_value(net_cash, 'USD')} ({kind})",
+                period=period,
+                basis=f"Cash - Long-Term Debt ({period})",
+            )
+        )
+
+    return tuple(ratios)
+
+
 def render_disclosed_figures_block(result: DisclosedFiguresResult) -> str:
     """Render a compact Markdown block for prompt and prep-packet inclusion."""
     if not result.figures:
@@ -463,6 +579,16 @@ def render_disclosed_figures_block(result: DisclosedFiguresResult) -> str:
             )
             + " |"
         )
+    derived = compute_derived_ratios(result.figures)
+    if derived:
+        lines.extend(
+            [
+                "",
+                "Derived ratios (computed deterministically from reported XBRL rows above):",
+            ]
+        )
+        for ratio in derived:
+            lines.append(f"- {ratio.name}: {ratio.value_display} ({ratio.basis})")
     return "\n".join(lines)
 
 
@@ -470,6 +596,7 @@ def collect_disclosed_figures(
     company_name: str | None,
     website: str | None,
     *,
+    verified_identity: VerifiedCompanyIdentity | None = None,
     http_get: HttpGetFn | None = None,
     timeout: float = 20.0,
 ) -> DisclosedFiguresResult:
@@ -492,7 +619,14 @@ def collect_disclosed_figures(
     entity_name: str | None = None
     match_basis: MatchBasis = "none"
 
-    if website:
+    if verified_identity is not None:
+        if verified_identity.cik:
+            cik = verified_identity.cik
+            ticker = verified_identity.ticker
+            lei = verified_identity.lei
+            entity_name = verified_identity.title
+            match_basis = "wikidata_p856_p5531"
+    elif website:
         identity = find_verified_company_identity(
             name,
             website,
@@ -598,9 +732,11 @@ __all__ = [
     "MAX_COMPANYFACTS_BYTES",
     "MAX_DISCLOSED_ROWS",
     "METRIC_SPECS",
+    "DerivedRatio",
     "DisclosedFigure",
     "DisclosedFiguresResult",
     "collect_disclosed_figures",
+    "compute_derived_ratios",
     "extract_disclosed_figures",
     "format_figure_value",
     "render_disclosed_figures_block",
