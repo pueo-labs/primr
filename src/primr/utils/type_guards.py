@@ -387,7 +387,7 @@ def validate_dataclass(instance: Any, cls: type[T]) -> T:
             raise TypeValidationError(
                 expected=e.expected,
                 actual=e.actual,
-                field=f"{cls.__name__}.{e.field or field.name}",
+                field=f"{cls.__name__}.{e.field or dc_field.name}",
             ) from e
 
     return instance

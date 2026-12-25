@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Extend `scripts/eval/grade_pairwise.py` with `--mode whole-report` and
+  `--evidence-dir` (via `load_frozen_writer_inputs` and `fence_untrusted`),
+  explicit per-judge position-flip counts/rates, inter-judge agreement rates,
+  `wilson_lower_bound` confidence reporting, and `"role": "second_opinion_only"`
+  tagging alongside positional or flag CLI inputs.
 - Add keyless CC0 GLEIF corporate structure collector (`primr.data.gleif_entity`)
   gated strictly on domain-anchored Wikidata `P1278` ISO 17442 LEIs, resolving
   registered entity metadata plus direct and ultimate parent records into

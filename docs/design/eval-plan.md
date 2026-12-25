@@ -436,6 +436,11 @@ confidence bounds via `wilson_lower_bound`
 - Blind arm labels and shuffle presentation order before reading.
 - Model judges (including whole-report pairwise screens) are an optional second
   opinion only; they never decide acceptance or rejection alone.
+  `scripts/eval/grade_pairwise.py --mode whole-report --evidence-dir <run_dir>`
+  runs full-report AB/BA comparisons against frozen writer inputs (bounded and
+  fenced via `fence_untrusted`), records explicit per-judge `position_flips` /
+  `position_flip_rate`, pairwise agreement, `wilson_lower_bound`, and writes
+  `"role": "second_opinion_only"` in its JSON artifact.
 
 **Ties and non-effects.**
 
