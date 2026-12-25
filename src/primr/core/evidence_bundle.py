@@ -7,6 +7,8 @@ import json
 import os
 import stat
 import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from importlib.resources import files
@@ -23,7 +25,7 @@ from primr.core.evidence_bundle_completeness import (
 from primr.utils.atomic_io import atomic_write_bytes, atomic_write_text
 from primr.utils.content_sanitizer import fence_untrusted, sanitize_for_llm
 from primr.utils.files import sanitize_filename
-from primr.utils.model_policy import disable_model_calls
+from primr.utils.model_policy import disable_model_calls, submit_with_model_policy
 
 BUNDLE_SCHEMA = "primr.host-evidence-bundle"
 BUNDLE_VERSION = "1.0"
@@ -115,32 +117,104 @@ def _assemble_evidence_bundle(
 ) -> EvidenceBundleResult:
     """Assemble and validate one unpublished evidence bundle."""
 
+    import primr.skill_pack.evidence as evidence_module
     from primr.data.disclosed_figures import (
         collect_disclosed_figures,
         render_disclosed_figures_block,
     )
     from primr.data.scrape import fetch_web_content
-    from primr.skill_pack.evidence import collect_evidence
 
-    with disable_model_calls():
-        corpus = fetch_web_content(
-            website=normalized_url,
-            company_name=company_name,
-            max_pages=max_pages,
-            use_vision=False,
-            working_folder=str(bundle_dir),
-            allow_model_fallbacks=False,
-            suggest_skip_validation=False,
-        )
-        evidence_paths = collect_evidence(
+    collection_started = time.monotonic()
+    use_split_evidence = evidence_module.collect_evidence is getattr(
+        evidence_module, "_UNPATCHED_COLLECT_EVIDENCE", None
+    )
+    recon_duration_s = 0.0
+    hiring_duration_s = 0.0
+
+    def _run_disclosed() -> tuple[Any, float]:
+        t0 = time.monotonic()
+        res = collect_disclosed_figures(company_name, normalized_url)
+        return res, time.monotonic() - t0
+
+    def _run_recon() -> tuple[dict[str, str | None], float]:
+        t0 = time.monotonic()
+        res = evidence_module.collect_evidence(
             company_name=company_name,
             company_url=normalized_url,
             working_dir=bundle_dir,
-            corpus=corpus,
-            skip_recon=not include_recon,
-            skip_hiring=not include_hiring,
+            corpus=None,
+            skip_recon=False,
+            skip_hiring=True,
         )
-        disclosed = collect_disclosed_figures(company_name, normalized_url)
+        return res, time.monotonic() - t0
+
+    with disable_model_calls(), ThreadPoolExecutor(max_workers=2) as pool:
+        disclosed_future = submit_with_model_policy(pool, _run_disclosed)
+        recon_future = (
+            submit_with_model_policy(pool, _run_recon)
+            if (use_split_evidence and include_recon)
+            else None
+        )
+        try:
+            scrape_started = time.monotonic()
+            corpus = fetch_web_content(
+                website=normalized_url,
+                company_name=company_name,
+                max_pages=max_pages,
+                use_vision=False,
+                working_folder=str(bundle_dir),
+                allow_model_fallbacks=False,
+                suggest_skip_validation=False,
+            )
+            scrape_duration_s = time.monotonic() - scrape_started
+        except BaseException:
+            # Drain concurrent workers before TemporaryDirectory removes bundle_dir.
+            if recon_future is not None:
+                try:
+                    recon_future.result()
+                except Exception:
+                    pass
+            try:
+                disclosed_future.result()
+            except Exception:
+                pass
+            raise
+
+        if use_split_evidence:
+            evidence_paths: dict[str, str | None] = {"recon": None, "hiring": None}
+            if include_hiring:
+                hiring_started = time.monotonic()
+                hiring_paths = evidence_module.collect_evidence(
+                    company_name=company_name,
+                    company_url=normalized_url,
+                    working_dir=bundle_dir,
+                    corpus=corpus,
+                    skip_recon=True,
+                    skip_hiring=False,
+                )
+                hiring_duration_s = time.monotonic() - hiring_started
+                evidence_paths["hiring"] = hiring_paths.get("hiring")
+            if recon_future is not None:
+                recon_paths, recon_duration_s = recon_future.result()
+                evidence_paths["recon"] = recon_paths.get("recon")
+        else:
+            evidence_started = time.monotonic()
+            evidence_paths = evidence_module.collect_evidence(
+                company_name=company_name,
+                company_url=normalized_url,
+                working_dir=bundle_dir,
+                corpus=corpus,
+                skip_recon=not include_recon,
+                skip_hiring=not include_hiring,
+            )
+            shared_duration = time.monotonic() - evidence_started
+            if include_recon:
+                recon_duration_s = shared_duration
+            if include_hiring:
+                hiring_duration_s = shared_duration
+
+        disclosed, regulatory_duration_s = disclosed_future.result()
+    total_collection_s = time.monotonic() - collection_started
 
     regulatory_methods: dict[str, str] = {}
     disclosed_block = ""
@@ -242,6 +316,13 @@ def _assemble_evidence_bundle(
             "incremental_api_cost_usd": 0.0,
             "host_plan_usage_during_collection": False,
             "network_access": True,
+            "phase_durations_seconds": {
+                "scrape": round(scrape_duration_s, 3),
+                "recon": round(recon_duration_s, 3),
+                "hiring": round(hiring_duration_s, 3),
+                "regulatory": round(regulatory_duration_s, 3),
+                "total_collection": round(total_collection_s, 3),
+            },
         },
         "coverage": {
             "pages_collected": len(corpus),

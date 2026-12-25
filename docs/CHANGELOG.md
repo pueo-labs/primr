@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Add single-pass bounded HTML analysis (`primr.data.scraping.html_analysis.analyze_html_v1`)
+  and reuse its `HtmlAnalysis` snapshot across `classify_page_access` and
+  `ScrapeOrchestrator` so each fetched HTML page is parsed once instead of
+  repeatedly across access classification and text-extraction variants.
+- Overlap independent keyless `primr prep` collection stages in
+  `collect_evidence_bundle` (running DNS reconnaissance and SEC XBRL disclosed
+  figures concurrently with website scraping under `submit_with_model_policy`)
+  and record body-free `phase_durations_seconds` telemetry in
+  `prep_manifest.json`.
+
 ## [1.39.53] - 2026-12-23
 
 ### Changed

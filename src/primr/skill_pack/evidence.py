@@ -164,4 +164,6 @@ def _collect_hiring(
     return None
 
 
+_UNPATCHED_COLLECT_EVIDENCE = collect_evidence
+
 __all__ = ["collect_evidence"]

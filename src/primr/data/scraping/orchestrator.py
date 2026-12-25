@@ -51,10 +51,12 @@ from .content import (
 )
 from .headed_budget import remaining_headed_budget, try_consume_headed_budget
 from .host_markers import get_positive_markers, learn_positive_markers
+from .html_analysis import HtmlAnalysis, analyze_if_html
 from .models import (
     Attempt,
     ErrorType,
     HostState,
+    PageAccessAssessment,
     PageAccessState,
     ScrapeResult,
     ScrapeTier,
@@ -374,6 +376,42 @@ class ScrapeOrchestrator:
 
         return retry_result
 
+    def _retry_browser_and_classify(
+        self,
+        host_state: HostState,
+        tier: ScrapeTier,
+        url: str,
+        effective_timeout: float,
+        all_attempts: list[Attempt],
+        start_time: float,
+        expected_markers: list[str],
+        rejection_log: str,
+    ) -> tuple[ScrapeResult, PageAccessAssessment, HtmlAnalysis | None] | None:
+        """Run adaptive browser retry and accept only if classified as SUCCESS."""
+        retry = self._maybe_retry_browser_tier(
+            host_state, tier, url, effective_timeout, all_attempts, start_time
+        )
+        if not (retry and retry.success):
+            return None
+        retry_analysis = analyze_if_html(
+            retry.raw_content, url=retry.final_url or url, content_type=retry.content_type
+        )
+        retry_assessment = classify_page_access(
+            retry.raw_content or b"",
+            url=url,
+            http_status=retry.http_status,
+            content_type=retry.content_type,
+            final_url=retry.final_url,
+            expected_markers=expected_markers,
+            render_snapshot=retry.render_snapshot,
+            analysis=retry_analysis,
+        )
+        if retry_assessment.state == PageAccessState.SUCCESS:
+            return retry, retry_assessment, retry_analysis
+        logger.debug(rejection_log, tier.name, url, retry_assessment.reason)
+        host_state.browser_headed_preferred = False
+        return None
+
     def scrape_url(self, url: str) -> ScrapeResult:
         """
         Scrape a single URL using tiered approach.
@@ -651,6 +689,11 @@ class ScrapeOrchestrator:
                 self._random_delay()
                 continue
 
+            html_analysis = analyze_if_html(
+                tier_result.raw_content,
+                url=tier_result.final_url or url,
+                content_type=tier_result.content_type,
+            )
             access_assessment = classify_page_access(
                 tier_result.raw_content or b"",
                 url=url,
@@ -659,6 +702,7 @@ class ScrapeOrchestrator:
                 final_url=tier_result.final_url,
                 expected_markers=expected_markers,
                 render_snapshot=tier_result.render_snapshot,
+                analysis=html_analysis,
             )
 
             if access_assessment.state == PageAccessState.SOFT_BLOCK:
@@ -683,43 +727,18 @@ class ScrapeOrchestrator:
 
                     return result
 
-                retry_result = self._maybe_retry_browser_tier(
+                adapted = self._retry_browser_and_classify(
                     host_state,
                     tier,
                     url,
                     effective_timeout,
                     all_attempts,
                     start_time,
+                    expected_markers,
+                    "Adaptive browser retry still rejected on %s for %s: %s",
                 )
-                if retry_result and retry_result.success:
-                    retry_assessment = classify_page_access(
-                        retry_result.raw_content or b"",
-                        url=url,
-                        http_status=retry_result.http_status,
-                        content_type=retry_result.content_type,
-                        final_url=retry_result.final_url,
-                        expected_markers=expected_markers,
-                        render_snapshot=retry_result.render_snapshot,
-                    )
-                    if retry_assessment.state == PageAccessState.SUCCESS:
-                        tier_result = retry_result
-                        access_assessment = retry_assessment
-                    else:
-                        logger.debug(
-                            "Adaptive browser retry still rejected on %s for %s: %s",
-                            tier.name,
-                            url,
-                            retry_assessment.reason,
-                        )
-                        host_state.browser_headed_preferred = False
-                        retry_result = None
-                if (
-                    retry_result
-                    and retry_result.success
-                    and access_assessment.state == PageAccessState.SUCCESS
-                ):
-                    # Continue using the adapted result through the normal success path below.
-                    pass
+                if adapted is not None:
+                    tier_result, access_assessment, html_analysis = adapted
                 else:
                     host_state.record_tier_attempt(tier.name, success=False)
                     last_result = ScrapeResult(
@@ -747,40 +766,18 @@ class ScrapeOrchestrator:
                     tier.name,
                     access_assessment.reason,
                 )
-                retry_result = self._maybe_retry_browser_tier(
+                adapted = self._retry_browser_and_classify(
                     host_state,
                     tier,
                     url,
                     effective_timeout,
                     all_attempts,
                     start_time,
+                    expected_markers,
+                    "Adaptive browser retry remained non-success on %s for %s: %s",
                 )
-                if retry_result and retry_result.success:
-                    retry_assessment = classify_page_access(
-                        retry_result.raw_content or b"",
-                        url=url,
-                        http_status=retry_result.http_status,
-                        content_type=retry_result.content_type,
-                        final_url=retry_result.final_url,
-                        expected_markers=expected_markers,
-                        render_snapshot=retry_result.render_snapshot,
-                    )
-                    if retry_assessment.state == PageAccessState.SUCCESS:
-                        tier_result = retry_result
-                        access_assessment = retry_assessment
-                    else:
-                        logger.debug(
-                            "Adaptive browser retry remained %s",
-                            retry_assessment.state.value,
-                        )
-                        host_state.browser_headed_preferred = False
-                        retry_result = None
-                if (
-                    retry_result
-                    and retry_result.success
-                    and access_assessment.state == PageAccessState.SUCCESS
-                ):
-                    pass
+                if adapted is not None:
+                    tier_result, access_assessment, html_analysis = adapted
                 else:
                     host_state.record_tier_attempt(tier.name, success=False)
                     last_result = ScrapeResult(
@@ -858,16 +855,18 @@ class ScrapeOrchestrator:
                     extracted = extract_text_from_pdf_via_llm(tier_result.raw_content) or ""
                     logger.debug(f"PDF extraction for {url}: {len(extracted)} chars")
                 elif detected_type in ("html", "text", "json", "xml", "unknown"):
-                    # Try multiple extraction strategies and pick highest-quality output.
-                    # Some sites fail reader mode but work in clean-text modes (and vice versa).
-                    candidates = []
-                    reader_text = extract_main_content(tier_result.raw_content)
-                    candidates.append(reader_text or "")
-                    candidates.append(
-                        extract_clean_text(tier_result.raw_content, mode="aggressive") or ""
-                    )
-                    candidates.append(
-                        extract_clean_text(tier_result.raw_content, mode="conservative") or ""
+                    candidates = (
+                        [
+                            html_analysis.main_text,
+                            html_analysis.aggressive_text,
+                            html_analysis.conservative_text,
+                        ]
+                        if html_analysis is not None
+                        else [
+                            extract_main_content(tier_result.raw_content) or "",
+                            extract_clean_text(tier_result.raw_content, mode="aggressive") or "",
+                            extract_clean_text(tier_result.raw_content, mode="conservative") or "",
+                        ]
                     )
                     extracted = max(candidates, key=_score_extracted_text)
                 else:
