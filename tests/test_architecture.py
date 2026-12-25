@@ -67,7 +67,7 @@ FILE_LINE_CEILINGS: dict[str, int] = {
     # cli_batch_runtime.py received extracted batch-runtime code during the
     # cli.py decomposition; pinned here now that it exceeds the new-file cap.
     "core/cli_batch_runtime.py": 1038,
-    "data/scraping/orchestrator.py": 1051,
+    "data/scraping/orchestrator.py": 1050,
     "data/scraping/structured_content.py": 1023,
 }
 

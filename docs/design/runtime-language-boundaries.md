@@ -84,11 +84,14 @@ cryptography, lxml, msgpack, and pydantic-core. The relevant question is not
 whether native code is acceptable. It is whether Primr should own another
 native component and its platform-specific release burden.
 
-The strongest current local-compute candidate is HTML analysis. A successful
-page can currently be parsed repeatedly for access classification, reader-mode
-text, aggressive and conservative text, structured blocks, boilerplate, and
-link discovery. Before considering Rust, the Python implementation should
-provide one canonical parse-and-analyze facade and reuse its result.
+The strongest current local-compute candidate is HTML analysis.
+`data/scraping/html_analysis.py` (`analyze_html_v1`) now parses each fetched
+HTML/XML document once under a 5 MB byte limit and DOM-complexity budget,
+deriving metadata, landmarks, and conservative/aggressive/reader text variants
+without mutating or re-parsing the DOM across access classification and
+orchestrator text extraction. Before considering Rust, any remaining repeated
+parse consumers (such as structured blocks and link discovery) should consume
+this same facade.
 
 ## Architecture work
 
@@ -145,15 +148,21 @@ content, never real company data committed to the repository.
 
 ### 3. Overlap independent pipeline phases
 
-External research can begin after the homepage and initial company context are
-available. It does not need to wait for every first-party page. Early
-extraction can also overlap later page retrieval when the checkpoint contract
-can prove all required inputs completed before downstream synthesis.
+Keyless `primr prep` collection now overlaps DNS reconnaissance and SEC XBRL
+disclosed-figures retrieval concurrently with primary website scraping while
+preserving `disable_model_calls()` via `submit_with_model_policy` and recording
+body-free `phase_durations_seconds` telemetry in `prep_manifest.json`.
+
+For full provider-backed runs, external research can begin after the homepage
+and initial company context are available. It does not need to wait for every
+first-party page. Early extraction can also overlap later page retrieval when
+the checkpoint contract can prove all required inputs completed before
+downstream synthesis.
 
 This should use the existing asyncio and thread-pool seams. It does not justify
 a workflow framework or another language.
 
-### 4. Parse HTML once
+### 4. Parse HTML once (v1 facade shipped for classification and text extraction)
 
 Introduce a versioned, immutable analysis result behind the existing Python
 public functions. A representative internal contract is:

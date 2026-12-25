@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from bs4 import CData, NavigableString, Tag
@@ -22,12 +23,18 @@ class SubtreeMetrics:
     link_text_length: int = 0
 
 
-def subtree_metrics(root: Tag) -> dict[int, SubtreeMetrics]:
+def subtree_metrics(
+    root: Tag,
+    *,
+    skip: Callable[[Tag], bool] | None = None,
+) -> dict[int, SubtreeMetrics]:
     """Use object identity, never Tag's recursive hash/equality operations.
 
     Text lengths match get_text(strip=True): stripped individual ordinary text
     nodes, without separators or comment/script/template string subclasses.
     Tag counts and link text include descendants, excluding the tag itself.
+    When ``skip`` is provided, matching child subtrees are ignored without
+    mutating ``root``.
     """
     metrics: dict[int, SubtreeMetrics] = {}
     stack: list[tuple[Tag, bool, int]] = [(root, False, 0)]
@@ -42,12 +49,14 @@ def subtree_metrics(root: Tag) -> dict[int, SubtreeMetrics]:
                 count += 1
                 if count > MAX_DOM_NODES:
                     raise ValueError("HTML structure exceeds extraction budget")
-                if isinstance(child, Tag):
+                if isinstance(child, Tag) and not (skip is not None and skip(child)):
                     stack.append((child, False, depth + 1))
             continue
         result = SubtreeMetrics()
         for child in tag.contents:
             if isinstance(child, Tag):
+                if skip is not None and skip(child):
+                    continue
                 item = metrics[id(child)]
                 result.text_length += item.text_length
                 result.paragraphs += item.paragraphs + (child.name == "p")

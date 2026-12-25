@@ -8,13 +8,10 @@ than merely receiving HTML.
 
 from __future__ import annotations
 
-import re
 from urllib.parse import urlparse
 
-from bs4 import BeautifulSoup
-
-from .content import extract_clean_text, extract_main_content
 from .detection import detect_soft_block
+from .html_analysis import HtmlAnalysis, analyze_html_v1
 from .models import PageAccessAssessment, PageAccessState, RenderSnapshotComparison
 from .page_snapshots import (
     CHALLENGE_SCRIPT_MARKERS,
@@ -33,35 +30,6 @@ _PAGE_KIND_MARKERS: dict[str, tuple[str, ...]] = {
     "products": ("products", "shop", "collection", "category", "featured"),
     "support": ("support", "help", "faq", "customer service"),
 }
-
-
-def _parse_html(raw_content: bytes) -> BeautifulSoup | None:
-    try:
-        html = raw_content.decode("utf-8", errors="ignore")
-    except Exception:
-        return None
-
-    try:
-        return BeautifulSoup(html, "html.parser")
-    except Exception:
-        return None
-
-
-def _score_text(text: str) -> int:
-    if not text:
-        return 0
-    sentences = len([s for s in text.split(".") if len(s.strip()) > 20])
-    paragraphs = max(1, len([line for line in text.splitlines() if len(line.strip()) > 60]))
-    return min(len(text), 20_000) + (sentences * 120) + (paragraphs * 80)
-
-
-def _best_visible_text(raw_content: bytes) -> str:
-    candidates = [
-        extract_main_content(raw_content) or "",
-        extract_clean_text(raw_content, mode="aggressive") or "",
-        extract_clean_text(raw_content, mode="conservative") or "",
-    ]
-    return max(candidates, key=_score_text).strip()
 
 
 def infer_page_kind(url: str) -> str:
@@ -99,6 +67,7 @@ def classify_page_access(
     final_url: str | None = None,
     expected_markers: list[str] | None = None,
     render_snapshot: RenderSnapshotComparison | None = None,
+    analysis: HtmlAnalysis | None = None,
 ) -> PageAccessAssessment:
     """
     Classify whether fetched content is likely a real page or a challenge shell.
@@ -124,12 +93,11 @@ def classify_page_access(
     snapshot_positive = bool(
         render_snapshot and render_snapshot.state in {"cleared_challenge", "stable_real_page"}
     )
-    soup = _parse_html(raw_content)
-    html = raw_content.decode("utf-8", errors="ignore")
-    html_lower = html.lower()
-    title = soup.title.get_text(" ", strip=True) if soup and soup.title else None
+    page_analysis = analysis or analyze_html_v1(raw_content, base_url=final_url or url)
+    html_lower = page_analysis.html_lower
+    title = page_analysis.title
     title_lower = (title or "").lower()
-    visible_text = _best_visible_text(raw_content)
+    visible_text = page_analysis.best_visible_text
     visible_lower = visible_text.lower()
     snapshot_visible_len = render_snapshot.final_text_length if render_snapshot else 0
     visible_len = max(len(visible_text), snapshot_visible_len)
@@ -154,27 +122,13 @@ def classify_page_access(
         if marker in html_lower and marker not in matched_challenge
     )
 
-    landmarks: list[str] = []
-    if soup:
-        if soup.find("main"):
-            landmarks.append("main")
-        if soup.find("article"):
-            landmarks.append("article")
-        if soup.find("nav"):
-            landmarks.append("nav")
-        if soup.find("header"):
-            landmarks.append("header")
-        if soup.find("footer"):
-            landmarks.append("footer")
-        if soup.find("script", attrs={"type": re.compile(r"application/ld\+json", re.I)}):
-            landmarks.append("json_ld")
-
-    link_count = len(soup.find_all("a")) if soup else 0
-    button_count = len(soup.find_all("button")) if soup else 0
-    heading_count = len(soup.find_all(re.compile("^h[1-6]$"))) if soup else 0
-    paragraph_count = len(soup.find_all("p")) if soup else 0
-    script_count = len(soup.find_all("script")) if soup else 0
-    iframe_count = len(soup.find_all("iframe")) if soup else 0
+    landmarks = list(page_analysis.landmarks)
+    link_count = page_analysis.link_count
+    button_count = page_analysis.button_count
+    heading_count = page_analysis.heading_count
+    paragraph_count = page_analysis.paragraph_count
+    script_count = page_analysis.script_count
+    iframe_count = page_analysis.iframe_count
 
     evidence: list[str] = []
     if blocked and blocked_reason:

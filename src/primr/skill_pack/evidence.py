@@ -164,4 +164,12 @@ def _collect_hiring(
     return None
 
 
-__all__ = ["collect_evidence"]
+_UNPATCHED_COLLECT_EVIDENCE = collect_evidence
+
+
+def is_default_collector() -> bool:
+    """Return True when ``collect_evidence`` has not been monkeypatched."""
+    return collect_evidence is _UNPATCHED_COLLECT_EVIDENCE
+
+
+__all__ = ["collect_evidence", "is_default_collector"]

@@ -630,3 +630,67 @@ def test_empty_prep_reports_redirect_loop_and_generic_empty(tmp_path, monkeypatc
     assert empty_manifest["coverage"]["source_classes"]["first_party_pages"]["state"] == (
         "queried and empty"
     )
+
+
+def test_prep_overlaps_scrape_recon_and_regulatory_with_model_policy(tmp_path, monkeypatch):
+    import threading
+
+    from primr.data.disclosed_figures import DisclosedFiguresResult
+    from primr.utils.model_policy import ModelCallsDisabledError, require_model_calls_allowed
+
+    overlap_barrier = threading.Barrier(3, timeout=3.0)
+    thread_ids: dict[str, int] = {}
+    corpus = {"https://acme.example/about": "Acme builds precision telemetry."}
+
+    monkeypatch.setattr(
+        "primr.utils.validators.validate_url_for_request",
+        lambda url: (True, "https://acme.example", None),
+    )
+
+    def fake_fetch(**_kwargs):
+        thread_ids["scrape"] = threading.get_ident()
+        with pytest.raises(ModelCallsDisabledError):
+            require_model_calls_allowed("scrape")
+        overlap_barrier.wait()
+        return corpus
+
+    def fake_recon(company_url, working_dir):
+        thread_ids["recon"] = threading.get_ident()
+        with pytest.raises(ModelCallsDisabledError):
+            require_model_calls_allowed("recon")
+        overlap_barrier.wait()
+        out = Path(working_dir) / "_recon_context.txt"
+        out.write_text("SPF and MX records", encoding="utf-8")
+        return str(out)
+
+    def fake_hiring(company_name, company_url, working_dir, *, corpus=None, career_urls=None):
+        assert corpus == {"https://acme.example/about": "Acme builds precision telemetry."}
+        with pytest.raises(ModelCallsDisabledError):
+            require_model_calls_allowed("hiring")
+        hiring_dir = Path(working_dir) / "_hiring"
+        hiring_dir.mkdir(exist_ok=True)
+        hiring_md = hiring_dir / "hiring_signals.md"
+        hiring_md.write_text("# Hiring\n", encoding="utf-8")
+        return str(hiring_md)
+
+    def fake_disclosed(company_name, website):
+        thread_ids["regulatory"] = threading.get_ident()
+        with pytest.raises(ModelCallsDisabledError):
+            require_model_calls_allowed("regulatory")
+        overlap_barrier.wait()
+        return DisclosedFiguresResult(status="not_applicable", reason="private")
+
+    monkeypatch.setattr("primr.data.scrape.fetch_web_content", fake_fetch)
+    monkeypatch.setattr("primr.skill_pack.evidence._collect_recon", fake_recon)
+    monkeypatch.setattr("primr.skill_pack.evidence._collect_hiring", fake_hiring)
+    monkeypatch.setattr("primr.data.disclosed_figures.collect_disclosed_figures", fake_disclosed)
+
+    result = collect_evidence_bundle("Acme Corp", "https://acme.example", output_root=tmp_path)
+    assert result.status == "completed"
+    assert result.recon_collected is True
+    assert len(set(thread_ids.values())) == 3
+
+    manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
+    timings = manifest["execution"]["phase_durations_seconds"]
+    assert set(timings) == {"scrape", "recon", "hiring", "regulatory", "total_collection"}
+    assert all(isinstance(value, float) and value >= 0.0 for value in timings.values())
