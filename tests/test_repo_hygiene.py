@@ -50,7 +50,7 @@ def test_no_disallowed_emoji_in_src_or_scripts() -> None:
 def test_no_non_reserved_example_co_urls() -> None:
     """Keep active docs, skills, and source on RFC 2606 example.com/example (#399)."""
     output = subprocess.run(
-        ["git", "ls-files", "src", "docs", "claude-code", ".agents", "agent-plugin"],
+        ["git", "ls-files", "src", "docs", "claude-code", ".claude", ".agents", "agent-plugin"],
         cwd=ROOT,
         check=True,
         capture_output=True,
