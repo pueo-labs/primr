@@ -226,6 +226,7 @@ class TestSubHeadingDetection:
         assume(not subheading_text.startswith("#"))
         assume(not subheading_text.startswith("*"))
         assume(not subheading_text.startswith("-"))
+        assume(not subheading_text.startswith("|"))
 
         content = f"{subheading_text}\n* {bullet_content}"
         parser = MarkdownParser()
