@@ -660,7 +660,7 @@ class PipelineRunner:
 
             # Load report
             loader = ReportLoader()
-            report = loader.load(report_path)
+            report = loader.load_report_from_path(Path(report_path))
 
             if not report:
                 logger.warning(f"Could not load report for QA: {report_path}")
@@ -673,10 +673,10 @@ class PipelineRunner:
             return {
                 "overall_score": analysis.overall_score,
                 "category_scores": {
-                    "completeness": analysis.completeness_score,
-                    "accuracy": analysis.accuracy_score,
-                    "clarity": analysis.clarity_score,
-                    "actionability": analysis.actionability_score,
+                    "completeness": analysis.completeness_check.score,
+                    "citation_accuracy": analysis.citation_check.score,
+                    "logical_consistency": analysis.logic_check.score,
+                    "confidence": analysis.confidence_assessment.overall_confidence,
                 },
                 "issues_count": len(analysis.issues),
             }

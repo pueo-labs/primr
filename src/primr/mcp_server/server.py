@@ -107,6 +107,8 @@ class PrimrMCPServer:
         self.log_level = log_level
         self.allow_plaintext = allow_plaintext
         self.require_auth = require_auth
+        self._skip_background_tasks = False
+        self._a2a_enabled = False
 
         # Initialize components
         # Construction must not read controller state before this process owns
@@ -634,13 +636,13 @@ class PrimrMCPServer:
         )
 
         # Run with uvicorn
-        config = uvicorn.Config(
+        uvicorn_config = uvicorn.Config(
             app,
             host=self.host,
             port=self.port,
             log_level=self.log_level.lower(),
         )
-        server = uvicorn.Server(config)
+        server = uvicorn.Server(uvicorn_config)
 
         # Run server with shutdown handling
         await server.serve()

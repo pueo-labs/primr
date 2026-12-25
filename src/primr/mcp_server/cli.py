@@ -10,7 +10,7 @@ import argparse
 import asyncio
 import sys
 
-from primr.mcp_server.server import create_mcp_server
+from primr.mcp_server.server import TransportType, create_mcp_server
 
 
 def main() -> None:
@@ -116,7 +116,7 @@ Authentication (HTTP mode):
     args = parser.parse_args()
 
     # Determine transport
-    transport = "streamable-http" if args.http else "stdio"
+    transport: TransportType = "streamable-http" if args.http else "stdio"
 
     # Create and run server
     server = create_mcp_server(

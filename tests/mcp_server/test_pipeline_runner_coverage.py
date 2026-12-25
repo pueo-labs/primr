@@ -1058,3 +1058,50 @@ class TestSaveReportAndManifest:
         with patch("primr.qa.report_loader.ReportLoader", side_effect=RuntimeError("x")):
             result = await runner._run_qa("/nonexistent/report.md")
         assert result is None
+
+    @pytest.mark.asyncio
+    async def test_run_qa_loads_report_and_maps_real_analysis_scores(self, runner, tmp_path):
+        from datetime import datetime
+
+        from primr.qa.models import (
+            CitationCheckResult,
+            ClassifiedIssue,
+            CompletenessCheckResult,
+            ConfidenceAssessment,
+            IssueType,
+            LogicCheckResult,
+            QAAnalysis,
+            Severity,
+        )
+
+        report = tmp_path / "Acme_Strategic_Overview.md"
+        report.write_text("# Acme\n\n## Executive Summary\n\nBody text.\n", encoding="utf-8")
+        analysis = QAAnalysis(
+            overall_score=87,
+            section_scores={"Executive Summary": 87},
+            citation_check=CitationCheckResult(5, 5, [], [], 84),
+            logic_check=LogicCheckResult([], [], 82),
+            completeness_check=CompletenessCheckResult(["Executive Summary"], [], [], 91),
+            confidence_assessment=ConfidenceAssessment({"Executive Summary": 78}, 78),
+            issues=[
+                ClassifiedIssue(
+                    IssueType.COMPLETENESS, Severity.LOW, "Executive Summary", "Add table", "L1"
+                )
+            ],
+            timestamp=datetime.now(),
+            model_used="test",
+        )
+        with patch("primr.qa.analyzer.QAAnalyzer") as MockAnalyzer:
+            MockAnalyzer.return_value.analyze_report.return_value = analysis
+            result = await runner._run_qa(str(report))
+
+        assert result == {
+            "overall_score": 87,
+            "category_scores": {
+                "completeness": 91,
+                "citation_accuracy": 84,
+                "logical_consistency": 82,
+                "confidence": 78,
+            },
+            "issues_count": 1,
+        }

@@ -38,7 +38,7 @@ class IssueClassifier:
         Returns:
             Dictionary mapping classification keys to issue lists
         """
-        classification = {
+        classification: dict[str, list[ClassifiedIssue]] = {
             "critical": [],
             "high": [],
             "medium": [],

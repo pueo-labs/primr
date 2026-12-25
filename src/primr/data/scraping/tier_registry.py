@@ -153,11 +153,13 @@ def get_available_tiers() -> list[ScrapeTier]:
             elif tier.requires == "playwright":
                 if not sync_browser_runtime_supported():
                     continue
-                from playwright.sync_api import sync_playwright
+                from playwright.sync_api import sync_playwright  # noqa: F401
             elif tier.requires == "patchright":
                 if not sync_browser_runtime_supported():
                     continue
-                from patchright.sync_api import sync_playwright  # noqa: F401
+                from patchright.sync_api import (  # noqa: F401
+                    sync_playwright as patchright_sync_playwright,
+                )
             elif tier.requires == "DrissionPage":
                 from DrissionPage import ChromiumPage  # noqa: F401
 

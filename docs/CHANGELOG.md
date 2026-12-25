@@ -7,7 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Fix `PipelineRunner._run_qa` in `src/primr/mcp_server/pipeline_runner.py` to
+  call `ReportLoader.load_report_from_path(Path(report_path))` and read actual
+  `QAAnalysis` fields (`completeness_check.score`, `citation_check.score`,
+  `logic_check.score`, `confidence_assessment.overall_confidence`), plus convert
+  `TraceLogger(output_dir=Path(output_dir))` in
+  `src/primr/data/scraping/vertical_slice.py` and avoid shadowing `AuthConfig`
+  with `uvicorn.Config` in `src/primr/mcp_server/server.py`.
+
 ### Changed
+
+- Remove 38 `ignore_errors = True` overrides from `mypy.ini` (bringing 524 of
+  531 source files under active type checking) after adding explicit type
+  annotations across MCP, QA, AI, scraping, core, and output modules.
 
 - Upgrade `cryptography` from `50.0.2` to `51.0.1` in `uv.lock` and regenerate
   both container requirement lock exports (`deploy/runtime-requirements.lock`

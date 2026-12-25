@@ -8,6 +8,7 @@ and cognitive load management.
 from typing import Any
 
 from docx import Document
+from docx.document import Document as DocxDocument
 from docx.enum.text import WD_PARAGRAPH_ALIGNMENT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
@@ -93,7 +94,7 @@ class DocumentBuilder:
             processed_sections[key] = result.transformed_content
         self.sections = processed_sections
 
-    def build(self) -> Document:
+    def build(self) -> DocxDocument:
         """
         Build the complete document.
 

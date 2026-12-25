@@ -333,7 +333,7 @@ class ScrapeOrchestrator:
             self.rate_limiter.acquire(host_state.host)
             try:
                 with self._browser_execution_env(host_state, tier.name, headed=True):
-                    retry_result = tier.scrape_fn(url, timeout)
+                    retry_result = tier.scrape_fn(url, max(1, int(timeout)))
             finally:
                 self.rate_limiter.release(host_state.host)
         except Exception as e:
@@ -552,7 +552,7 @@ class ScrapeOrchestrator:
 
         tier_attempts = 0
         consecutive_failures = 0
-        last_error_type = None
+        last_error_type: str | None = None
 
         for tier in tiers_to_try:
             # Check max page time - allow sufficient time for quality content
@@ -605,7 +605,7 @@ class ScrapeOrchestrator:
 
                 try:
                     with self._browser_execution_env(host_state, tier.name):
-                        tier_result = tier.scrape_fn(url, effective_timeout)
+                        tier_result = tier.scrape_fn(url, max(1, int(effective_timeout)))
 
                     if tier_result.attempts:
                         all_attempts.extend(tier_result.attempts)
@@ -663,7 +663,7 @@ class ScrapeOrchestrator:
                     consecutive_failures += 1
                 else:
                     consecutive_failures = 1
-                    last_error_type = _ek
+                    last_error_type = str(_ek) if _ek is not None else None
 
                 # Check if it's a hard block (stop escalation)
                 if tier_result.error_type == ErrorType.HARD_BLOCK:

@@ -34,6 +34,8 @@ from typing import Any
 from primr.ai import genai_factory as _gf
 from primr.utils.model_policy import require_model_calls_allowed
 
+genai: Any
+_FALLBACK_CLIENT_CLASS: Any = None
 try:
     from google import genai as _google_genai
 
@@ -46,12 +48,10 @@ except Exception as import_error:
             def __init__(self, *_args: Any, **_kwargs: Any) -> None:
                 raise RuntimeError("google.genai is unavailable")
 
-    _google_genai = _GenAIUnavailable()
+    genai = _GenAIUnavailable()
     _FALLBACK_CLIENT_CLASS = _GenAIUnavailable.Client
 else:
-    _FALLBACK_CLIENT_CLASS = None
-
-genai = _google_genai
+    genai = _google_genai
 
 # Suppress the experimental API warning from the Genai SDK
 warnings.filterwarnings("ignore", message=".*experimental.*", module="google.genai")
@@ -455,7 +455,7 @@ class DeepResearchClient:
 
         # Reset phase tracking for clean progress display
         self._last_phase = None
-        self._last_progress_time = 0
+        self._last_progress_time: float = 0.0
 
         try:
             # Start the research task
@@ -2403,7 +2403,7 @@ Preserve confidence labels, citations, and epistemic discipline.""",
         current_delay = self.SECTION_WRITE_DELAY
         target_pages = max(1, target_pages)
 
-        written_sections: list[dict[str, str]] = []
+        written_sections: list[dict[str, Any]] = []
         all_citations: list[dict[str, str]] = []
         total_search_queries = 0
         base_interaction_id = ""
@@ -2752,7 +2752,7 @@ Preserve confidence labels, citations, and epistemic discipline.""",
         section: dict,
         company_name: str,
         research_dossier: str,
-        previous_sections: list[dict[str, str]],
+        previous_sections: list[dict[str, Any]],
         stage1_context: str | None = None,
         section_index: int = 0,
         total_sections: int = 1,

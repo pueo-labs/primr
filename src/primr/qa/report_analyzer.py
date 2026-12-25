@@ -390,7 +390,7 @@ class ReportAnalyzer:
         subsections = re.findall(r"^###\s+(.+)$", self.content, re.MULTILINE)
 
         # Check for duplicate section titles (case-insensitive)
-        section_counts = {}
+        section_counts: dict[str, int] = {}
         for section in sections:
             section_lower = section.lower().strip()
             section_counts[section_lower] = section_counts.get(section_lower, 0) + 1
