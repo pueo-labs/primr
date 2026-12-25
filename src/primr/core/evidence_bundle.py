@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -125,9 +126,7 @@ def _assemble_evidence_bundle(
     from primr.data.scrape import fetch_web_content
 
     collection_started = time.monotonic()
-    use_split_evidence = evidence_module.collect_evidence is getattr(
-        evidence_module, "_UNPATCHED_COLLECT_EVIDENCE", None
-    )
+    use_split_evidence = bool(getattr(evidence_module, "is_default_collector", lambda: False)())
     recon_duration_s = 0.0
     hiring_duration_s = 0.0
 
@@ -170,14 +169,10 @@ def _assemble_evidence_bundle(
         except BaseException:
             # Drain concurrent workers before TemporaryDirectory removes bundle_dir.
             if recon_future is not None:
-                try:
+                with contextlib.suppress(Exception):
                     recon_future.result()
-                except Exception:
-                    pass
-            try:
+            with contextlib.suppress(Exception):
                 disclosed_future.result()
-            except Exception:
-                pass
             raise
 
         if use_split_evidence:
