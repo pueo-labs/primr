@@ -52,7 +52,7 @@ normal estimate and approval discipline.
 Use Primr Zero when the user wants substantial Primr research without explicit
 provider-spend intent:
 
-- "Run Primr on ExampleCo" / "primr ExampleCo https://example.co"
+- "Run Primr on ExampleCo" / "primr ExampleCo https://example.com"
 - "Build me the full strategic dossier for ExampleCo"
 - "Use this repository to research ExampleCo"
 - "Build the fullest dossier you can for $0 using my existing agent plan"

@@ -39,7 +39,7 @@ and discoverable on `PATH` for the MCP server to start.
 Then ask Claude:
 
 ```text
-primr "ExampleCo" https://example.co
+primr "ExampleCo" https://example.com
 ```
 
 That bare request defaults to Primr Zero. Claude runs `primr prep` internally
@@ -84,7 +84,7 @@ Destination: ~/.claude/skills/primr-zero/
 Then run:
 
 ```bash
-primr prep "ExampleCo" https://example.co --dry-run
+primr prep "ExampleCo" https://example.com --dry-run
 ```
 
 The dry run must report `$0.00`, zero model calls, and no host-plan use during

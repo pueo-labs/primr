@@ -119,7 +119,7 @@ The agent should list the Primr tools discovered via MCP `tools/list`.
 ### Test a research workflow
 
 ```
-Can you estimate the cost of researching ExampleCo at https://example.co?
+Can you estimate the cost of researching ExampleCo at https://example.com?
 ```
 
 The agent should call `estimate_run` and return the cost estimate.
@@ -127,7 +127,7 @@ The agent should call `estimate_run` and return the cost estimate.
 ### Test the full lifecycle
 
 ```
-Research ExampleCo at https://example.co for me.
+Research ExampleCo at https://example.com for me.
 ```
 
 The agent should:

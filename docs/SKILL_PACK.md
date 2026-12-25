@@ -7,7 +7,7 @@ This guide covers the planning architecture, input layer, operator curation surf
 ## Quick start
 
 ```bash
-primr skills "ExampleCo" https://example.co
+primr skills "ExampleCo" https://example.com
 # default: 5 roles x 3 skills, ~$0.30, 60-120s
 # emits:
 #   output/ExampleCo_Skills_Pack_<YYYYMMDD>/roles/<slug>/SKILL.md      (Claude tree)
