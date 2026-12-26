@@ -617,8 +617,13 @@ def run_scraper_stats() -> int:
     return 0
 
 
-def _check_transport_security(all_passed: bool, warnings_count: int) -> tuple[bool, int]:
-    """Report offline OpenSSL PQ hybrid capability and active provider TLS profile."""
+def _check_transport_security(
+    all_passed: bool,
+    warnings_count: int,
+    *,
+    show_default: bool = True,
+) -> tuple[bool, int]:
+    """Check offline OpenSSL PQ capability and active provider TLS profile."""
     from primr.utils.pq_transport import PQTransportPolicy, inspect_runtime_tls_capabilities
 
     try:
@@ -627,31 +632,27 @@ def _check_transport_security(all_passed: bool, warnings_count: int) -> tuple[bo
         console.error(f"Invalid transport TLS profile: {exc}")
         return False, warnings_count
 
-    groups = ", ".join(caps.default_pq_hybrid_groups) or "none"
     if caps.active_provider_policy is PQTransportPolicy.STRICT_PQ:
         if caps.pq_enforcement_supported:
-            console.ok(f"Provider TLS profile: strict-pq ({groups}; {caps.openssl_version})")
+            console.ok("Provider TLS profile: strict-pq (ML-KEM hybrid)")
         else:
-            console.error(
-                f"Provider TLS profile: strict-pq unsupported on {caps.openssl_version} "
-                f"(Python {caps.python_version})"
-            )
+            console.error(f"Provider TLS profile: strict-pq unsupported ({caps.openssl_version})")
             all_passed = False
+    elif not show_default:
+        return all_passed, warnings_count
     elif caps.pq_enforcement_supported:
-        console.ok(
-            f"Provider TLS profile: default (runtime supports strict-pq via {groups}; "
-            f"{caps.openssl_version})"
-        )
+        console.ok("Provider TLS profile: default (strict-pq capable)")
     else:
-        console.info(
-            "Provider TLS profile: default "
-            f"(strict-pq requires OpenSSL 3.5+ ML-KEM groups; running {caps.openssl_version})"
-        )
+        console.info("Provider TLS profile: default (no OpenSSL ML-KEM)")
 
-    console.info(
-        "Public scraping remains decoupled from strict-pq; TLS hybrid KEX does not "
-        "establish PQ certificate auth."
-    )
+    if console.verbose:
+        groups = ", ".join(caps.default_pq_hybrid_groups) or "none"
+        console.wrapped(f"PQ hybrid groups: {groups} ({caps.openssl_version})", indent="  ")
+        console.wrapped(
+            "Public scraping stays decoupled from strict-pq; "
+            "TLS hybrid KEX does not establish PQ certificate auth.",
+            indent="  ",
+        )
     return all_passed, warnings_count
 
 
@@ -675,9 +676,12 @@ def run_doctor(*, fix: bool = False) -> int:
     console.step("Configuration")
     all_passed, warnings_count = _check_api_keys(all_passed, warnings_count)
     warnings_count = _check_key_shadowing(warnings_count)
-
-    console.step("Transport Security")
-    all_passed, warnings_count = _check_transport_security(all_passed, warnings_count)
+    all_passed, warnings_count = _check_transport_security(
+        all_passed,
+        warnings_count,
+        show_default=console.verbose
+        or bool(os.environ.get("PRIMR_PROVIDER_TLS_PROFILE", "").strip()),
+    )
 
     if _search_probe_configured():
         console.step("Connectivity")

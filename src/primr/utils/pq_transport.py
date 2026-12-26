@@ -322,12 +322,25 @@ def inspect_runtime_tls_capabilities(
 ) -> RuntimeTLSCapabilities:
     """Inspect local Python/OpenSSL hybrid PQ capabilities with zero network I/O."""
     active_policy = policy if policy is not None else get_provider_tls_policy()
-    ctx = ssl.create_default_context()
+    py_ver = ".".join(str(part) for part in sys.version_info[:3])
+    supports_group_introspection = hasattr(ssl.SSLSocket, "group")
+    try:
+        ctx = ssl.create_default_context()
+    except ssl.SSLError:
+        return RuntimeTLSCapabilities(
+            python_version=py_ver,
+            openssl_version=ssl.OPENSSL_VERSION,
+            supports_set_groups=False,
+            supports_get_groups=False,
+            supports_negotiated_group_introspection=supports_group_introspection,
+            default_pq_hybrid_groups=(),
+            pq_enforcement_supported=False,
+            active_provider_policy=active_policy,
+        )
     set_groups_fn = getattr(ctx, "set_groups", None)
     get_groups_fn = getattr(ctx, "get_groups", None)
     supports_set_groups = callable(set_groups_fn)
     supports_get_groups = callable(get_groups_fn)
-    supports_group_introspection = hasattr(ssl.SSLSocket, "group")
 
     default_groups: list[str] = []
     if supports_get_groups and callable(get_groups_fn):
@@ -347,7 +360,7 @@ def inspect_runtime_tls_capabilities(
     )
 
     return RuntimeTLSCapabilities(
-        python_version=".".join(str(part) for part in sys.version_info[:3]),
+        python_version=py_ver,
         openssl_version=ssl.OPENSSL_VERSION,
         supports_set_groups=supports_set_groups,
         supports_get_groups=supports_get_groups,

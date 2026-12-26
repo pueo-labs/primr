@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import ssl
+import sys
 import threading
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -448,25 +449,30 @@ class TestProviderAndBoundaryWiring:
     ) -> None:
         monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
         provider = AnthropicProvider()
+        anthropic_cls = MagicMock()
+        fake_anthropic = SimpleNamespace(
+            Anthropic=anthropic_cls,
+            DefaultHttpxClient=httpx2.Client,
+        )
 
-        with patch("anthropic.Anthropic") as anthropic_cls:
+        with patch.dict(sys.modules, {"anthropic": fake_anthropic}):
             provider._get_client()
-        assert "http_client" not in anthropic_cls.call_args.kwargs
+            assert "http_client" not in anthropic_cls.call_args.kwargs
 
-        provider._client = None
-        monkeypatch.setenv(PROVIDER_TLS_PROFILE_ENV, "strict-pq")
-        if not inspect_runtime_tls_capabilities().pq_enforcement_supported:
-            with pytest.raises(PQTransportPolicyError):
-                provider._get_client()
-            return
+            provider._client = None
+            anthropic_cls.reset_mock()
+            monkeypatch.setenv(PROVIDER_TLS_PROFILE_ENV, "strict-pq")
+            if not inspect_runtime_tls_capabilities().pq_enforcement_supported:
+                with pytest.raises(PQTransportPolicyError):
+                    provider._get_client()
+                return
 
-        with patch("anthropic.Anthropic") as anthropic_cls:
             provider._get_client()
-        http_client = anthropic_cls.call_args.kwargs["http_client"]
-        try:
-            assert isinstance(http_client._transport, PQEnforcingSyncTransport)
-        finally:
-            http_client.close()
+            http_client = anthropic_cls.call_args.kwargs["http_client"]
+            try:
+                assert isinstance(http_client._transport, PQEnforcingSyncTransport)
+            finally:
+                http_client.close()
 
     def test_genai_factory_wires_strict_pq_client(self, monkeypatch: pytest.MonkeyPatch) -> None:
         default_opts = default_genai_http_options()
@@ -531,7 +537,14 @@ class TestProviderAndBoundaryWiring:
     ) -> None:
         monkeypatch.setattr("primr.config.config.OUTPUT_DIR", str(tmp_path))
 
-        all_passed, warnings = cli_doctor._check_transport_security(True, 0)
+        all_passed_quiet, warnings_quiet = cli_doctor._check_transport_security(
+            True, 0, show_default=False
+        )
+        assert all_passed_quiet is True
+        assert warnings_quiet == 0
+        assert capsys.readouterr().out == ""
+
+        all_passed, warnings = cli_doctor._check_transport_security(True, 0, show_default=True)
         assert all_passed is True
         assert warnings == 0
         out = capsys.readouterr().out
