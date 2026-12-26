@@ -15,12 +15,6 @@ from typing import Any
 from urllib.parse import urlparse
 
 import primr.data.scraping as scraping_pkg
-from primr.data.scraping import (
-    ErrorType,
-    PageAccessState,
-    ScrapeOrchestrator,
-    ScrapeResult,
-)
 from primr.utils.files import get_safe_path, sanitize_filename
 from primr.utils.model_policy import submit_with_model_policy
 
@@ -126,7 +120,7 @@ def append_scrape_trace(trace_file: str | None, status: str, url: str, detail: s
         logger.warning(f"Failed to write scrape trace: {e}")
 
 
-def format_failure_detail(result: ScrapeResult) -> str:
+def format_failure_detail(result: scraping_pkg.ScrapeResult) -> str:
     """Extract a readable failure reason when ``result.error`` is empty."""
     if result.error:
         return result.error
@@ -212,12 +206,12 @@ def persist_selected_links_manifest(
 
 
 def evaluate_homepage_access(
-    result: ScrapeResult,
+    result: scraping_pkg.ScrapeResult,
     *,
     website: str,
     company_name: str,
     append_trace: Callable[[str, str, str], None],
-) -> tuple[ScrapeResult, bool, str | None, str | None]:
+) -> tuple[scraping_pkg.ScrapeResult, bool, str | None, str | None]:
     """Validate homepage content markers and classify page accessibility."""
     homepage_tier = result.tier if result.success else None
     homepage_recovery_reason: str | None = None
@@ -244,7 +238,7 @@ def evaluate_homepage_access(
             content_type=getattr(result, "content_type", None),
             expected_markers=expected_markers,
         )
-        if homepage_assessment.state != PageAccessState.SUCCESS:
+        if homepage_assessment.state != scraping_pkg.PageAccessState.SUCCESS:
             homepage_recovery_reason = homepage_assessment.reason or "Homepage blocked"
             append_trace(
                 "BLOCK",
@@ -252,14 +246,14 @@ def evaluate_homepage_access(
                 "homepage via orchestrator rejected: "
                 f"{homepage_assessment.state.value} ({homepage_assessment.reason or 'inconclusive'})",
             )
-            rejected = ScrapeResult(
+            rejected = scraping_pkg.ScrapeResult(
                 url=website,
                 success=False,
                 error=homepage_assessment.reason or "Homepage blocked",
                 error_type=(
-                    ErrorType.SOFT_BLOCK
-                    if homepage_assessment.state == PageAccessState.SOFT_BLOCK
-                    else ErrorType.SUCCESS_SIGNAL_FAILED
+                    scraping_pkg.ErrorType.SOFT_BLOCK
+                    if homepage_assessment.state == scraping_pkg.PageAccessState.SOFT_BLOCK
+                    else scraping_pkg.ErrorType.SUCCESS_SIGNAL_FAILED
                 ),
                 tier=result.tier,
                 access_assessment=homepage_assessment,
@@ -278,7 +272,7 @@ def evaluate_homepage_access(
 
 
 def resolve_homepage_html(
-    result: ScrapeResult,
+    result: scraping_pkg.ScrapeResult,
     homepage_access_ok: bool,
     homepage_tier: str | None,
     homepage_recovery_reason: str | None,
@@ -338,14 +332,20 @@ def seed_homepage_content(
     homepage_html: bytes,
     *,
     website: str,
-    result: ScrapeResult,
+    result: scraping_pkg.ScrapeResult,
     homepage_access_ok: bool,
     raw_folder: str | None,
     write_executor: ThreadPoolExecutor | None,
     normalize_url_fn: Callable[[str], str],
-) -> tuple[dict[str, ScrapeResult], list[tuple[str, bytes]], dict[str, Any], set[str], int]:
+) -> tuple[
+    dict[str, scraping_pkg.ScrapeResult],
+    list[tuple[str, bytes]],
+    dict[str, Any],
+    set[str],
+    int,
+]:
     """Seed initial scrape state and duplicate-content hashes with homepage output."""
-    scraped_results: dict[str, ScrapeResult] = {}
+    scraped_results: dict[str, scraping_pkg.ScrapeResult] = {}
     raw_pages: list[tuple[str, bytes]] = []
     structured_cache: dict[str, Any] = {}
     seen_content_hashes: set[str] = set()
@@ -353,7 +353,7 @@ def seed_homepage_content(
 
     homepage_normalized = normalize_url_fn(website)
     if homepage_access_ok and homepage_html:
-        scraped_results[homepage_normalized] = ScrapeResult(
+        scraped_results[homepage_normalized] = scraping_pkg.ScrapeResult(
             url=website,
             success=True,
             raw_content=homepage_html,
@@ -385,7 +385,9 @@ def seed_homepage_content(
     return scraped_results, raw_pages, structured_cache, seen_content_hashes, success_count
 
 
-def _scrape_one_page(page_url: str, orchestrator: ScrapeOrchestrator) -> tuple[ScrapeResult, float]:
+def _scrape_one_page(
+    page_url: str, orchestrator: scraping_pkg.ScrapeOrchestrator
+) -> tuple[scraping_pkg.ScrapeResult, float]:
     page_start = time.time()
     result = orchestrator.scrape_url(page_url)
     return result, time.time() - page_start
@@ -409,7 +411,7 @@ class ScrapePageProcessor:
         evaluate_pilot_fn: Callable[..., dict[str, Any]],
         abort_hint_fn: Callable[..., str],
         console_obj: Any,
-        scraped_results: dict[str, ScrapeResult],
+        scraped_results: dict[str, scraping_pkg.ScrapeResult],
         raw_pages: list[tuple[str, bytes]],
         structured_cache: dict[str, Any],
         seen_content_hashes: set[str],
@@ -488,7 +490,7 @@ class ScrapePageProcessor:
         return False
 
     def _record_success(
-        self, page_url: str, normalized: str, result: ScrapeResult, path: str
+        self, page_url: str, normalized: str, result: scraping_pkg.ScrapeResult, path: str
     ) -> None:
         text_for_hash = result.extracted_text or ""
         content_hash = (
@@ -534,7 +536,7 @@ class ScrapePageProcessor:
         self,
         page_url: str,
         normalized: str,
-        result: ScrapeResult,
+        result: scraping_pkg.ScrapeResult,
         page_elapsed: float,
     ) -> bool:
         """Process one completed page scrape and return True if pilot validation aborts."""
@@ -571,7 +573,7 @@ class ScrapePageProcessor:
     def run_pilot_and_concurrent_scrape(
         self,
         pages_to_scrape: list[str],
-        orchestrator: ScrapeOrchestrator,
+        orchestrator: scraping_pkg.ScrapeOrchestrator,
         attempted_urls: set[str],
     ) -> bool:
         """Run sequential pilot validation followed by bounded 3-worker concurrent scraping."""
