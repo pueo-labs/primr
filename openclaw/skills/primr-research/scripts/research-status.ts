@@ -66,7 +66,9 @@ function buildSummary(status: ResearchStatus): string {
     }
     
     case "cancelled":
-      return "Research job was cancelled. No charges incurred.";
+      return status.started_at
+        ? "Research cancelled after starting. Charges may have accrued. Check job usage and retained artifacts."
+        : "Research cancelled. Start and billing are unconfirmed. Check job usage and retained artifacts.";
     
     default:
       return `Unknown status: ${(status as ResearchStatus).status}`;
@@ -77,8 +79,8 @@ function buildSummary(status: ResearchStatus): string {
  * Detect if job is possibly stuck and suggest action.
  */
 function detectPossiblyStuck(status: ResearchStatus): string | undefined {
-  if (status.possibly_stuck) {
-    return "Job appears stuck. Consider cancelling with cancel_job and retrying.";
+  if (status.status === "in_progress" && status.possibly_stuck) {
+    return "Job appears stuck. Check job usage before deciding whether to cancel.";
   }
   
   // Additional heuristic: in_progress for >60 minutes without progress update
@@ -103,19 +105,19 @@ function getFailureAction(status: ResearchStatus): string | undefined {
   
   const error = status.error_message?.toLowerCase() || "";
   
-  if (error.includes("ssrf") || error.includes("blocked")) {
-    return "URL was blocked for security. Try using mode='deep' which uses external sources only.";
+  if (/ssrf|blocked|invalid[_ ]url|denied|refus|policy|forbidden/.test(error)) {
+    return "Stop. Respect the policy refusal. Do not retry or switch routes.";
   }
   
   if (error.includes("api") || error.includes("rate limit")) {
-    return "API error encountered. Wait a few minutes and retry, or check API key validity with 'doctor'.";
+    return "Check diagnostics and usage. Confirm approval and remaining budget before any retry.";
   }
   
   if (error.includes("timeout")) {
-    return "Request timed out. The target site may be slow or blocking requests. Try mode='deep'.";
+    return "Request timed out. Check the job state and usage before considering further work.";
   }
   
-  return "Check error details and consider retrying with different parameters.";
+  return "Stop and review the error and job usage.";
 }
 
 /**
@@ -148,7 +150,7 @@ function processStatus(input: string): void {
     } else if (failureAction) {
       output.action_required = failureAction;
     } else if (status.status === "completed") {
-      output.action_required = "Retrieve results with primr://output/latest or offer to run QA.";
+      output.action_required = "Use primr://output/artifacts/by_job/{job_id} for this job only. Confirm the ID first if missing.";
     }
     
     // Output to stdout (valid JSON only)

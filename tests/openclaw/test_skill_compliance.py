@@ -76,6 +76,9 @@ class TestSkillFrontmatterCompliance:
         """FR-2.2: metadata.openclaw.requires.env lists required env vars."""
         frontmatter, _ = parse_skill_file(skill_file)
 
+        if skill_file.parent.name == "primr-research":
+            assert "env" not in frontmatter["metadata"]["openclaw"]["requires"]
+            return
         env_vars = frontmatter["metadata"]["openclaw"]["requires"]["env"]
         assert isinstance(env_vars, list)
         assert len(env_vars) > 0
@@ -161,3 +164,15 @@ class TestPropertyBasedCompliance:
         body_lower = body.lower()
         assert "conceptual framework" in body_lower or "## conceptual" in body_lower
         assert "operational capabilities" in body_lower or "## operational" in body_lower
+
+
+@pytest.mark.parametrize(
+    "path", sorted((SKILLS_DIR.parents[1] / "claude-code/skills").glob("*/SKILL.md"))
+)
+def test_claude_metadata(path):
+    metadata, body = parse_skill_file(path)
+    assert metadata["name"] == path.parent.name
+    assert metadata["description"]
+    assert body
+    if path.parent.name == "company-brief":
+        assert metadata["argument-hint"] == '"Company Name" https://company.url'

@@ -22,33 +22,24 @@ ADAPTER_PATH = (
     / "scripts"
     / "research-status.ts"
 )
-TSX_COMMAND = ("npx", "--yes", "tsx")
+NODE = shutil.which("node")
 ADAPTER_TIMEOUT_SECONDS = int(os.getenv("PRIMR_TS_ADAPTER_TIMEOUT_SECONDS", "90"))
 
 
-def check_tsx_available() -> bool:
-    """Check if npx can resolve tsx before adapter tests run."""
-    if not shutil.which("npx"):
+def supports_typescript() -> bool:
+    if NODE is None:
         return False
-    try:
-        result = subprocess.run(
-            [*TSX_COMMAND, "--version"],
-            capture_output=True,
-            text=True,
+    return (
+        subprocess.run(
+            [NODE, "-e", "process.exit(process.features.typescript ? 0 : 1)"],
             timeout=ADAPTER_TIMEOUT_SECONDS,
-        )
-        return result.returncode == 0
-    except (subprocess.TimeoutExpired, FileNotFoundError, OSError):
-        return False
+        ).returncode
+        == 0
+    )
 
 
-# Check if the TypeScript runner is available
-TSX_AVAILABLE = check_tsx_available()
-
-# Skip all tests if npx is not available
 pytestmark = pytest.mark.skipif(
-    not TSX_AVAILABLE,
-    reason="tsx not available through npx - TypeScript adapter tests require Node.js/npx",
+    not supports_typescript(), reason="Requires Node with built-in TypeScript support"
 )
 
 
@@ -57,9 +48,9 @@ def run_adapter(input_json: str) -> tuple[str, str, int]:
 
     Returns (stdout, stderr, return_code).
     """
-    # Use npx tsx to run TypeScript directly.
+    assert NODE is not None
     result = subprocess.run(
-        [*TSX_COMMAND, str(ADAPTER_PATH), input_json],
+        [NODE, str(ADAPTER_PATH), input_json],
         capture_output=True,
         text=True,
         timeout=ADAPTER_TIMEOUT_SECONDS,
@@ -253,17 +244,22 @@ class TestPropertyBasedErrorHandling:
 class TestFailureActionSuggestions:
     """Test failure action suggestions."""
 
-    def test_ssrf_error_suggests_deep_mode(self) -> None:
-        """Failed with SSRF suggests deep mode."""
+    def test_ssrf_error_stops(self) -> None:
+        """Policy refusals take precedence over stale stuck flags."""
         input_json = json.dumps(
-            {"status": "failed", "error_message": "URL blocked: SSRF protection triggered"}
+            {
+                "status": "failed",
+                "error_message": "URL blocked: SSRF protection triggered",
+                "possibly_stuck": True,
+            }
         )
         stdout, _, code = run_adapter(input_json)
 
         assert code == 0
         output = json.loads(stdout)
         assert "action_required" in output
-        assert "deep" in output["action_required"].lower()
+        assert "stop" in output["action_required"].lower()
+        assert "deep" not in output["action_required"].lower()
 
     def test_api_error_suggests_retry(self) -> None:
         """Failed with API error suggests retry."""
@@ -277,3 +273,17 @@ class TestFailureActionSuggestions:
             "retry" in output["action_required"].lower()
             or "wait" in output["action_required"].lower()
         )
+
+
+@pytest.mark.parametrize("started", [False, True])
+def test_cancelled_does_not_infer_charges(started):
+    record = {"status": "cancelled", "artifacts": ["summary"], "possibly_stuck": True}
+    if started:
+        record["started_at"] = "2026-01-01T00:00:00Z"
+    stdout, _, code = run_adapter(json.dumps(record))
+    assert code == 0
+    result = json.loads(stdout)
+    assert "action_required" not in result
+    assert result["details"] == record
+    assert "No charges" not in result["summary"]
+    assert ("may have accrued" if started else "unconfirmed") in result["summary"]

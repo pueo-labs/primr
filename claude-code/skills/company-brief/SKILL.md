@@ -1,14 +1,14 @@
 ---
 name: company-brief
-description: Produce a primr-style strategic company brief using ONLY the host agent's own tools (web search, page fetch, shell DNS lookups) at subscription cost. No primr install, no API keys, no GPU. Use when the user wants a structured pre-discovery brief on a company but cannot or does not want to run the full primr pipeline. For the full pipeline (deeper scraping, 40+ sources, cross-validation, QA gates), use the primr skill instead.
-argument-hint: "Company Name" https://company.url
+description: Produce a primr-style strategic company brief using ONLY the host agent's own tools (web search, page fetch, shell DNS lookups) under the host plan. No primr install, no API keys, no GPU. Use when the user wants a structured pre-discovery brief on a company but cannot or does not want to run the full primr pipeline. For the full pipeline (deeper scraping, 40+ sources, cross-validation, QA gates), use the primr skill instead.
+argument-hint: '"Company Name" https://company.url'
 ---
 
 # company-brief: the primr method, no install required
 
-This skill encodes primr's research methodology so a capable agent host (Claude Code, Cursor, Copilot, or similar) can produce a useful subset of a primr brief using only its built-in tools. It costs the user nothing beyond their existing subscription. Expect a 2,000-5,000 word brief from 15-25 sources, taking roughly 10-25 minutes of agent time.
+This skill encodes primr's research methodology so a capable agent host (Claude Code, Cursor, Copilot, or similar) can produce a useful subset of a primr brief using only its built-in tools. Check host allowances first. Obtain explicit approval for the destination, data and maximum spend before any metered work. Stop on network policy or security refusals. Expect a 2,000-5,000 word brief from 15-25 sources, taking roughly 10-25 minutes of agent time.
 
-Be honest with the user about the trade: this is the lite method. The full primr pipeline does 9-tier adaptive scraping across ~50 pages, ATS-targeted hiring-signal extraction, research deepening, cross-validation, trust gates, and QA refinement. If the user wants that depth, point them to `pip install primr` (needs API keys) and the `primr` skill.
+Be honest with the user about the trade: this is the lite method. The full primr pipeline does 9-tier adaptive scraping across ~50 pages, ATS-targeted hiring-signal extraction, research deepening, cross-validation, trust gates, and QA refinement. If the user wants that depth, start with the keyless `primr-zero` skill. Provider-backed work requires separate approval.
 
 ## Ground rules (read first, apply throughout)
 

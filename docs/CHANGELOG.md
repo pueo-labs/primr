@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Correct the company-brief skill header and clarify the keyless Primr Zero
+  default. OpenClaw research guidance now stops at policy refusals, separates
+  paid approval from credentials and reports uncertain costs on cancellation.
+  Completed jobs direct readers to job-specific artifacts (#458).
+
 - Close remaining auxiliary confidential-provider HTTP/TLS bypasses (`#452`):
   add `create_provider_httpx_client` and `provider_aux_egress` in
   `src/primr/utils/pq_transport.py`, and route `primr init` key probes

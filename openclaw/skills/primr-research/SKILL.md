@@ -16,12 +16,6 @@ metadata:
 
         - primr-mcp
 
-      env:
-
-        - XAI_API_KEY
-
-        - GEMINI_API_KEY
-
       os:
 
         - linux
@@ -80,7 +74,9 @@ resources:
 
 
 
-This skill is a thin orchestrator over Primr MCP.
+Default to Primr Zero for a bare research request. Use the keyless evidence workflow and host allowance described by the primr-zero skill. If unavailable, stop and explain the missing capability. Do not silently switch to provider-backed research.
+
+The following MCP workflow is for explicitly requested provider runs. Before starting, confirm the provider, destination, data, and maximum spend. A configured key or estimate never grants permission. If the requested limit cannot be enforced, stop. Cancellation does not undo provider usage or delete existing artifacts. Report unknown usage as unknown and check the job-specific usage and artifact resources.
 
 
 
@@ -104,7 +100,7 @@ Research runs are async jobs. Start the run, then monitor status until terminal.
 
 - Use `scrape` for first-party reconnaissance.
 
-- Use `deep` when the site is blocked or low-signal.
+- Use `deep` only for an approved external-source scope. Never switch modes after a refusal.
 
 - Use `full` for the default strategic analysis workflow.
 
@@ -132,7 +128,7 @@ estimate_run(company_url="https://example.com", mode="full")
 
 
 
-After user approval, call `research_company` and pass the approved `max_estimated_cost_usd` when available, then monitor with `wait_for_status_change`, `check_jobs`, or `primr://research/status`. Do not assume the client session will stay attached for the entire run.
+After user approval, call `research_company` and pass the approved `max_estimated_cost_usd` and stop if unavailable, then monitor with `wait_for_status_change`, `check_jobs`, or `primr://research/status`. Do not assume the client session will stay attached for the entire run.
 
 
 
@@ -180,7 +176,7 @@ Read `primr://output/latest` only when the next step needs a report preview.
 
 - `job_in_progress`: report the existing run and monitor it instead of starting another.
 
-- `invalid_url` or `ssrf_blocked`: require a valid public URL, or consider `deep` mode.
+- `invalid_url` or `ssrf_blocked`: stop. Do not retry, switch modes or use another provider to reach a refused destination.
 
 - `rate_limit_exceeded`: wait for the retry window.
 
