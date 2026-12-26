@@ -80,19 +80,23 @@ steps:
 
     message: |
 
-      Research **$inputs.company_name**?
+      Research **$inputs.company_name** using the paid provider pipeline?
 
 
 
       Mode: $inputs.mode
 
-      Estimated cost: $$estimate_result.estimated_cost_usd
+      Estimated cost: $$estimate_result.estimated_cost_usd (cap: max_estimated_cost_usd)
 
       Estimated time: $estimate_result.estimated_time_minutes minutes
 
       URL: $inputs.company_url
 
 
+
+      Use `primr-zero` (`primr prep`) instead for keyless bare requests.
+
+      This pipeline incurs real API charges up to the approved estimate ceiling.
 
       Reply "approve $token" to proceed.
 
@@ -186,7 +190,33 @@ steps:
 
       Job ID: $research_result.job_id
 
-      Review the latest output and artifacts, then decide whether to run QA or generate a strategy.
+      Artifacts: primr://output/artifacts/by_job/$research_result.job_id
+
+      Usage and cost summary: primr://output/usage_summary/by_job/$research_result.job_id
+
+      Review this job's specific output and artifacts, then decide whether to run QA or generate a strategy.
+
+
+
+  - id: notify_cancelled
+
+    description: "Notify user of cancelled run and possible accrued charges"
+
+    type: message
+
+    condition: "$monitor_result.status == 'cancelled'"
+
+    content: |
+
+      Research cancelled for **$inputs.company_name**.
+
+
+
+      Job ID: $research_result.job_id
+
+      Cancellation after launch does not undo provider work or guarantee zero charges.
+
+      Check `primr://output/usage_summary/by_job/$research_result.job_id` for usage and `primr://output/artifacts/by_job/$research_result.job_id` for retained artifacts.
 
 
 
@@ -210,11 +240,11 @@ on_failure:
 
       Suggested next actions:
 
-      - Run `doctor`
+      - Stop immediately on policy, network, or SSRF refusals; never retry or switch modes or providers to reach a refused destination
 
-      - Check model API keys
+      - Check `primr://output/usage_summary/by_job/$research_result.job_id` and `primr://output/artifacts/by_job/$research_result.job_id` if a job was created
 
-      - Retry with a different mode if site access was the blocker
+      - Run `doctor` and check model API keys before considering any new run
 
 
 

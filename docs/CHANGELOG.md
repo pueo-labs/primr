@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Harden host-adapter and MCP status contracts (`#458`): align
+  `openclaw/skills/primr-research/scripts/research-status.ts` with real
+  `primr://research/status` fields (`stage_progress_percent`, `start_time`,
+  `output_paths`, `error_type`, `mode: "premium"`), interpolate job-scoped
+  artifact/usage resources on completion, treat `notify_cancelled` and
+  `on_failure` in `openclaw/workflows/research-pipeline.yaml` safely for
+  accrued cancellation charges and policy/SSRF refusals, add
+  `estimate_strategy` and `approval_token` rules to
+  `openclaw/skills/primr-strategy/SKILL.md`, align `claude-code/skills/primr/SKILL.md`
+  (and synced mirrors) to the current `~$1.14` base estimate and refusal
+  boundaries, and validate all shipped `SKILL.md` and plugin manifests.
 - Correct the company-brief skill header and clarify the keyless Primr Zero
   default. OpenClaw research guidance now stops at policy refusals, separates
   paid approval from credentials and reports uncertain costs on cancellation.

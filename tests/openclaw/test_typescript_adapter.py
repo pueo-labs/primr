@@ -287,3 +287,68 @@ def test_cancelled_does_not_infer_charges(started):
     assert result["details"] == record
     assert "No charges" not in result["summary"]
     assert ("may have accrued" if started else "unconfirmed") in result["summary"]
+
+
+def test_real_mcp_in_progress_schema_supported() -> None:
+    """Real primr://research/status fields (stage_progress_percent, start_time, premium) work."""
+    record = {
+        "status": "in_progress",
+        "job_id": "job-458",
+        "company_name": "Acme Corp",
+        "mode": "premium",
+        "current_stage": "writing",
+        "stage_progress_percent": 72,
+        "start_time": "2026-12-26T00:00:00Z",
+    }
+    stdout, _, code = run_adapter(json.dumps(record))
+    assert code == 0
+    output = json.loads(stdout)
+    assert "Acme Corp" in output["summary"]
+    assert "72%" in output["summary"]
+    assert "(writing)" in output["summary"]
+
+
+def test_real_mcp_completed_with_job_id_interpolates_resources() -> None:
+    """Completed payload with job_id directs to exact job-scoped artifact and usage resources."""
+    record = {
+        "status": "completed",
+        "job_id": "job-458",
+        "company_name": "Acme Corp",
+        "output_paths": ["output/acme/report.md", "output/acme/report.docx"],
+    }
+    stdout, _, code = run_adapter(json.dumps(record))
+    assert code == 0
+    output = json.loads(stdout)
+    assert "2 artifact(s)" in output["summary"]
+    assert "primr://output/artifacts/by_job/job-458" in output["action_required"]
+    assert "primr://output/usage_summary/by_job/job-458" in output["action_required"]
+
+
+def test_real_mcp_failed_error_type_ssrf_stops() -> None:
+    """Structured error_type SSRF/policy codes stop even when error_message is generic."""
+    record = {
+        "status": "failed",
+        "company_name": "Acme Corp",
+        "error_type": "ssrf_blocked",
+        "error_message": "Request could not complete",
+    }
+    stdout, _, code = run_adapter(json.dumps(record))
+    assert code == 0
+    output = json.loads(stdout)
+    assert "stop" in output["action_required"].lower()
+    assert "do not retry or switch routes" in output["action_required"].lower()
+
+
+def test_cancelled_with_real_mcp_start_time_reports_accrued_charges() -> None:
+    """Cancelled payload using real MCP start_time reports uncertain accrued charges."""
+    record = {
+        "status": "cancelled",
+        "job_id": "job-458",
+        "start_time": "2026-12-26T00:00:00Z",
+        "possibly_stuck": True,
+    }
+    stdout, _, code = run_adapter(json.dumps(record))
+    assert code == 0
+    output = json.loads(stdout)
+    assert "action_required" not in output
+    assert "may have accrued" in output["summary"]

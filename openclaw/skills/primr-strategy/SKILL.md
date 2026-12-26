@@ -34,6 +34,8 @@ mcp_server: primr
 
 tools:
 
+  - estimate_strategy
+
   - generate_strategy
 
   - run_qa
@@ -80,13 +82,13 @@ Read `primr://strategies/available` to confirm available strategy IDs, expected 
 
 
 
-Before `generate_strategy`, call `estimate_strategy`, tell the user it incurs real API cost, get explicit approval, and pass `max_estimated_cost_usd` when available. Then call `generate_strategy` with a concrete report path and strategy type.
+Before `generate_strategy`, call `estimate_strategy`, state that it incurs real API charges, get explicit user approval, and pass `max_estimated_cost_usd` plus `approval_token` when provided. A configured key or estimate never grants permission.
 
 
 
 ```text
 
-generate_strategy(report_path="output/exampleco/report.md", strategy_type="customer_experience", max_estimated_cost_usd=0.25)
+generate_strategy(report_path="output/exampleco/report.md", strategy_type="customer_experience", max_estimated_cost_usd=0.25, approval_token="<token>")
 
 ```
 
@@ -107,6 +109,8 @@ Offer `run_qa` on the generated strategy or source report when the user wants re
 - Verify the report exists before generation.
 
 - Ask for `platform` when generating `ai_strategy`.
+
+- Never bypass spend limits or switch routes after a policy or SSRF refusal.
 
 - Do not promise exact runtime or price from the skill text; Primr behavior can evolve.
 
