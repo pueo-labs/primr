@@ -441,7 +441,7 @@ class PathsConfig:
     working_dir: Path = field(init=False)
     logs_dir: Path = field(init=False)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         self.output_dir = self.project_root / "output"
         self.working_dir = self.project_root / "working"
         self.logs_dir = self.project_root / "logs"

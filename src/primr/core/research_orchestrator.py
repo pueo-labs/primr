@@ -55,7 +55,7 @@ class ResearchOrchestrator:
         )
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the orchestrator."""
         self._deep_research_client: DeepResearchClient | None = None
         logger.debug("Research orchestrator initialized")

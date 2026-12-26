@@ -146,7 +146,7 @@ class ContentExtractor:
         "trillion": "trillion",
     }
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the content extractor."""
         # Compile regex patterns
         self._money_pattern = re.compile(

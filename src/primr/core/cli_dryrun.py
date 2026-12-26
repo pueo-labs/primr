@@ -7,6 +7,8 @@ and the human table/recovery preview is skipped.
 
 from __future__ import annotations
 
+from typing import Any
+
 from primr.core.cli_contract import CLIConfig
 from primr.core.cli_labels import resolved_full_mode_label as _full_mode_label
 
@@ -90,7 +92,7 @@ def _dry_run_provider_errors(
 
 
 def _annotate_non_executable_full_estimate(
-    estimate,
+    estimate: Any,
     *,
     mode: str,
     provider_ready: bool | None = None,

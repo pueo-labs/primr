@@ -222,7 +222,7 @@ class MCPVersionRegistry:
     # Minimum supported version (for backward compatibility)
     MIN_SUPPORTED_VERSION = SemanticVersion(1, 0, 0)
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the version registry."""
         self._tool_metadata: dict[str, ToolSchemaMetadata] = {}
         self._version_history: list[VersionHistoryEntry] = []

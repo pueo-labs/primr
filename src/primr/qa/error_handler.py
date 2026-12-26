@@ -106,9 +106,9 @@ class QARetryHandler:
 def with_retry(
     max_retries: int = 3,
     base_delay: float = 1.0,
-    retryable_exceptions: tuple = (Exception,),
+    retryable_exceptions: tuple[type[BaseException], ...] = (Exception,),
     operation_name: str | None = None,
-):
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """
     Decorator for adding retry logic to functions.
 
@@ -119,13 +119,13 @@ def with_retry(
         operation_name: Name for logging (defaults to function name)
     """
 
-    def decorator(func: Callable) -> Callable:
+    def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
         @wraps(func)
-        def wrapper(*args, **kwargs):
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
             retry_handler = QARetryHandler(max_retries, base_delay)
             name = operation_name or f"{func.__module__}.{func.__name__}"
 
-            def operation():
+            def operation() -> Any:
                 return func(*args, **kwargs)
 
             return retry_handler.retry_with_backoff(operation, retryable_exceptions, name)
@@ -224,7 +224,9 @@ class QAErrorHandler:
         return f"{operation} failed: {error!s}. Please check your configuration and try again."
 
 
-def safe_qa_operation(operation_name: str = "QA operation"):
+def safe_qa_operation(
+    operation_name: str = "QA operation",
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """
     Decorator for making QA operations safe with comprehensive error handling.
 
@@ -232,9 +234,9 @@ def safe_qa_operation(operation_name: str = "QA operation"):
         operation_name: Name of the operation for error messages
     """
 
-    def decorator(func: Callable) -> Callable:
+    def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
         @wraps(func)
-        def wrapper(*args, **kwargs):
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
             try:
                 return func(*args, **kwargs)
             except QAModelError as e:

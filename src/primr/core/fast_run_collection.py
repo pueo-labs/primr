@@ -526,7 +526,7 @@ def _collect_research_data_fresh(
     _failed_scrape_urls: list[str] = []
     _completed_checks = 0
 
-    def _do_scrape(_r: dict, _u: str):
+    def _do_scrape(_r: dict[str, Any], _u: str) -> Any:
         wrapped = lambda: scrape_external_sources_validated(  # noqa: E731
             [_r],
             company_name=company_name,

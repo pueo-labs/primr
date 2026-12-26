@@ -16,7 +16,7 @@ this model gate.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from math import isfinite
@@ -340,7 +340,7 @@ class ImprovementBudgetGate:
 def _active_improvement_budget(
     estimate: ImprovementEstimate,
     budget_usd: float | None,
-):
+) -> Iterator[ImprovementBudgetGate]:
     """Activate the canonical process budget and always clear it after execution."""
     from primr.utils.run_budget import clear_run_budget, set_run_budget
 

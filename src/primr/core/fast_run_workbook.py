@@ -96,7 +96,7 @@ def generate_analysis_workbook(
     grok_reasoning_effort: str | None,
     continuous_reasoning: bool,
     reasoning_session: ContinuousReasoningSession | None,
-    recovery_executor,
+    recovery_executor: Any,
     folder_path: str,
     total_phases: int,
     framing_block: str = "",
@@ -212,7 +212,7 @@ def generate_analysis_workbook(
                 reasoning_effort=grok_reasoning_effort,
             )
 
-        def _do_analysis():
+        def _do_analysis() -> Any:
             if reasoning_session is not None:
                 return reasoning_session.send(
                     analysis_prompt,

@@ -510,7 +510,9 @@ def get_secret_from_env(name: str, required: bool = True, min_length: int = 0) -
 # =============================================================================
 
 
-def audit_security_event(event_type: str, component: str = "general"):
+def audit_security_event(
+    event_type: str, component: str = "general"
+) -> Callable[[Callable[..., T]], Callable[..., T]]:
     """
     Decorator to audit security-relevant function calls.
 

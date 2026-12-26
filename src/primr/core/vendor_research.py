@@ -27,7 +27,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
     from primr.ai.deep_research import ResearchProgress, ResearchResult
@@ -606,7 +606,7 @@ async def generate_vendor_research(
 async def _submit_vendor_research(
     vendor: str,
     prompt: str,
-    client,
+    client: Any,
     progress_callback: Callable[[ResearchProgress], None],
     actual_cost: float,
     *,

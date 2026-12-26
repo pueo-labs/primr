@@ -2,8 +2,10 @@
 
 import os
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlparse
 
 from primr.config.config import PROJECT_ROOT, SCRAPE_PILOT_COUNT
@@ -114,31 +116,31 @@ def _filter_selected_urls(urls: list[str], website: str) -> list[str]:
     return filtered
 
 
-def out_step(msg):
+def out_step(msg: object) -> None:
     console.step(msg)
 
 
-def out_ok(msg, show_time=True):
+def out_ok(msg: str = "", show_time: bool = True) -> None:
     console.ok(msg, show_time=show_time)
 
 
-def out_warn(msg):
+def out_warn(msg: object) -> None:
     console.warn(msg)
 
 
-def out_err(msg):
+def out_err(msg: object) -> None:
     console.error(msg)
 
 
-def out_info(msg):
+def out_info(msg: object) -> None:
     console.info(msg)
 
 
-def out_progress(current, total, msg=""):
+def out_progress(current: int, total: int, msg: str = "") -> None:
     console.progress(current, total, msg)
 
 
-def out_progress_done():
+def out_progress_done() -> None:
     console.progress_done()
 
 
@@ -159,7 +161,7 @@ def _collect_fallback_content(
     company_name: str,
     website: str,
     raw_folder: str | None = None,
-    append_trace=None,
+    append_trace: Callable[[str, str, str], None] | None = None,
     allow_grok_surrogate: bool = True,
 ) -> dict[str, str]:
     """
@@ -388,7 +390,7 @@ def validate_url(url: str, base_url: str | None = None) -> str | None:
 def scrape_page(
     url: str,
     silent: bool = False,
-    pbar=None,
+    pbar: Any = None,
     use_vision: bool = False,
 ) -> tuple[str | None, str | None]:
     """
@@ -469,7 +471,7 @@ def _select_pages_for_crawl(
     organization_type: str,
     max_pages: int | None,
     resume_selected_urls: list[str],
-    append_trace,
+    append_trace: Callable[[str, str, str], None],
 ) -> tuple[list[str], int]:
     """Discover and filter candidate pages to crawl, returning ``(selected_urls, in_scope_count)``."""
     if resume_selected_urls:
@@ -528,7 +530,7 @@ def _handle_rate_limited_host(
     company_name: str,
     raw_folder: str | None,
     allow_model_fallbacks: bool,
-    append_trace,
+    append_trace: Callable[[str, str, str], None],
 ) -> dict[str, str] | None:
     """Short-circuit live scraping with public fallbacks when the host is in 429 cooldown."""
     from primr.data.scraping.rate_limit_state import get_rate_limit
@@ -1020,36 +1022,24 @@ Line 2: Why (cite the specific identifier you found)"""
 # =============================================================================
 
 # Import the new tier functions (they return ScrapeResult with raw_content)
-from primr.data.scraping import (
-    extract_clean_text as _extract_text,
-)
-from primr.data.scraping import (
-    scrape_with_curl_cffi as _scrape_with_curl_cffi_new,
-)
-from primr.data.scraping import (
-    scrape_with_drissionpage as _scrape_with_drissionpage_new,
-)
+from primr.data.scraping import extract_clean_text as _extract_text
+from primr.data.scraping import scrape_with_curl_cffi as _scrape_with_curl_cffi_new
+from primr.data.scraping import scrape_with_drissionpage as _scrape_with_drissionpage_new
 from primr.data.scraping import (
     scrape_with_drissionpage_stealth as _scrape_with_drissionpage_stealth_new,
 )
-from primr.data.scraping import (
-    scrape_with_httpx as _scrape_with_httpx_new,
-)
-from primr.data.scraping import (
-    scrape_with_playwright as _scrape_with_playwright_new,
-)
+from primr.data.scraping import scrape_with_httpx as _scrape_with_httpx_new
+from primr.data.scraping import scrape_with_playwright as _scrape_with_playwright_new
 from primr.data.scraping import (
     scrape_with_playwright_aggressive as _scrape_with_playwright_aggressive_new,
 )
-from primr.data.scraping import (
-    scrape_with_requests as _scrape_with_requests_new,
-)
-from primr.data.scraping import (
-    scrape_with_vision as _scrape_with_vision_new,
-)
+from primr.data.scraping import scrape_with_requests as _scrape_with_requests_new
+from primr.data.scraping import scrape_with_vision as _scrape_with_vision_new
 
 
-def _wrap_tier_function(tier_fn):
+def _wrap_tier_function(
+    tier_fn: Callable[[str, int], Any],
+) -> Callable[[str, int], tuple[str | None, str | None]]:
     """Wrap a new-style tier function to return old-style tuple with extracted text."""
 
     def wrapper(url: str, timeout: int = 30) -> tuple[str | None, str | None]:
@@ -1101,15 +1091,9 @@ def detect_soft_block(text: str, url: str = "") -> tuple[bool, str | None]:
 
 
 # Re-export discovery functions (with signature adaptation)
-from primr.data.scraping import (
-    fetch_sitemap_links as _fetch_sitemap_links_new,
-)
-from primr.data.scraping import (
-    guess_common_urls as _guess_common_urls_new,
-)
-from primr.data.scraping import (
-    verify_urls_exist as _verify_urls_exist_new,
-)
+from primr.data.scraping import fetch_sitemap_links as _fetch_sitemap_links_new
+from primr.data.scraping import guess_common_urls as _guess_common_urls_new
+from primr.data.scraping import verify_urls_exist as _verify_urls_exist_new
 
 
 def fetch_sitemap_links(base_url: str) -> set[str]:
@@ -1181,7 +1165,7 @@ def clear_cache(max_age_hours: float | None = None) -> None:
 # =============================================================================
 
 
-def cleanup_browser():
+def cleanup_browser() -> None:
     """Clean up shared browser resources.
 
     Runs the actual close() in a daemon thread with a bounded join so a
@@ -1279,7 +1263,7 @@ def detect_waf_block(html_content: str) -> tuple[bool, str]:
     return is_blocked, reason or ""
 
 
-def extract_clean_text(soup_or_bytes):
+def extract_clean_text(soup_or_bytes: Any) -> str:
     """Extract clean text from BeautifulSoup object or bytes."""
     if hasattr(soup_or_bytes, "get_text"):
         # It's a BeautifulSoup object

@@ -175,7 +175,7 @@ class CompetitiveAnalyzer:
         r"(?:cybersecurity|security threat|data breach)",
     ]
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the competitive analyzer."""
         self._lock = threading.Lock()
         self._competitor_cache: dict[str, list[Competitor]] = {}

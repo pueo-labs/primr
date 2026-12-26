@@ -59,7 +59,7 @@ class SourceInfo:
     scraped_at: datetime | None = None
     authority_score: float = 0.5  # 0-1, higher = more authoritative
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if not self.domain:
             parsed = urlparse(self.url)
             self.domain = parsed.netloc.lower()
@@ -77,7 +77,7 @@ class Fact:
     sources: list[SourceInfo] = field(default_factory=list)
     extracted_at: datetime = field(default_factory=datetime.now)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if not self.normalized_value:
             self.normalized_value = self._normalize(self.value)
 

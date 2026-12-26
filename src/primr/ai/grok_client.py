@@ -162,7 +162,7 @@ _client = None
 _client_init_lock = threading.Lock()
 
 
-def _get_grok_client():
+def _get_grok_client() -> Any:
     """Lazy-init an OpenAI client pointed at xAI."""
     global _client
     if _client is not None:

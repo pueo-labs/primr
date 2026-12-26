@@ -21,7 +21,7 @@ class SimpleJSONParser:
     - Multiple fallback strategies
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the JSON parser."""
         self.extraction_attempts = 0
         self.successful_extractions = 0

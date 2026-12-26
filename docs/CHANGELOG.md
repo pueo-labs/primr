@@ -76,6 +76,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Enforce global `disallow_untyped_defs = True` and
+  `disallow_incomplete_defs = True` across all 545 modules in `src/primr/`:
+  annotate the remaining 223 function signatures across 73 modules, delegate
+  `consolidate_working_folder` implementation from `core/research_agent.py` to
+  `core/research_agent_helpers.py` (shrinking `FILE_LINE_CEILINGS` to
+  `core/research_agent.py: 3749` and `data/scrape.py: 1298`), collapse
+  redundant strict allowlist sections in `mypy.ini` while preserving stricter
+  per-module overrides, lock the global rule with
+  `test_mypy_ini_enforces_global_typed_defs` in `tests/test_architecture.py`,
+  and update `ROADMAP.md`.
 - Burn down the final two grandfathered Ruff `C901` (`<= 25`) files
   (`src/primr/data/scrape.py` and `src/primr/core/research_agent.py`) to zero
   remaining complexity exemptions across `src/primr/`: extract strictly typed

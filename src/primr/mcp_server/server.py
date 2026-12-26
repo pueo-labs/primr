@@ -15,7 +15,8 @@ import ipaddress
 import logging
 import signal
 import sys
-from typing import Literal
+from collections.abc import AsyncIterator
+from typing import Any, Literal
 
 from mcp.server import Server
 from mcp.server.caching import CacheHint
@@ -189,7 +190,7 @@ class PrimrMCPServer:
         self.job_supervisor = LocalJobSupervisor(self.job_store)
 
     @contextlib.asynccontextmanager
-    async def controller_lifecycle(self):
+    async def controller_lifecycle(self) -> AsyncIterator[None]:
         """Own the journal lease and workers across one or more co-hosted servers."""
         async with self._controller_lifecycle_lock:
             if self._controller_lifecycle_users == 0:
@@ -299,14 +300,14 @@ class PrimrMCPServer:
         )
 
     @property
-    def _auth_context(self):
+    def _auth_context(self) -> Any:
         """Return the current request auth context, if any."""
         if self._auth_context_override is not None:
             return self._auth_context_override
         return self._auth_context_var.get()
 
     @_auth_context.setter
-    def _auth_context(self, value) -> None:
+    def _auth_context(self, value: Any) -> None:
         """Set a test override for the auth context."""
         self._auth_context_override = value
 
@@ -328,7 +329,7 @@ class PrimrMCPServer:
     def _setup_signal_handlers(self) -> None:
         """Setup signal handlers for graceful shutdown."""
 
-        def handle_shutdown(signum, _frame):
+        def handle_shutdown(signum: int, _frame: Any) -> None:
             logger.info("Received signal %s, initiating shutdown", signum)
             self._shutdown_event.set()
 
@@ -529,7 +530,7 @@ class PrimrMCPServer:
         transport_asgi = StreamableHTTPASGIApp(session_manager)
 
         # Create ASGI app
-        async def handle_mcp(scope, receive, send):
+        async def handle_mcp(scope: Any, receive: Any, send: Any) -> None:
             """Handle MCP requests via streamable HTTP."""
             if scope["type"] == "lifespan":
                 # Mounted raw ASGI apps can still receive lifespan scopes
@@ -545,7 +546,7 @@ class PrimrMCPServer:
                 # Handle HTTP requests
                 await transport_asgi(scope, receive, send)
 
-        async def handle_mcp_with_auth_context(scope, receive, send):
+        async def handle_mcp_with_auth_context(scope: Any, receive: Any, send: Any) -> None:
             """Bridge SDK-authenticated HTTP users into tool dispatch."""
             auth_context = self._auth_context_from_scope(scope)
             token = self._auth_context_var.set(auth_context)
@@ -625,7 +626,7 @@ class PrimrMCPServer:
         # The lifespan owns the session manager's task group: requests fail
         # cleanly before startup and drain on shutdown.
         @contextlib.asynccontextmanager
-        async def _lifespan(_app):
+        async def _lifespan(_app: Any) -> AsyncIterator[None]:
             async with session_manager.run():
                 logger.info("MCP HTTP server started")
                 yield
@@ -647,7 +648,7 @@ class PrimrMCPServer:
         # Run server with shutdown handling
         await server.serve()
 
-    def _auth_context_from_scope(self, scope):
+    def _auth_context_from_scope(self, scope: Any) -> Any:
         """Build an AuthContext from Starlette/MCP auth scope state."""
         access_token = getattr(scope.get("user"), "access_token", None)
         if access_token is None:

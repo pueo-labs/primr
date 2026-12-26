@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from primr.config.config import OUTPUT_DIR
 from primr.utils.console import console
@@ -546,7 +546,7 @@ async def _resolve_generated_vendor_paths(
 
 
 async def _poll_for_completion(
-    client,
+    client: Any,
     interaction_id: str,
     prompt: str,
     max_poll_time: int = 1800,
@@ -604,7 +604,7 @@ async def _execute_strategy_research(
     client = get_deep_research_client()
     interaction_id = None
 
-    def progress_callback(progress):
+    def progress_callback(progress: Any) -> None:
         nonlocal interaction_id
         if progress.message:
             if on_progress:

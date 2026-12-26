@@ -253,7 +253,7 @@ class ParallelScraper:
         max_workers: int = 5,
         rate_limit_delay: float = 1.0,
         circuit_breaker_threshold: int = 3,
-        scrape_function: Callable[[str], tuple[str | None, str]] | None = None,
+        scrape_function: Callable[..., tuple[str | None, str | None]] | None = None,
     ):
         """
         Initialize parallel scraper.
@@ -275,7 +275,7 @@ class ParallelScraper:
             f"ParallelScraper initialized: workers={max_workers}, rate_limit={rate_limit_delay}s"
         )
 
-    def _get_scrape_function(self):
+    def _get_scrape_function(self) -> Callable[..., tuple[str | None, str | None]]:
         """Get the scrape function, importing lazily to avoid circular imports."""
         if self._scrape_function is not None:
             return self._scrape_function

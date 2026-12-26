@@ -13,14 +13,14 @@ logger = get_logger("grading")
 
 
 def grade_report(
-    section_text,
-    section_name,
-    company_name,
-    company_website,
-    draft_overview,
-    scraped_insights,
-    retries=MAX_RETRIES,
-):
+    section_text: str,
+    section_name: str,
+    company_name: str,
+    company_website: str | None,
+    draft_overview: str,
+    scraped_insights: str,
+    retries: int = MAX_RETRIES,
+) -> tuple[int | None, bool, str]:
     """
     Grades a section of a business research report.
     Returns (score, needs_research, reason).

@@ -42,7 +42,7 @@ class QAAnalyzer:
         self.error_handler = QAErrorHandler()
         self._setup_ai_client()
 
-    def _setup_ai_client(self):
+    def _setup_ai_client(self) -> None:
         """Setup AI client for QA analysis."""
         try:
             # Import Primr's AI utilities
@@ -75,7 +75,7 @@ class QAAnalyzer:
             logger.info(f"Starting QA analysis for {report.company_name}")
 
             # Use retry logic for AI analysis
-            def perform_analysis():
+            def perform_analysis() -> str:
                 # Create structured prompt for QA analysis
                 prompt = self._build_qa_prompt(report)
 

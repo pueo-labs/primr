@@ -63,7 +63,7 @@ class DocumentDisclaimer:
 
     generation_date: str = ""
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if not self.generation_date:
             self.generation_date = datetime.now().strftime("%B %d, %Y")
 

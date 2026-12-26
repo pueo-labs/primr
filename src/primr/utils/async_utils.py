@@ -33,7 +33,7 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Iterator
 
 P = ParamSpec("P")
 T = TypeVar("T")
@@ -344,7 +344,7 @@ def ensure_sync(func: Callable[P, Awaitable[T]]) -> Callable[P, T]:
 
 
 @contextmanager
-def sync_context():
+def sync_context() -> Iterator[asyncio.AbstractEventLoop]:
     """
     Context manager for sync code that may call async functions.
 

@@ -254,7 +254,7 @@ class InsightAnalyzer:
         ],
     }
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the analyzer."""
         self._lock = threading.Lock()
         self._id_counter = 0

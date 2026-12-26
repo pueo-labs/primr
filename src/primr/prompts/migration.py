@@ -95,7 +95,7 @@ class MigrationTool:
     backup/restore functionality, and dry-run mode.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._validator = ConfigValidator()
         self._migrations: list[MigrationStep] = self._build_migration_chain()
 

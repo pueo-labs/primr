@@ -328,7 +328,7 @@ class ArtifactDetector:
     ITALIC_ARTIFACT = re.compile(r"(?<!\*)\*[^*\n]+\*(?!\*)|(?<!_)_[^_\n]+_(?!_)")
     BULLET_ARTIFACT = re.compile(r"^\s*[*\-•]\s{1,4}(?=[A-Za-z])", re.MULTILINE)
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.artifacts_found: list[dict] = []
 
     def scan_text(self, text: str, context: str = "") -> list[dict]:

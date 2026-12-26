@@ -271,7 +271,7 @@ class AccordionTestRunner:
     SECTION_DELAY = 10  # seconds between Gemini Flash calls
     SECTION_DELAY_AFTER_ERROR = 30
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the test runner."""
         from google import genai
 

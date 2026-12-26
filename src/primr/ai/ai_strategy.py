@@ -222,7 +222,7 @@ class AIStrategyAnalyzer:
         ],
     }
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the AI Strategy Analyzer."""
 
     def _extract_context_signals(self, context: str) -> dict[str, bool]:

@@ -667,7 +667,7 @@ def extract_main_content(raw_html: bytes) -> str:
     return _extract_text_with_structure(main_content)
 
 
-def _find_content_rich_element(soup: BeautifulSoup):
+def _find_content_rich_element(soup: BeautifulSoup) -> Any:
     """Find the element with the most meaningful text content."""
     best_element = None
     best_score = 0.0
@@ -687,7 +687,7 @@ def _find_content_rich_element(soup: BeautifulSoup):
     return best_element
 
 
-def _extract_text_with_structure(element) -> str:
+def _extract_text_with_structure(element: Any) -> str:
     """Extract text from element preserving paragraph structure."""
     if not element:
         return ""

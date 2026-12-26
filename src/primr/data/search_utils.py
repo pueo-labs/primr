@@ -199,7 +199,12 @@ def _is_excluded_search_url(url: str) -> bool:
     return False
 
 
-def generate_search_queries(company_name, website, section_name, context_snippet=None):
+def generate_search_queries(
+    company_name: str | None,
+    website: str | None,
+    section_name: str,
+    context_snippet: Any = None,
+) -> list[str]:
     """
     Uses LLM to generate search queries for business research.
     """
@@ -461,7 +466,12 @@ def _search_ddg_with_outcome(
         return SearchOutcome(status="error", results=[], count=0, engines=engines, error=str(e))
 
 
-def _search_ddg(query, company_name, website, num_results=NUM_SEARCH_RESULTS):
+def _search_ddg(
+    query: str,
+    company_name: str | None,
+    website: str | None,
+    num_results: int = NUM_SEARCH_RESULTS,
+) -> list[dict[str, Any]]:
     """Search using DuckDuckGo via the ddgs library."""
     return _search_ddg_with_outcome(query, company_name, website, num_results).results
 
@@ -513,7 +523,10 @@ def probe_search_engine(query: str = "test") -> SearchOutcome:
 
 
 def _search_google_with_outcome(
-    query, company_name, website, num_results=NUM_SEARCH_RESULTS
+    query: str,
+    company_name: str | None,
+    website: str | None,
+    num_results: int = NUM_SEARCH_RESULTS,
 ) -> SearchOutcome:
     """Performs a structured Google search and returns a typed outcome."""
     if not _google_api_available:
@@ -543,7 +556,7 @@ def _search_google_with_outcome(
             formatted_query += f" -site:{domain}"
 
     search_url = "https://www.googleapis.com/customsearch/v1"
-    params = {
+    params: dict[str, str | int | None] = {
         "q": formatted_query,
         "key": SEARCH_API_KEY,
         "cx": SEARCH_ENGINE_ID,
@@ -629,7 +642,12 @@ def _search_google_with_outcome(
     )
 
 
-def _search_google(query, company_name, website, num_results=NUM_SEARCH_RESULTS):
+def _search_google(
+    query: str,
+    company_name: str | None,
+    website: str | None,
+    num_results: int = NUM_SEARCH_RESULTS,
+) -> list[dict[str, Any]]:
     """Performs a structured Google search using the Custom Search API."""
     return _search_google_with_outcome(query, company_name, website, num_results).results
 
@@ -652,7 +670,12 @@ def search_web_with_outcome(
     return _search_ddg_with_outcome(query, company_name, website, num_results)
 
 
-def search_web(query, company_name, website, num_results=NUM_SEARCH_RESULTS):
+def search_web(
+    query: str,
+    company_name: str | None,
+    website: str | None,
+    num_results: int = NUM_SEARCH_RESULTS,
+) -> list[dict[str, Any]]:
     """
     Search the web using the active provider.
 

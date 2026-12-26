@@ -37,7 +37,7 @@ _DETERMINISTIC_EXCERPT_CHARS = 1_200
 SummaryFn = Callable[[str, int], str]
 
 
-def generate_prompt(template_name, **kwargs):
+def generate_prompt(template_name: str, **kwargs: Any) -> str:
     """Loads a prompt from prompts.json and formats it with dynamic values."""
     if template_name not in PROMPTS:
         raise ValueError(f"Prompt '{template_name}' not found")
@@ -268,15 +268,15 @@ Source summaries:
 
 
 def summarize_scraped_content_with_callback(
-    company_name,
-    company_website,
-    scraped_data,
-    folder_path,
+    company_name: str,
+    company_website: str | None,
+    scraped_data: dict[str, str],
+    folder_path: str,
     *,
     summarize_fn: SummaryFn,
     on_progress: Callable[[int, int, str], None] | None = None,
     output_filename: str = "scraped_website_summary.txt",
-):
+) -> str:
     """Summarize scraped content using a caller-provided model backend."""
     summary_filename = os.path.join(folder_path, output_filename)
 
@@ -352,14 +352,14 @@ def _compact_source_excerpt(text: str, *, max_chars: int = _DETERMINISTIC_EXCERP
 
 
 def summarize_scraped_content_without_model(
-    company_name,
-    company_website,
-    scraped_data,
-    folder_path,
+    company_name: str,
+    company_website: str | None,
+    scraped_data: dict[str, str],
+    folder_path: str,
     *,
     on_progress: Callable[[int, int, str], None] | None = None,
     output_filename: str = "scraped_website_summary.txt",
-):
+) -> str:
     """Write deterministic source excerpts when no model adapter is available."""
 
     summary_filename = os.path.join(folder_path, output_filename)
@@ -396,12 +396,12 @@ def summarize_scraped_content_without_model(
 
 
 def summarize_scraped_content(
-    company_name,
-    company_website,
-    scraped_data,
-    folder_path,
+    company_name: str,
+    company_website: str | None,
+    scraped_data: dict[str, str],
+    folder_path: str,
     on_progress: Callable[[int, int, str], None] | None = None,
-):
+) -> str:
     """Summarizes key insights from scraped website data."""
     start_time = time.monotonic()
     route: stage_routing.StageModelRoute | None = None
@@ -511,17 +511,17 @@ def _record_summary_route(
 
 
 def summarize_scraped_content_local(
-    company_name,
-    company_website,
-    scraped_data,
-    folder_path,
+    company_name: str,
+    company_website: str | None,
+    scraped_data: dict[str, str],
+    folder_path: str,
     *,
     model: str,
     base_url: str | None = None,
     api_key_env: str = "LOCAL_LLM_API_KEY",
     on_progress: Callable[[int, int, str], None] | None = None,
     output_filename: str = "scraped_website_summary.local.txt",
-):
+) -> str:
     """Summarize scraped content with a local OpenAI-compatible backend."""
     from primr.ai.openai_compatible_client import chat_completion
 
@@ -547,7 +547,9 @@ def summarize_scraped_content_local(
     )
 
 
-def summarize_with_retries(content, retries=_DEFAULT_RETRIES, min_length=200):
+def summarize_with_retries(
+    content: str, retries: int = _DEFAULT_RETRIES, min_length: int = 200
+) -> str:
     """Attempts AI summarization multiple times until valid output is received."""
     return _summarize_with_callback(
         content,

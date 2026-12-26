@@ -160,7 +160,7 @@ class DeepResearchConfig:
 
     @classmethod
     def from_args(
-        cls, company_name: str | None, website: str | None, mode: str, **kwargs
+        cls, company_name: str | None, website: str | None, mode: str, **kwargs: Any
     ) -> "DeepResearchConfig":
         """Create config from CLI arguments."""
         context_files = kwargs.pop("context_files", None) or []

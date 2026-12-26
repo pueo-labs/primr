@@ -13,6 +13,7 @@ import os
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -245,7 +246,7 @@ def generate_generic_strategy(
 
         client = get_deep_research_client()
 
-        def progress_callback(progress) -> None:
+        def progress_callback(progress: Any) -> None:
             if progress.message:
                 console.info(f"{strategy_display_name}: {progress.message}")
 

@@ -399,7 +399,7 @@ class Metrics:
     timestamp: datetime = field(default_factory=datetime.now)
     metadata: dict[str, Any] = field(default_factory=dict)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if not self.correlation_id:
             self.correlation_id = get_correlation_id()
 

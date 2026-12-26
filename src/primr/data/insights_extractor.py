@@ -3,6 +3,7 @@ Insight extraction and synthesis from search and scraped data.
 """
 
 import time
+from collections.abc import Mapping
 from typing import Any
 
 from google import genai
@@ -22,7 +23,7 @@ logger = get_logger("insights")
 _client = genai.Client(api_key=GEMINI_API_KEY, http_options=default_genai_http_options())
 
 
-def generate_ai_response(prompt, retries=MAX_RETRIES, min_length=200):
+def generate_ai_response(prompt: str, retries: int = MAX_RETRIES, min_length: int = 200) -> str:
     """Ensures we get a complete AI response."""
     attempt = 0
     response_text = ""
@@ -56,7 +57,7 @@ def generate_ai_response(prompt, retries=MAX_RETRIES, min_length=200):
     return "[ERROR] AI response generation failed after multiple attempts."
 
 
-def extract_insights(search_results, scraped_content):
+def extract_insights(search_results: Mapping[str, Any], scraped_content: Mapping[str, str]) -> str:
     """
     Processes web search results, extracts key insights from each source,
     and synthesizes them into structured summaries.

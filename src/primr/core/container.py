@@ -65,7 +65,7 @@ class Container:
         container.register("ai_client", lambda: MockAIClient())
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the container."""
         self._services: dict[str, ServiceDescriptor] = {}
         self._lock = threading.RLock()  # Reentrant lock for nested resolution
@@ -174,7 +174,7 @@ def create_default_container() -> Container:
     container = Container()
 
     # Register AI client
-    def create_ai_client():
+    def create_ai_client() -> Any:
         from primr.ai.client import AIClient
 
         return AIClient()
@@ -182,7 +182,7 @@ def create_default_container() -> Container:
     container.register("ai_client", create_ai_client)
 
     # Register parallel scraper
-    def create_scraper():
+    def create_scraper() -> Any:
         from primr.data.parallel_scraper import ParallelScraper
 
         return ParallelScraper()
@@ -190,7 +190,7 @@ def create_default_container() -> Container:
     container.register("scraper", create_scraper)
 
     # Register adaptive scraper
-    def create_adaptive_scraper():
+    def create_adaptive_scraper() -> Any:
         from primr.data.adaptive_scraper import AdaptiveScraper
 
         return AdaptiveScraper()
@@ -198,7 +198,7 @@ def create_default_container() -> Container:
     container.register("adaptive_scraper", create_adaptive_scraper)
 
     # Register cache
-    def create_cache():
+    def create_cache() -> Any:
         from primr.data.cache import ContentCache
 
         return ContentCache()
@@ -206,7 +206,7 @@ def create_default_container() -> Container:
     container.register("cache", create_cache)
 
     # Register HTTP client
-    def create_http_client():
+    def create_http_client() -> Any:
         from primr.data.http_client import HTTPClient
 
         return HTTPClient()
@@ -214,7 +214,7 @@ def create_default_container() -> Container:
     container.register("http_client", create_http_client)
 
     # Register domain learner
-    def create_domain_learner():
+    def create_domain_learner() -> Any:
         from primr.data.adaptive_scraper import DomainLearner
 
         return DomainLearner()

@@ -55,7 +55,7 @@ class SimpleQAAnalyzer:
         self.json_parser = SimpleJSONParser()
         self._setup_ai_client()
 
-    def _setup_ai_client(self):
+    def _setup_ai_client(self) -> None:
         """Setup AI client for QA analysis."""
         try:
             from ..ai.client import get_client

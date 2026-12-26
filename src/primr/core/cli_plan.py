@@ -14,6 +14,9 @@ and never spends beyond the cheap tree pass.
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Any
+
 from primr.core.cli_contract import CLIConfig
 from primr.utils.console import console
 from primr.utils.logging_config import get_logger
@@ -115,9 +118,10 @@ def run_plan(config: CLIConfig) -> int:
     return 0
 
 
-def _write_plan_markdown(folder, config, framing, tree, outline) -> None:
+def _write_plan_markdown(
+    folder: str | Path, config: CLIConfig, framing: Any, tree: Any, outline: list[str]
+) -> None:
     """Write a human-readable plan.md summarizing framing + tree + outline."""
-    from pathlib import Path
 
     lines = [f"# Research Plan: {config.company_name}", ""]
     if config.website:

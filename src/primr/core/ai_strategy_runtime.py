@@ -8,6 +8,7 @@ import os
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from primr.ai.llm import llm
 from primr.config.config import OUTPUT_DIR
@@ -77,7 +78,7 @@ def _generate_strategy_content(
     console.info("AI Strategy: Starting research (background mode)...")
     client = get_deep_research_client()
 
-    def progress_callback(progress) -> None:
+    def progress_callback(progress: Any) -> None:
         if progress.message:
             console.info(f"AI Strategy: {progress.message}")
 

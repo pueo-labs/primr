@@ -35,7 +35,7 @@ class PrimrA2ACallContextBuilder(DefaultServerCallContextBuilder):
         super().__init__()
         self._trusted_local_unauthenticated = trusted_local_unauthenticated
 
-    def build(self, request: Any):
+    def build(self, request: Any) -> Any:
         """Build a request context with a server-derived local marker."""
         context = super().build(request)
         if self._trusted_local_unauthenticated and not context.user.is_authenticated:

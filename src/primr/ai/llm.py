@@ -120,7 +120,7 @@ def _get_model_for_type(model_type: str) -> str:
     return pick_model_for_legacy_type(model_type)
 
 
-def _print_quota_guidance(guidance) -> None:
+def _print_quota_guidance(guidance: Any) -> None:
     print(Fore.RED + "\n" + "=" * 60 + Style.RESET_ALL)
     print(Fore.RED + guidance.headline + Style.RESET_ALL)
     print(Fore.YELLOW + guidance.summary + Style.RESET_ALL)
@@ -131,16 +131,16 @@ def _print_quota_guidance(guidance) -> None:
 
 
 def llm(
-    prompt,
-    model_type="fast",
-    temperature=1.0,
-    thinking_level="high",
-    streaming=False,
-    model=None,
-    max_tokens=16_000,
-    retries=None,
-    allow_failover=True,
-):
+    prompt: str,
+    model_type: str = "fast",
+    temperature: float = 1.0,
+    thinking_level: str = "high",
+    streaming: bool = False,
+    model: str | None = None,
+    max_tokens: int = 16_000,
+    retries: int | None = None,
+    allow_failover: bool = True,
+) -> str:
     """
     Sends a prompt to the Gemini AI model and returns the response.
 
@@ -287,7 +287,7 @@ def llm(
     return result.text
 
 
-def _get_gemini_provider():
+def _get_gemini_provider() -> Any:
     """Use the shared provider cache while preserving the legacy call seam."""
     from primr.ai.providers.registry import get_registered_provider_for_model
 
@@ -309,7 +309,7 @@ def record_gemini_response_usage(model: str, response: object) -> None:
     record_response(model, response)
 
 
-def llm_fast(prompt, model_type="fast"):
+def llm_fast(prompt: str, model_type: str = "fast") -> str:
     """
     Fast LLM call with minimal thinking - for simple tasks like filtering links.
     Uses Flash model with thinking_level="low" for fastest responses.
