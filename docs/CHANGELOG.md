@@ -60,6 +60,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Decompose `run_skills_cli` in `src/primr/skill_pack/cli.py` below Ruff `C901`
+  complexity 25 (shrinking the grandfathered complexity exemptions from 8 to 7
+  files), refresh compatible dependencies in `uv.lock` (`python-dotenv`
+  `1.2.4 -> 1.2.5`, `recon-tool` `2.34.1 -> 2.34.2` unifying `networkx` at
+  `3.6.1`) with regenerated container exports (`deploy/runtime-requirements.lock`
+  and `deploy/build-requirements.lock`), and update `ROADMAP.md` Engineering
+  Standards to reflect current mypy, complexity, and coverage baselines.
 - Burn down 7 of 15 grandfathered Ruff `C901` complexity exemptions (`<= 25`)
   across `src/primr/data/scraping/{detection,page_access,discovery}.py`,
   `src/primr/core/{ai_strategy_runtime,strategy_artifacts,recon_context}.py`,

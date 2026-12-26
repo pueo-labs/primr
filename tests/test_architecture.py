@@ -485,7 +485,6 @@ GRANDFATHERED_C901_FILES: frozenset[str] = frozenset(
         "src/primr/core/research_agent.py",
         "src/primr/data/scrape.py",
         "src/primr/data/scraping/orchestrator.py",
-        "src/primr/skill_pack/cli.py",
     }
 )
 

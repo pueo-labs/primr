@@ -329,7 +329,7 @@ known-first-party = ["primr"]
 # established. 25 (not 10) because verbatim pipeline/orchestration code is
 # inherently branchy: at 10 even the freshly extracted stage modules violate,
 # which is noise; at 25 the gate catches exactly the monsters. The
-# per-file-ignores below grandfather the remaining 8 files (10 functions) over
+# per-file-ignores below grandfather the remaining 7 files (9 functions) over
 # 25 (worst: fetch_web_content, documented as the intentionally-monolithic ONE
 # scraping function). This list must only SHRINK - when a grandfathered file's
 # functions drop to <= 25, remove its entry and tighten GRANDFATHERED_C901_FILES
@@ -345,7 +345,6 @@ max-complexity = 25
 "src/primr/core/research_agent.py" = ["C901"]
 "src/primr/data/scrape.py" = ["C901"]
 "src/primr/data/scraping/orchestrator.py" = ["C901"]
-"src/primr/skill_pack/cli.py" = ["C901"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
