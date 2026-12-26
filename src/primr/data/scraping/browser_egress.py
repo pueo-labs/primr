@@ -5,7 +5,9 @@ from __future__ import annotations
 import ipaddress
 import logging
 import weakref
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 from urllib.parse import urlparse
 
 from primr.utils.security import is_safe_url, resolve_safe_url_for_connect
@@ -98,7 +100,7 @@ def browser_request_allowed(url: str) -> tuple[bool, str | None]:
     return is_safe_url(url)
 
 
-def _drop_guarded_context(context_id: int):
+def _drop_guarded_context(context_id: int) -> Callable[[weakref.ReferenceType[object]], None]:
     def _drop(_ref: weakref.ReferenceType[object]) -> None:
         _GUARDED_CONTEXT_REFS.pop(context_id, None)
 
@@ -127,13 +129,13 @@ def _mark_context_guarded(context: object) -> None:
         _GUARDED_CONTEXT_IDS.add(context_id)
 
 
-def install_playwright_egress_guard(context, tier_name: str) -> None:
+def install_playwright_egress_guard(context: Any, tier_name: str) -> None:
     """Install a Playwright route guard that aborts unsafe browser requests."""
 
     if _context_already_guarded(context):
         return
 
-    def _guard(route) -> None:
+    def _guard(route: Any) -> None:
         from primr.utils.security import redact_url_for_log
 
         request_url = route.request.url

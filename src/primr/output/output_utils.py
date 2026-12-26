@@ -13,6 +13,7 @@ from contextlib import suppress
 from datetime import datetime
 from io import StringIO
 from pathlib import Path
+from typing import Any
 
 from docx import Document
 from docx.enum.text import WD_PARAGRAPH_ALIGNMENT
@@ -57,7 +58,7 @@ def _safe_working_subdir(company_name: str) -> Path:
     return folder
 
 
-def parse_markdown_line(line):
+def parse_markdown_line(line: str) -> tuple[str, str, int]:
     """
     Parse a line and return (type, content, indent_level).
     Types: 'heading', 'bullet', 'numbered', 'text', 'empty'
@@ -98,7 +99,7 @@ def parse_markdown_line(line):
     return ("text", content, indent_level)
 
 
-def apply_inline_formatting(paragraph, text):
+def apply_inline_formatting(paragraph: Any, text: str) -> None:
     """
     Apply inline markdown formatting (bold, italic) to a paragraph.
     """
@@ -202,7 +203,9 @@ def strip_markdown_artifacts(text: str) -> str:
     return text
 
 
-def save_report_as_txt(section_results, company_name, output_dir: str | Path | None = None):
+def save_report_as_txt(
+    section_results: dict[str, str], company_name: str, output_dir: str | Path | None = None
+) -> str | None:
     """
     Save AI-generated report as a clean TXT file.
 
@@ -318,12 +321,12 @@ def save_incomplete_markdown_report(
 
 
 def save_report_as_docx_premium(
-    section_results,
-    company_name,
-    citation_style="numbered",
+    section_results: dict[str, str],
+    company_name: str,
+    citation_style: str = "numbered",
     output_dir: str | Path | None = None,
     coverage: CollectionCoverage | None = None,
-):
+) -> str | None:
     """
     Generate premium consultant-grade DOCX using DocumentBuilder.
 
@@ -414,11 +417,11 @@ def save_report_as_docx_premium(
 
 
 def save_report_as_docx(
-    txt_path,
-    company_name,
+    txt_path: str | Path,
+    company_name: str,
     output_dir: str | Path | None = None,
     coverage: CollectionCoverage | None = None,
-):
+) -> str | None:
     """
     Convert markdown TXT content into a formatted DOCX document.
 
@@ -580,7 +583,7 @@ def convert_docx_to_pdf(docx_path: str | Path) -> str | None:
         return None
 
 
-def zip_research_files(company_name):
+def zip_research_files(company_name: str) -> None:
     """Zips the research files for the company and moves to the output directory."""
     try:
         date_str = datetime.now().strftime("%m-%d-%Y")
@@ -621,7 +624,7 @@ def zip_research_files(company_name):
         console.warn(f"Archive creation skipped: {e}")
 
 
-def cleanup(company_name):
+def cleanup(company_name: str) -> None:
     """Archive working files. Keep the run folder for resume and diagnostics."""
     try:
         zip_research_files(company_name)

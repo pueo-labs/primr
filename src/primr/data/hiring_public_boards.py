@@ -9,7 +9,9 @@ new egress path.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 from urllib.parse import urljoin
 
 from primr.utils.url_helpers import normalized_hostname
@@ -114,7 +116,7 @@ def _fetch_public_html_board(
     *,
     source: str,
     host_suffixes: tuple[str, ...],
-    http_get,
+    http_get: Callable[..., tuple[int, Any, str | None]],
     timeout_s: float,
     max_links: int,
     max_discovered: int,
@@ -145,7 +147,7 @@ def _fetch_public_html_board(
 def fetch_icims_public_board(
     slug: str,
     *,
-    http_get,
+    http_get: Callable[..., tuple[int, Any, str | None]],
     timeout_s: float,
     max_links: int,
     max_discovered: int,
@@ -175,7 +177,7 @@ def fetch_icims_public_board(
 def fetch_bamboohr_public_board(
     slug: str,
     *,
-    http_get,
+    http_get: Callable[..., tuple[int, Any, str | None]],
     timeout_s: float,
     max_links: int,
     max_discovered: int,

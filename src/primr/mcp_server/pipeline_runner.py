@@ -609,7 +609,7 @@ class PipelineRunner:
     async def _save_report(
         self,
         company_name: str,
-        result,
+        result: Any,
         *,
         output_dir: str | Path | None = None,
     ) -> str:

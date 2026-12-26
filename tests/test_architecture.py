@@ -35,6 +35,7 @@ See AGENTS.md ("Use the one seam") and ROADMAP → Engineering Standards.
 from __future__ import annotations
 
 import ast
+import configparser
 import re
 import subprocess
 import sys
@@ -57,13 +58,13 @@ NEW_FILE_MAX_LINES = 1000
 FILE_LINE_CEILINGS: dict[str, int] = {
     # research_agent.py and cli.py remain below their committed-main baselines.
     # These ceilings track the current measured sizes and may only shrink.
-    "core/research_agent.py": 3799,
+    "core/research_agent.py": 3749,
     "core/cli.py": 2004,
     "ai/deep_research.py": 3776,
     "data/scraping/browsers.py": 1824,
     "data/hiring_signals.py": 1571,
     "core/model_eval.py": 1587,
-    "data/scrape.py": 1314,
+    "data/scrape.py": 1298,
     "data/fallback_sources.py": 1026,
     # cli_batch_runtime.py received extracted batch-runtime code during the
     # cli.py decomposition; pinned here now that it exceeds the new-file cap.
@@ -459,6 +460,24 @@ def test_mypy_ini_has_no_ignore_errors_modules():
         if line.strip().lower().startswith("ignore_errors")
     ]
     assert not offenders, f"Found ignore_errors overrides in mypy.ini: {offenders}"
+
+
+def test_mypy_ini_enforces_global_typed_defs():
+    """Keep function-definition typing strict globally across all of src/primr."""
+    root = SRC_ROOT.parent.parent
+    cfg = configparser.ConfigParser()
+    cfg.read(root / "mypy.ini", encoding="utf-8")
+    assert cfg["mypy"]["check_untyped_defs"] == "True"
+    assert cfg["mypy"]["disallow_untyped_defs"] == "True"
+    assert cfg["mypy"]["disallow_incomplete_defs"] == "True"
+    relaxed = [
+        (section, key, cfg[section][key])
+        for section in cfg.sections()
+        if section.startswith("mypy-primr.")
+        for key in ("disallow_untyped_defs", "disallow_incomplete_defs")
+        if cfg.has_option(section, key) and cfg[section][key].strip().lower() != "true"
+    ]
+    assert not relaxed, f"Found relaxed typed-def overrides in mypy.ini: {relaxed}"
 
 
 def test_ci_mypy_has_no_package_exclusions():

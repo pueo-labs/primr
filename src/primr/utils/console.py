@@ -15,9 +15,11 @@ import sys
 import textwrap
 import threading
 import time
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import lru_cache
+from typing import Any
 
 from primr.utils.security import mask_sensitive_data
 from primr.utils.terminal import stream_is_tty
@@ -34,16 +36,16 @@ class _TerminalCaps:
     @classmethod
     def for_testing(
         cls,
-        supports_color=True,
-        supports_unicode=False,
-        supports_cursor=True,
-        width=80,
-        is_interactive=True,
-    ):
+        supports_color: bool = True,
+        supports_unicode: bool = False,
+        supports_cursor: bool = True,
+        width: int = 80,
+        is_interactive: bool = True,
+    ) -> "_TerminalCaps":
         return cls(supports_color, supports_unicode, supports_cursor, width, is_interactive)
 
 
-def _enable_windows_ansi():
+def _enable_windows_ansi() -> None:
     """Enable ANSI escape sequences on Windows."""
     if sys.platform == "win32":
         try:
@@ -76,7 +78,7 @@ def prompt_yes_no(prompt: str, *, default: bool) -> bool:
 
 
 @lru_cache(maxsize=1)
-def _detect_terminal():
+def _detect_terminal() -> _TerminalCaps:
     is_tty = stream_is_tty(sys.stdout)
     no_color = os.environ.get("NO_COLOR") is not None
     term_dumb = os.environ.get("TERM", "").lower() == "dumb"
@@ -99,7 +101,12 @@ TerminalCapabilities = _TerminalCaps
 class Console:
     """Modern minimal CLI output."""
 
-    def __init__(self, verbose=False, quiet=False, capabilities=None):
+    def __init__(
+        self,
+        verbose: bool = False,
+        quiet: bool = False,
+        capabilities: _TerminalCaps | None = None,
+    ) -> None:
         self.verbose = verbose
         self.quiet = quiet
         self._lock = threading.Lock()
@@ -137,52 +144,54 @@ class Console:
             self._pointer = ">"
 
     @property
-    def term_width(self):
+    def term_width(self) -> int:
         return self._caps.width
 
     @property
-    def theme(self):
+    def theme(self) -> "Console":
         """Backward compatibility - return a theme-like object."""
         return self
 
     # Theme properties for backward compatibility
     @property
-    def SUCCESS(self):
+    def SUCCESS(self) -> str:
         return self._green
 
     @property
-    def WARNING(self):
+    def WARNING(self) -> str:
         return self._yellow
 
     @property
-    def ERROR(self):
+    def ERROR(self) -> str:
         return self._red
 
     @property
-    def INFO(self):
+    def INFO(self) -> str:
         return self._cyan
 
     @property
-    def MUTED(self):
+    def MUTED(self) -> str:
         return self._dim
 
     @property
-    def BOLD(self):
+    def BOLD(self) -> str:
         return self._bold
 
     @property
-    def RESET(self):
+    def RESET(self) -> str:
         return self._reset
 
     @property
-    def INDICATOR_DONE(self):
+    def INDICATOR_DONE(self) -> str:
         return self._check
 
     @property
-    def INDICATOR_FAIL(self):
+    def INDICATOR_FAIL(self) -> str:
         return self._cross
 
-    def _print(self, display_text="", end="\n", *, diagnostic=False):
+    def _print(
+        self, display_text: object = "", end: str = "\n", *, diagnostic: bool = False
+    ) -> None:
         with self._lock:
             self._last_output_time = time.time()
             safe_text = "".join(
@@ -197,7 +206,7 @@ class Console:
             stream.writelines((safe_text, end))
             stream.flush()
 
-    def wrapped(self, msg, *, indent="", diagnostic=False):
+    def wrapped(self, msg: object, *, indent: str = "", diagnostic: bool = False) -> None:
         """Wrap result or diagnostic text without splitting an unmasked secret."""
         if self.quiet and not diagnostic:
             return
@@ -214,7 +223,7 @@ class Console:
                 diagnostic=diagnostic,
             )
 
-    def state_row(self, label, state, detail="", *, label_width=12):
+    def state_row(self, label: str, state: str, detail: str = "", *, label_width: int = 12) -> None:
         """Render a state as words and a consistent marker, with a hanging indent."""
         if self.quiet:
             return
@@ -242,7 +251,7 @@ class Console:
                 line = line.replace(state, f"{color}{state}{self._reset}", 1)
             self._print(line)
 
-    def _elapsed(self, start):
+    def _elapsed(self, start: float | None) -> str:
         if not start:
             return ""
         elapsed = time.time() - start
@@ -259,7 +268,7 @@ class Console:
     # MODERN API - Clean, minimal output
     # =========================================================================
 
-    def status(self, msg):
+    def status(self, msg: object) -> None:
         """Show a status message (dim, in-place if possible)."""
         if self.quiet:
             return
@@ -281,32 +290,32 @@ class Console:
         else:
             self._print(f"{self._dim}{msg}{self._reset}", diagnostic=True)
 
-    def found(self, msg):
+    def found(self, msg: object) -> None:
         """Show discovery result: "Found 47 pages" """
         if self.quiet:
             return
         self.clear_line()
         self._print(f"{self._green}{self._check}{self._reset} {msg}")
 
-    def done(self, msg):
+    def done(self, msg: object) -> None:
         """Show completion: "✓ 47 pages scraped" """
         if self.quiet:
             return
         self.clear_line()
         self._print(f"{self._green}{self._check}{self._reset} {msg}")
 
-    def fail(self, msg):
+    def fail(self, msg: object) -> None:
         """Show failure: "✗ Could not scrape" """
         self.clear_line()
         self.wrapped(f"{self._red}{self._cross}{self._reset} {msg}", indent="  ", diagnostic=True)
 
-    def muted(self, msg):
+    def muted(self, msg: object) -> None:
         """Show muted/secondary info."""
         if self.quiet:
             return
         self._print(f"{self._dim}{msg}{self._reset}")
 
-    def _format_duration(self, seconds):
+    def _format_duration(self, seconds: float) -> str:
         """Format a duration in seconds to a human-readable string."""
         if seconds < 1:
             return ""
@@ -321,8 +330,15 @@ class Console:
             return f"{h}h {m}m"
 
     def scrape_progress(
-        self, current, total, path, start_time=None, tier=None, eta_seconds=None, ok_count=None
-    ):
+        self,
+        current: int,
+        total: int,
+        path: str,
+        start_time: float | None = None,
+        tier: str | None = None,
+        eta_seconds: float | None = None,
+        ok_count: int | None = None,
+    ) -> None:
         """Show scraping progress with clean inline updates."""
         if self.quiet:
             return
@@ -369,7 +385,7 @@ class Console:
             sys.stderr.flush()
             self._live_line_active = True
 
-    def clear_line(self):
+    def clear_line(self) -> None:
         """Clear the current line."""
         if (
             self._live_line_active
@@ -388,7 +404,7 @@ class Console:
     # BACKWARD COMPATIBILITY API - Maps to modern methods
     # =========================================================================
 
-    def grades(self, grades: list[tuple[str, int]]):
+    def grades(self, grades: list[tuple[str, int]]) -> None:
         """Display grades inline. Clean, minimal."""
         if self.quiet:
             return
@@ -405,47 +421,47 @@ class Console:
             parts.append(f"{label} {color}{score}{self._reset}")
         self._print(f"{self._dim}Quality:{self._reset} {' · '.join(parts)}")
 
-    def blank(self):
+    def blank(self) -> None:
         if self.quiet:
             return
         self._print()
 
-    def text(self, msg):
+    def text(self, msg: object) -> None:
         if self.quiet:
             return
         self._print(msg)
 
-    def info(self, msg):
+    def info(self, msg: object) -> None:
         """Backward compat - maps to muted."""
         self.muted(msg)
 
-    def detail(self, label, value):
+    def detail(self, label: str, value: object) -> None:
         if self.quiet:
             return
         self._print(f"{self._dim}{label}:{self._reset} {value}")
 
-    def warn(self, msg):
+    def warn(self, msg: object) -> None:
         if self.quiet:
             return
         self.clear_line()
         self.wrapped(f"{self._yellow}!{self._reset} {msg}", indent="  ", diagnostic=True)
 
-    def ok(self, msg="", show_time=True):
+    def ok(self, msg: str = "", show_time: bool = True) -> None:
         """Backward compat - maps to done."""
         self.done(msg if msg else "Done")
 
-    def error(self, msg):
+    def error(self, msg: object) -> None:
         """Backward compat - maps to fail."""
         self.fail(msg)
 
-    def step(self, msg):
+    def step(self, msg: object) -> None:
         """Backward compat - show a step."""
         if self.quiet:
             return
         self.clear_line()
         self._print(f"\n{self._cyan}>{self._reset} {msg}", diagnostic=True)
 
-    def result(self, label, value, highlight=False):
+    def result(self, label: str, value: object, highlight: bool = False) -> None:
         if self.quiet:
             return
         if highlight:
@@ -454,7 +470,7 @@ class Console:
         else:
             self._print(f"{self._dim}{label}:{self._reset} {value}")
 
-    def success_box(self, title, details):
+    def success_box(self, title: str, details: object) -> None:
         """Show success with details."""
         if self.quiet:
             return
@@ -463,14 +479,14 @@ class Console:
         self._print(f"{self._green}{self._check}{self._reset} {title}")
         self._print(f"  {self._dim}{self._arrow} {details}{self._reset}")
 
-    def summary(self, stats):
+    def summary(self, stats: Sequence[tuple[str, Any]]) -> None:
         if self.quiet:
             return
         self._print()
         for label, value in stats:
             self._print(f"{self._dim}{label}:{self._reset} {value}")
 
-    def trust_summary(self, title, stats):
+    def trust_summary(self, title: str, stats: Sequence[tuple[str, Any]]) -> None:
         """Show compact trust and shipping signals for the finished run."""
         if self.quiet or not stats:
             return
@@ -479,7 +495,7 @@ class Console:
         for label, value in stats:
             self._print(f"  {self._dim}{label}: {self._reset}{value}")
 
-    def banner(self, title, version=""):
+    def banner(self, title: str, version: str = "") -> None:
         """Modern minimal banner - 2026 design."""
         if self.quiet:
             return
@@ -489,7 +505,7 @@ class Console:
         else:
             self._print(f"{self._bold}{title}{self._reset}")
 
-    def header(self, title, subtitle=""):
+    def header(self, title: str, subtitle: str = "") -> None:
         """Modern minimal header - 2026 design."""
         if self.quiet:
             return
@@ -498,7 +514,14 @@ class Console:
         if subtitle:
             self._print(f"{self._dim}{subtitle}{self._reset}")
 
-    def phase_banner(self, step_num, total_steps, title, description="", expected_duration=""):
+    def phase_banner(
+        self,
+        step_num: int,
+        total_steps: int,
+        title: str,
+        description: str = "",
+        expected_duration: str = "",
+    ) -> None:
         """Modern phase header - clean 2026 design."""
         if self.quiet:
             return
@@ -524,7 +547,7 @@ class Console:
             )
         self._print(diagnostic=True)
 
-    def phase_complete(self, title, stats=None):
+    def phase_complete(self, title: str, stats: Sequence[tuple[str, Any]] | None = None) -> None:
         if self.quiet:
             return
         self.clear_line()
@@ -534,7 +557,7 @@ class Console:
                 if label.lower() != "duration":
                     self._print(f"  {self._dim}{label}: {value}{self._reset}", diagnostic=True)
 
-    def divider(self, char="·"):
+    def divider(self, char: str = "·") -> None:
         """Modern subtle divider - 2026 design."""
         if self.quiet:
             return
@@ -542,7 +565,7 @@ class Console:
         length = min(40, self._caps.width - 4)
         self._print(f"{self._dim}{char * length}{self._reset}")
 
-    def debug(self, msg):
+    def debug(self, msg: object) -> None:
         if not self.verbose:
             return
         self._print(f"{self._dim}[debug] {msg}{self._reset}")
@@ -551,7 +574,7 @@ class Console:
     # PROGRESS METHODS - Backward compatibility
     # =========================================================================
 
-    def progress(self, current, total, label=""):
+    def progress(self, current: int, total: int, label: str = "") -> None:
         """Backward compat progress bar."""
         if self.quiet:
             return
@@ -573,15 +596,17 @@ class Console:
             sys.stderr.flush()
             self._live_line_active = True
 
-    def progress_done(self):
+    def progress_done(self) -> None:
         """Clear progress line."""
         self.clear_line()
 
-    def progress_with_time(self, current, total, label="", start_time=None):
+    def progress_with_time(
+        self, current: int, total: int, label: str = "", start_time: float | None = None
+    ) -> None:
         """Backward compat - maps to scrape_progress."""
         self.scrape_progress(current, total, label, start_time)
 
-    def status_with_time(self, message, start_time=None):
+    def status_with_time(self, message: str, start_time: float | None = None) -> None:
         if self.quiet:
             return
         time_str = ""
@@ -591,7 +616,7 @@ class Console:
                 time_str = f" ({elapsed})"
         self.status(f"{message}{time_str}")
 
-    def status_line_done(self):
+    def status_line_done(self) -> None:
         self.clear_line()
 
     # =========================================================================
@@ -599,7 +624,7 @@ class Console:
     # =========================================================================
 
     @contextmanager
-    def spinner(self, message="Working"):
+    def spinner(self, message: str = "Working") -> Iterator[Callable[[str], None]]:
         """Simple spinner context manager."""
         if (
             self.quiet
@@ -627,7 +652,7 @@ class Console:
         # wait out the remainder of the current tick.
         _tick_interval = 0.2
 
-        def animate():
+        def animate() -> None:
             idx = 0
             while not stop_event.is_set():
                 frame = frames[idx % len(frames)]
@@ -649,7 +674,7 @@ class Console:
         self._heartbeat_paused = True
         thread.start()
 
-        def update(msg):
+        def update(msg: str) -> None:
             current_msg[0] = msg
 
         try:
@@ -661,7 +686,7 @@ class Console:
             self.clear_line()
 
     @contextmanager
-    def timed_operation(self, message, show_spinner=True):
+    def timed_operation(self, message: str, show_spinner: bool = True) -> Iterator[None]:
         """Timed operation with optional spinner."""
         if self.quiet:
             yield
@@ -688,7 +713,7 @@ class Console:
             )
 
     @contextmanager
-    def heartbeat(self, message, interval=30.0):
+    def heartbeat(self, message: str, interval: float = 30.0) -> Iterator[None]:
         """Periodic heartbeat for long operations."""
         if self.quiet:
             yield
@@ -697,7 +722,7 @@ class Console:
         start = time.time()
         stop_event = threading.Event()
 
-        def show_heartbeat():
+        def show_heartbeat() -> None:
             while not stop_event.is_set():
                 stop_event.wait(interval)
                 if not stop_event.is_set():
@@ -755,13 +780,13 @@ class Theme:
 class _GlobalConsole(Console):
     """Singleton Console that delegates to the active instance set by set_console()."""
 
-    def __getattribute__(self, name: str):
+    def __getattribute__(self, name: str) -> Any:
         active = _active_console
         if active is not None and active is not self and not name.startswith("__"):
             return getattr(active, name)
         return object.__getattribute__(self, name)
 
-    def __setattr__(self, name: str, value) -> None:
+    def __setattr__(self, name: str, value: Any) -> None:
         active = _active_console
         if active is not None and active is not self and not name.startswith("__"):
             setattr(active, name, value)
@@ -774,10 +799,10 @@ _active_console: Console | None = None
 console: Console = _GlobalConsole()
 
 
-def set_console(new_console):
+def set_console(new_console: Console | None) -> None:
     global _active_console
     _active_console = None if new_console is console else new_console
 
 
-def get_console():
+def get_console() -> Console:
     return _active_console if _active_console is not None else console

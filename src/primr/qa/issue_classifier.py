@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 class IssueClassifier:
     """Classifies and scores QA issues for comprehensive quality assessment."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the issue classifier."""
         self.severity_weights = {
             Severity.CRITICAL: 1.0,

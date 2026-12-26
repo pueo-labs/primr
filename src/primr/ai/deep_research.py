@@ -1241,7 +1241,7 @@ class ConsultingPromptBuilder:
         "Strategic Positioning Hypothesis",
     ]
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the ConsultingPromptBuilder."""
 
     def build_comprehensive_prompt(
@@ -3212,7 +3212,7 @@ class ReportFormatter:
         "Questions for Our First Conversation",
     ]
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the ReportFormatter."""
 
         self._prohibited_re = [re.compile(p, re.MULTILINE) for p in self.PROHIBITED_PATTERNS]

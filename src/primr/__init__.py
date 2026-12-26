@@ -9,6 +9,8 @@ This package provides tools for automated company research including:
 - REST API for research requests (optional, requires fastapi)
 """
 
+from typing import Any
+
 __version__ = "1.39.53"
 __author__ = "Nick Seal"
 
@@ -19,7 +21,7 @@ __author__ = "Nick Seal"
 # We use lazy loading to avoid circular import issues.
 
 
-def __getattr__(name: str):
+def __getattr__(name: str) -> Any:
     """Lazy-load submodules."""
     import importlib
 

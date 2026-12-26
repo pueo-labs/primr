@@ -331,7 +331,9 @@ def validate_url_for_request(
     if host.lower() in localhost_patterns:
         return (False, url, "Localhost not allowed")
 
-    def _candidates(addr: ipaddress.IPv4Address | ipaddress.IPv6Address):
+    def _candidates(
+        addr: ipaddress.IPv4Address | ipaddress.IPv6Address,
+    ) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
         # IPv4-mapped IPv6 (::ffff:127.0.0.1) and 6to4 hide the underlying
         # IPv4 from raw CIDR checks. Evaluate both representations.
         out: list[ipaddress.IPv4Address | ipaddress.IPv6Address] = [addr]

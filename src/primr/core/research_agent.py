@@ -307,7 +307,7 @@ with open(PROMPTS_FILE, encoding="utf-8") as f:
     PROMPTS = json.load(f)
 
 
-def generate_prompt(template_name, **kwargs):
+def generate_prompt(template_name: str, **kwargs: Any) -> str:
     if template_name not in PROMPTS:
         raise ValueError(f"Prompt '{template_name}' not found")
     return PROMPTS[template_name].format(**kwargs)
@@ -357,7 +357,9 @@ def select_links_with_llm(
     )
 
 
-def create_working_folder(company_name, website, reuse_incomplete: bool = False):
+def create_working_folder(
+    company_name: str, website: str | None, reuse_incomplete: bool = False
+) -> str:
     """
     Create working folder for research artifacts with timestamped run ID.
 
@@ -407,7 +409,7 @@ def create_working_folder(company_name, website, reuse_incomplete: bool = False)
     return folder_path
 
 
-def ensure_valid_url(website):
+def ensure_valid_url(website: str | None) -> str | None:
     if not website:
         return None
     website = website.strip()
@@ -416,7 +418,7 @@ def ensure_valid_url(website):
     return f"https://{website}"
 
 
-def get_user_input():
+def get_user_input() -> tuple[str, str | None]:
     console.banner("Company Research")
     console.blank()
 
@@ -430,7 +432,7 @@ def get_user_input():
     return company_name, ensure_valid_url(website) if website else None
 
 
-def save_section_output(folder_path, section_key, content):
+def save_section_output(folder_path: str, section_key: str, content: str) -> None:
     """Save section content to file."""
     filepath = os.path.join(folder_path, f"{section_key}.txt")
     try:
@@ -441,72 +443,12 @@ def save_section_output(folder_path, section_key, content):
 
 
 def consolidate_working_folder(folder_path: str) -> str:
-    """
-    Consolidate all .txt files from a working folder into a single context file.
-
-    Args:
-        folder_path: Path to working folder (e.g., working/Parts_Town)
-
-    Returns:
-        Path to the consolidated temporary file
-    """
-    import glob
-    import tempfile
-
-    if not os.path.isdir(folder_path):
-        raise ValueError(f"Working folder not found: {folder_path}")
-
-    # Find all .txt files
-    txt_files = glob.glob(os.path.join(folder_path, "*.txt"))
-    if not txt_files:
-        raise ValueError(f"No .txt files found in {folder_path}")
-
-    # Extract company name from folder - skip timestamped leaf dirs like 2026-03-04_1530
-    basename = os.path.basename(folder_path)
-    if re.match(r"^\d{4}-\d{2}-\d{2}", basename):
-        # Timestamped run folder; company name is the parent
-        company_name = os.path.basename(os.path.dirname(folder_path)).replace("_", " ")
-    else:
-        company_name = basename.replace("_", " ")
-
-    # Build consolidated document
-    lines = [
-        f"# Research Context: {company_name}",
-        f"Source: {folder_path}",
-        "",
-        "This document contains research findings from the Structured Pipeline.",
-        "",
-        "---",
-        "",
-    ]
-
-    # Read each file and add to document
-    for txt_file in sorted(txt_files):
-        filename = os.path.basename(txt_file)
-        section_name = filename.replace(".txt", "").replace("_", " ").title()
-
-        try:
-            with open(txt_file, encoding="utf-8") as f:
-                content = f.read().strip()
-
-            if content:
-                lines.extend([f"## {section_name}", "", content, "", "---", ""])
-        except Exception as e:
-            logger.warning(f"Failed to read {txt_file}: {e}")
-
-    # Write to temp file
-    # NOTE: We must close the fd from mkstemp before opening the file by path
-    content = "\n".join(lines)
-    fd, filepath = tempfile.mkstemp(
-        suffix=".txt", prefix=f"{company_name.replace(' ', '_')}_context_"
+    """Consolidate all .txt files from a working folder into a single context file."""
+    from primr.core.research_agent_helpers import (
+        consolidate_working_folder as _consolidate_working_folder_impl,
     )
-    os.close(fd)  # Close the fd - we'll open by path
 
-    with open(filepath, "w", encoding="utf-8") as f:
-        f.write(content)
-
-    logger.info(f"Consolidated {len(txt_files)} files into {filepath}")
-    return filepath
+    return _consolidate_working_folder_impl(folder_path)
 
 
 # Supported file types for Deep Research File Search
@@ -579,15 +521,23 @@ def _legacy_services() -> LegacyServices:
     )
 
 
-def generate_initial_overview(company_name, website, industry, folder_path):
+def generate_initial_overview(
+    company_name: str, website: str | None, industry: str, folder_path: str
+) -> str:
     return _legacy_overview(
         company_name, website, industry, folder_path, services=_legacy_services()
     )
 
 
 def research_section(
-    section_name, company_name, website, industry, folder_path, overview, summarized_insights
-):
+    section_name: str,
+    company_name: str,
+    website: str | None,
+    industry: str,
+    folder_path: str,
+    overview: str,
+    summarized_insights: str,
+) -> str:
     return _legacy_section(
         section_name,
         company_name,
@@ -3772,14 +3722,14 @@ def process_csv(
     )
 
 
-def cleanup():
+def cleanup() -> None:
     gc.collect()
 
 
 atexit.register(cleanup)
 
 
-def run_doctor():
+def run_doctor() -> int:
     """Run system diagnostics.
 
     Delegates to the maintained implementation in ``cli_doctor`` - the legacy

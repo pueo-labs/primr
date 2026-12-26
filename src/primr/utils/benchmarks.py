@@ -617,7 +617,7 @@ def create_primr_benchmark_suite(storage_path: Path | str = "benchmarks") -> Ben
 
     # Prompt composition benchmark
     @suite.benchmark("prompt_composition", iterations=100)
-    def benchmark_prompt_composition():
+    def benchmark_prompt_composition() -> str:
         """Benchmark prompt composition from YAML."""
         from primr.prompts import build_company_overview_prompt
 
@@ -625,7 +625,7 @@ def create_primr_benchmark_suite(storage_path: Path | str = "benchmarks") -> Ben
 
     # JSON serialization benchmark
     @suite.benchmark("json_serialization", iterations=1000)
-    def benchmark_json_serialization():
+    def benchmark_json_serialization() -> str:
         """Benchmark JSON serialization of complex objects."""
         data = {
             "name": "Test",

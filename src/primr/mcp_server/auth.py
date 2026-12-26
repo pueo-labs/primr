@@ -19,6 +19,7 @@ import logging
 import math
 import os
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -650,7 +651,9 @@ class AuthContext:
         return self.client_id == job_owner_id
 
 
-def create_auth_middleware(verifier: PrimrTokenVerifier, required_scopes: list[str] | None = None):
+def create_auth_middleware(
+    verifier: PrimrTokenVerifier, required_scopes: list[str] | None = None
+) -> Callable[[Any], Any]:
     """
     Return a callable that wraps an ASGI app with bearer-token authentication.
 

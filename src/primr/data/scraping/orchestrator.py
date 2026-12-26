@@ -15,6 +15,7 @@ import logging
 import random
 import threading
 import time
+from collections.abc import Iterator
 
 from .cache import ScrapeCache
 from .config import RateLimitConfig
@@ -167,7 +168,9 @@ class ScrapeOrchestrator:
         time.sleep(delay)
 
     @contextlib.contextmanager
-    def _browser_execution_env(self, host_state: HostState, tier_name: str, headed: bool = False):
+    def _browser_execution_env(
+        self, host_state: HostState, tier_name: str, headed: bool = False
+    ) -> Iterator[None]:
         """Temporarily apply thread-safe adaptive browser settings for Playwright tiers."""
         if tier_name not in ADAPTIVE_BROWSER_TIERS:
             yield

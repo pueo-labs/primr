@@ -137,7 +137,7 @@ class ResultNormalizer:
         re.compile(r"\(Source:\s*([^)]+)\)"),
     ]
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the normalizer."""
         self._reverse_section_map = {v: k for k, v in SECTION_KEY_MAP.items()}
 

@@ -635,7 +635,7 @@ def extract_blocks(element: Tag) -> list[ContentBlock]:
     blocks = []
     seen_texts = set()  # For within-page deduplication
 
-    def add_block(block_type: str, text: str, **kwargs):
+    def add_block(block_type: str, text: str, **kwargs: Any) -> None:
         """Add block if not duplicate."""
         text = text.strip()
         if not text or len(text) < 3:

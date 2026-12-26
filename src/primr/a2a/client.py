@@ -86,7 +86,7 @@ class A2AClient:
         A2AClient._resolve_url(url)
 
     @staticmethod
-    def _resolve_url(url: str):
+    def _resolve_url(url: str) -> Any:
         """Resolve and pin the connection target through the shared SSRF guard."""
         from primr.utils.security import redact_url_for_log, resolve_safe_url_for_connect
 

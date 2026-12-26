@@ -8,6 +8,7 @@ import os
 import time
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from colorama import Fore, Style
 
@@ -43,7 +44,7 @@ def _safe_session_log_path(session_id: str) -> Path:
     return candidate
 
 
-def log_chat_interaction(prompt, response, session_id="general"):
+def log_chat_interaction(prompt: Any, response: Any, session_id: str = "general") -> None:
     """
     Logs AI interactions (prompt and response) for debugging and explainability.
 
@@ -122,7 +123,7 @@ def log_chat_interaction(prompt, response, session_id="general"):
                 tmp_path.unlink()
 
 
-def read_chat_logs(session_id="general"):
+def read_chat_logs(session_id: str = "general") -> list[dict[str, Any]]:
     """Reads and returns chat logs for a given session."""
     try:
         log_file_path = _safe_session_log_path(session_id)

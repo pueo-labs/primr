@@ -70,7 +70,7 @@ class PrimrA2AServer:
         return self._task_store
 
     @property
-    def agent_card(self):
+    def agent_card(self) -> Any:
         return self._agent_card
 
     def build_app(self) -> Starlette:
@@ -142,7 +142,7 @@ class PrimrA2AServer:
         allowed_host_set = frozenset(p.lower() for p in allowed_hosts)
         allowed_origin_set = frozenset(p.lower() for p in allowed_origins)
 
-        async def _guarded_app(scope, receive, send):
+        async def _guarded_app(scope: Any, receive: Any, send: Any) -> None:
             if scope.get("type") == "http":
                 in_process_asgi_test = (
                     isinstance(scope.get("server"), tuple)
@@ -182,7 +182,7 @@ class PrimrA2AServer:
     def _with_auth_context(self, app: Any) -> Any:
         """Bridge authenticated A2A HTTP requests into shared tool context."""
 
-        async def _app(scope, receive, send):
+        async def _app(scope: Any, receive: Any, send: Any) -> None:
             auth_context = self._mcp._auth_context_from_scope(scope)
             if auth_context is None and self._trusted_local_unauthenticated:
                 auth_context = TRUSTED_LOCAL_A2A_AUTH_CONTEXT

@@ -10,7 +10,7 @@ import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from primr.ai.genai_factory import default_genai_http_options
 from primr.cli_help import (
@@ -1909,7 +1909,7 @@ def process_batch(
     *,
     dry_run: bool = False,
     json_output: bool = False,
-    per_company_estimate=None,
+    per_company_estimate: Any = None,
     mode_label: str | None = None,
     output_dir: str | Path | None = None,
     strategies: list[str] | None = None,

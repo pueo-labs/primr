@@ -198,7 +198,7 @@ class ExecutiveSummaryGenerator:
         ],
     }
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the generator."""
         logger.debug("ExecutiveSummaryGenerator initialized")
 

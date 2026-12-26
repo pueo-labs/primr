@@ -331,7 +331,7 @@ class SentimentAnalyzer:
         "considerably",
     }
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the sentiment analyzer."""
         logger.debug("SentimentAnalyzer initialized")
 

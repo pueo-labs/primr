@@ -909,7 +909,7 @@ class ReportAnalyzer:
         return report
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser(description="Analyze Primr report quality")
     parser.add_argument("report_path", help="Path to the report file to analyze")
     parser.add_argument("--output", "-o", help="Output file for analysis report")

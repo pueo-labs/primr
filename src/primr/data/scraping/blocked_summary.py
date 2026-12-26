@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from typing import Any
 from urllib.parse import urlparse, urlunparse
 
 from primr.data.scraping.models import PageAccessState, ScrapeResult
@@ -90,7 +91,7 @@ def _reachable_but_insufficient(result: ScrapeResult) -> bool:
 
 
 def emit_blocked_site_summary(
-    console,
+    console: Any,
     domain: str,
     result: ScrapeResult,
     reason: str | None,

@@ -105,7 +105,7 @@ class PreflightValidator:
     DEEP_RESEARCH_AGENT = PrimrModels.DEEP_RESEARCH_AGENT
     SECTION_MODEL = PrimrModels.FLASH_MODEL
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize validator."""
         self._settings = get_settings()
 

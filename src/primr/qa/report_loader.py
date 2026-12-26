@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 class ReportLoader:
     """Loads reports from workspace for QA analysis."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize report loader."""
         self.output_dir = Path("output")
 

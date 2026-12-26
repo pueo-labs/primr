@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 import asyncio
+import glob
+import logging
 import os
+import re
+import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+
+_research_agent_logger = logging.getLogger("research_agent")
 
 STANDARD_REPORT_SECTIONS: tuple[str, ...] = (
     "Company Name",
@@ -383,3 +389,51 @@ def run_deep_strategies_stage(
         strategy_outcome,
         vendor_refresh_result,
     )
+
+
+def consolidate_working_folder(folder_path: str) -> str:
+    """Consolidate all ``.txt`` files from a working folder into one temp context file."""
+    if not os.path.isdir(folder_path):
+        raise ValueError(f"Working folder not found: {folder_path}")
+
+    txt_files = glob.glob(os.path.join(folder_path, "*.txt"))
+    if not txt_files:
+        raise ValueError(f"No .txt files found in {folder_path}")
+
+    basename = os.path.basename(folder_path)
+    if re.match(r"^\d{4}-\d{2}-\d{2}", basename):
+        company_name = os.path.basename(os.path.dirname(folder_path)).replace("_", " ")
+    else:
+        company_name = basename.replace("_", " ")
+
+    lines = [
+        f"# Research Context: {company_name}",
+        f"Source: {folder_path}",
+        "",
+        "This document contains research findings from the Structured Pipeline.",
+        "",
+        "---",
+        "",
+    ]
+    for txt_file in sorted(txt_files):
+        filename = os.path.basename(txt_file)
+        section_name = filename.replace(".txt", "").replace("_", " ").title()
+        try:
+            with open(txt_file, encoding="utf-8") as f:
+                content = f.read().strip()
+            if content:
+                lines.extend([f"## {section_name}", "", content, "", "---", ""])
+        except Exception as e:
+            _research_agent_logger.warning(f"Failed to read {txt_file}: {e}")
+
+    # Close mkstemp descriptor before opening path so Windows file writes succeed cleanly.
+    content = "\n".join(lines)
+    fd, filepath = tempfile.mkstemp(
+        suffix=".txt", prefix=f"{company_name.replace(' ', '_')}_context_"
+    )
+    os.close(fd)
+    with open(filepath, "w", encoding="utf-8") as f:
+        f.write(content)
+
+    _research_agent_logger.info(f"Consolidated {len(txt_files)} files into {filepath}")
+    return filepath

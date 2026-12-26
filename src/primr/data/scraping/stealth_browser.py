@@ -26,6 +26,7 @@ from __future__ import annotations
 import logging
 import os
 import time
+from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -327,7 +328,7 @@ def _run_patchright(
     host: str,
     egress_plan: BrowserEgressPlan | None,
     egress_proxy: BrowserEgressProxy | None,
-    on_progress=None,
+    on_progress: Callable[[int, int], None] | None = None,
 ) -> tuple[str | None, str | None, int | None]:
     """Run a single Patchright fetch. Returns (html, body_text, status)."""
     from patchright.sync_api import sync_playwright

@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 import threading
 from collections.abc import Sequence
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from a2a.helpers import new_text_message
 from a2a.server.tasks import TaskStore
@@ -63,7 +63,7 @@ def _job_to_task_state(job: ResearchJobState) -> TaskState:
     return _STAGE_TO_STATE.get(job.current_stage.value, TaskState.TASK_STATE_UNSPECIFIED)
 
 
-def _agent_message(text: str, task_id: str, context_id: str, message_id: str):
+def _agent_message(text: str, task_id: str, context_id: str, message_id: str) -> Any:
     message = new_text_message(text, context_id=context_id, task_id=task_id)
     message.message_id = message_id
     return message

@@ -41,7 +41,7 @@ class QASystemConfig:
     timeout_seconds: int = 120
     models: dict[str, QAModelConfig] = field(default_factory=dict)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         """Initialize default models if none provided."""
         if not self.models:
             self.models = self._get_default_models()
@@ -308,7 +308,7 @@ def get_qa_config() -> QAConfigManager:
     return _config_manager
 
 
-def reset_qa_config():
+def reset_qa_config() -> None:
     """Reset the global configuration manager (mainly for testing)."""
     global _config_manager
     _config_manager = None

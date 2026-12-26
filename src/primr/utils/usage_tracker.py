@@ -265,7 +265,7 @@ class UsageTracker:
         self._flushed_session_records = 0
         self._load_history()
 
-    def _load_history(self):
+    def _load_history(self) -> None:
         """Load usage history from file."""
         self._history_load_failed = False
         try:
@@ -327,7 +327,7 @@ class UsageTracker:
             f"Recorded usage: {input_tokens:,} in / {output_tokens:,} out = ${record.total_cost:.4f}"
         )
 
-    def save(self):
+    def save(self) -> None:
         """Save session usage to history file.
 
         Serialize cooperating local writers, reload their committed history,

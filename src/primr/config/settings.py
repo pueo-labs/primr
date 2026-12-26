@@ -118,7 +118,7 @@ class APIConfig:
     _search_engine_id: str | None = field(default=None, repr=False)
     _xai_key: str | None = field(default=None, repr=False)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         # Load from environment but don't validate yet
         self._gemini_key = os.getenv("GEMINI_API_KEY")
         self._search_key = os.getenv("SEARCH_API_KEY")
@@ -356,7 +356,7 @@ class PathConfig:
     cache_dir: Path = field(init=False)
     prompts_file: Path = field(init=False)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         self.output_dir = self.project_root / "output"
         self.working_dir = self.project_root / "working"
         self.logs_dir = self.project_root / "logs"
@@ -455,7 +455,7 @@ class Settings:
     verbose: bool = field(default_factory=lambda: os.getenv("VERBOSE", "false").lower() == "true")
     debug: bool = field(default_factory=lambda: os.getenv("DEBUG", "false").lower() == "true")
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         # Ensure directories exist
         self.paths.ensure_directories()
 

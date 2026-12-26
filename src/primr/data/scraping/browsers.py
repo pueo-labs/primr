@@ -78,11 +78,11 @@ class SharedBrowser:
     _instance: "SharedBrowser | None" = None
     _lock = threading.Lock()
 
-    def __init__(self):
-        self._playwright = None
-        self._browser = None
-        self._browser_headless = None
-        self._contexts = {}
+    def __init__(self) -> None:
+        self._playwright: Any = None
+        self._browser: Any = None
+        self._browser_headless: bool | None = None
+        self._contexts: dict[tuple[str, bool | None], Any] = {}
 
     @classmethod
     def get(cls) -> "SharedBrowser":
@@ -92,7 +92,7 @@ class SharedBrowser:
                     cls._instance = SharedBrowser()
         return cls._instance
 
-    def get_browser(self, headless: bool = True):
+    def get_browser(self, headless: bool = True) -> Any:
         """Get or create the shared Chromium browser. Lazy init on first call."""
         headless = _resolve_headless(headless)
         # Crash recovery: if browser died, restart
@@ -130,13 +130,13 @@ class SharedBrowser:
         host: str,
         *,
         headless: bool = True,
-        viewport: dict,
+        viewport: dict[str, Any],
         locale: str,
         timezone_id: str,
         user_agent: str,
         accept_language: str,
         stealth_script: str | None = None,
-    ):
+    ) -> Any:
         """Get or create a persistent browser context for a host."""
         browser = self.get_browser(headless=headless)
         key = (host.lower(), self._browser_headless)
@@ -164,7 +164,7 @@ class SharedBrowser:
         logger.info("Shared Playwright context started for %s", host)
         return context
 
-    def _cleanup_internal(self):
+    def _cleanup_internal(self) -> None:
         for context in self._contexts.values():
             with contextlib.suppress(Exception):
                 context.close()
@@ -179,7 +179,7 @@ class SharedBrowser:
                 self._playwright.stop()
             self._playwright = None
 
-    def close(self):
+    def close(self) -> None:
         """Shut down the shared browser."""
         with self._lock:
             self._cleanup_internal()
@@ -945,7 +945,7 @@ def scrape_with_playwright(
     return _scrape_with_playwright_impl(url, timeout, profile, headless)
 
 
-def _trigger_lazy_load(page, steps: int | None = None, pause_ms: int | None = None) -> None:
+def _trigger_lazy_load(page: Any, steps: int | None = None, pause_ms: int | None = None) -> None:
     """Adaptive scroll to trigger lazy-loaded blocks before HTML capture."""
     max_steps = max(1, steps or PLAYWRIGHT_LAZY_SCROLL_MAX_STEPS)
     wait_ms = max(100, pause_ms or PLAYWRIGHT_LAZY_SCROLL_PAUSE_MS)
@@ -1606,7 +1606,7 @@ def scrape_with_drissionpage_stealth(
         max_challenge_wait = min(int(timeout * 0.7), 30)
 
     # Define the actual scraping work as a separate function
-    def _do_scrape():
+    def _do_scrape() -> ScrapeResult:
         session = None
         try:
             session = DrissionPageSession(
