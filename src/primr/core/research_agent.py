@@ -2276,6 +2276,367 @@ def _save_strategy_output(
         return None
 
 
+_DEEP_MODE_LABELS: dict[str, tuple[ResearchMode, str]] = {
+    "deep-research": (ResearchMode.DEEP_RESEARCH, "Deep Research"),
+    "complete": (ResearchMode.COMPLETE, "Complete (Two-Step)"),
+    "hybrid": (ResearchMode.HYBRID, "Hybrid"),
+}
+
+
+def _initialize_research_run_state(
+    *,
+    folder_path: str,
+    company_name: str | None,
+    display_name: str,
+    website: str | None,
+    mode: str,
+    ai_strategy: bool,
+    platforms: tuple[str, ...],
+    platform_selection_source: str,
+    existing_state: Any,
+    resume_local: bool,
+    run_output_dir: Path,
+) -> None:
+    if resume_local and existing_state:
+        _ensure_resilience_keys(existing_state)
+        _save_run_state(folder_path, existing_state)
+        _update_run_state(
+            folder_path,
+            company_name=company_name or display_name,
+            website=website,
+            mode=mode,
+            status="running",
+            current_phase="initializing",
+            ai_strategy=ai_strategy,
+            cloud_vendors=list(platforms),
+            strategy_platform_source=platform_selection_source,
+            working_folder=folder_path,
+        )
+        _append_run_event(
+            folder_path, "initializing", "resumed", "Resuming from existing local run folder"
+        )
+    else:
+        _init_run_state_with_resilience(
+            folder_path,
+            {
+                "company_name": company_name or display_name,
+                "website": website,
+                "mode": mode,
+                "status": "running",
+                "current_phase": "initializing",
+                "ai_strategy": ai_strategy,
+                "cloud_vendors": list(platforms),
+                "strategy_platform_source": platform_selection_source,
+                "working_folder": folder_path,
+                "started_at": datetime.now().isoformat(),
+                "events": [],
+            },
+        )
+        _append_run_event(folder_path, "initializing", "started", "Run initialized")
+    _update_run_state(folder_path, output_dir=str(run_output_dir))
+
+
+def _dispatch_fast_research(
+    *,
+    company_name: str | None,
+    display_name: str,
+    website: str | None,
+    start_time: float,
+    ai_strategy: bool,
+    platforms: tuple[str, ...],
+    strategies: list[str] | None,
+    max_scrape_time: int | None,
+    discovery_notes_content: str | None,
+    refresh_vendor_research: bool,
+    framing: Any,
+    folder_path: str,
+    resume_local: bool,
+    grok_tier: str,
+    continuous_reasoning: bool,
+    run_output_dir: Path,
+    diagnostics_dir: Path,
+    write_public_txt: bool,
+    verify: bool,
+) -> str | None:
+    _update_run_state(folder_path, current_phase="fast_mode", status="running")
+    _append_run_event(folder_path, "fast_mode", "started", "Fast mode pipeline started")
+    fast_path = perform_fast_research(
+        company_name,
+        website,
+        start_time,
+        ai_strategy=ai_strategy,
+        platforms=platforms,
+        strategy_types=strategies,
+        max_scrape_time=max_scrape_time,
+        discovery_notes_content=discovery_notes_content,
+        refresh_vendor_research=refresh_vendor_research,
+        framing=framing,
+        folder_path=folder_path,
+        resume_local=resume_local,
+        grok_tier=grok_tier,
+        continuous_reasoning=continuous_reasoning,
+        output_dir=run_output_dir,
+        diagnostics_dir=diagnostics_dir,
+        write_txt=write_public_txt,
+    )
+    if fast_path and Path(fast_path).is_file():
+        if verify:
+            _run_claim_verification_non_blocking(
+                company_name or display_name, website or "", fast_path
+            )
+        _update_run_state(
+            folder_path,
+            status="completed",
+            current_phase="complete",
+            completed_at=datetime.now().isoformat(),
+        )
+        _append_run_event(
+            folder_path, "complete", "completed", "Fast mode completed", output=fast_path
+        )
+    else:
+        _update_run_state(folder_path, status="failed", current_phase="fast_mode")
+        _append_run_event(folder_path, "fast_mode", "failed", "Fast mode failed")
+    return fast_path
+
+
+def _collect_standard_external_sources(
+    company_name: str | None, website: str | None
+) -> dict[str, str]:
+    external_queries = generate_external_search_queries(
+        company_name,
+        website,
+        max_queries=MAX_EXTERNAL_SEARCH_QUERIES,
+    )
+    fallback_queries = [
+        "news OR press release OR announcement",
+        "funding OR acquisition OR partnership",
+    ]
+    all_queries = list(external_queries)
+    for fallback in fallback_queries:
+        if len(all_queries) >= MAX_EXTERNAL_SEARCH_QUERIES:
+            break
+        if fallback not in all_queries:
+            all_queries.append(fallback)
+
+    external_data: dict[str, str] = {}
+    for query in all_queries:
+        if len(external_data) >= MAX_EXTERNAL_SOURCES:
+            break
+        results = search_web(query, company_name, website)
+        if not results:
+            continue
+        filtered = [r for r in results[:5] if web_url_is_external(r.get("url", ""), website)]
+        remaining_slots = MAX_EXTERNAL_SOURCES - len(external_data)
+        scraped = scrape_external_sources_validated(
+            filtered,
+            company_name=company_name,
+            website=website,
+            max_sources=min(2, remaining_slots),
+        )
+        external_data.update(scraped)
+    return external_data
+
+
+def _run_standard_research_pipeline(
+    *,
+    company_name: str | None,
+    display_name: str,
+    website: str | None,
+    mode: str,
+    citation_style: str,
+    ai_strategy: bool,
+    platforms: tuple[str, ...],
+    refresh_vendor_research: bool,
+    discovery_notes_content: str | None,
+    lite_strategy: bool,
+    no_qa: bool,
+    skip_scrape_validation: bool,
+    verify: bool,
+    folder_path: str,
+    run_output_dir: Path,
+    diagnostics_dir: Path,
+    write_public_txt: bool,
+    start_time: float,
+) -> str | None:
+    from primr.core.research_agent_helpers import (
+        STANDARD_REPORT_SECTIONS,
+        display_standard_qa_grades,
+        format_elapsed_duration,
+        run_post_generation_qa_pass,
+    )
+    from primr.core.standard_run_summary import finalize_standard_run
+    from primr.core.standard_strategy import run_standard_ai_strategy
+
+    try:
+        console.phase_banner(
+            1, 4, "Data Collection", "Scraping website and external sources", "5-10 min"
+        )
+        _update_run_state(folder_path, current_phase="data_collection", status="running")
+        _append_run_event(folder_path, "data_collection", "started", "Data collection started")
+
+        with console.timed_operation("Website scrape", show_spinner=False):
+            scraped_data = (
+                fetch_web_content(website, company_name, max_pages=50, working_folder=folder_path)
+                if website
+                else {}
+            )
+            pages_scraped = len(scraped_data)
+        log_structured("info", "Website scraping complete", pages=pages_scraped)
+
+        if pages_scraped <= 2 and website:
+            console.warn("Limited website access - report will rely more on web research")
+
+        if website and not skip_scrape_validation:
+            quality_ok, quality_reason = _validate_scrape_quality(scraped_data)
+            if not quality_ok:
+                console.fail(quality_reason)
+                console.muted("  Re-run with --skip-scrape-validation to continue anyway")
+                _update_run_state(folder_path, status="failed", current_phase="data_collection")
+                _append_run_event(folder_path, "data_collection", "failed", quality_reason)
+                return None
+
+        with console.timed_operation("Searching external sources (with validation)"):
+            external_data = _collect_standard_external_sources(company_name, website)
+        log_structured("info", "External sources complete (validated)", sources=len(external_data))
+
+        all_scraped = {**scraped_data, **external_data}
+        console.phase_complete(
+            "Data Collection",
+            [("Pages scraped", str(pages_scraped)), ("External sources", str(len(external_data)))],
+        )
+
+        console.phase_banner(2, 4, "Analysis", "Processing and summarizing content", "3-5 min")
+        _update_run_state(folder_path, current_phase="analysis", status="running")
+        _append_run_event(folder_path, "analysis", "started", "Analysis started")
+
+        with console.timed_operation("Summarizing content"):
+            summarized = (
+                summarize_scraped_content(company_name, website, all_scraped, folder_path).strip()
+                or "No insights extracted."
+            )
+
+        with console.timed_operation("Identifying industry"):
+            industry_prompt = generate_prompt(
+                "industry",
+                company_name=company_name,
+                company_website=website or "N/A",
+                scraped_insights=summarized,
+            )
+            industry = llm(industry_prompt, model_type="research").strip() or "Unknown"
+        console.info(f"Industry: {industry}")
+        console.phase_complete("Analysis")
+
+        console.phase_banner(
+            3, 4, "Report Generation", "Building comprehensive report sections", "10-15 min"
+        )
+        _update_run_state(folder_path, current_phase="report_generation", status="running")
+        _append_run_event(folder_path, "report_generation", "started", "Report generation started")
+
+        with console.timed_operation("Building overview"):
+            overview = generate_initial_overview(company_name, website, industry, folder_path)
+
+        with console.timed_operation("Value analysis"):
+            value_prompt = generate_prompt(
+                "value_theory", company_name=company_name, company_website=website or "N/A"
+            )
+            value_theory = llm(value_prompt, model_type="research").strip()
+            value_file = os.path.join(folder_path, "value_theory.txt")
+            with open(value_file, "w", encoding="utf-8") as f:
+                f.write(value_theory or "N/A")
+
+        section_start = time.time()
+        for i, section in enumerate(STANDARD_REPORT_SECTIONS):
+            console.progress_with_time(i + 1, len(STANDARD_REPORT_SECTIONS), section, section_start)
+            research_section(
+                section, company_name, website, industry, folder_path, overview, summarized
+            )
+        console.progress_done()
+        console.phase_complete(
+            "Report Generation", [("Sections", str(len(STANDARD_REPORT_SECTIONS)))]
+        )
+
+        total_phases = 4 + (1 if ai_strategy else 0) + (1 if verify else 0)
+        console.phase_banner(
+            4, total_phases, "Finalizing", "Generating output documents", "1-2 min"
+        )
+        _update_run_state(folder_path, current_phase="finalizing", status="running")
+        _append_run_event(folder_path, "finalizing", "started", "Finalizing output documents")
+        with console.timed_operation("Generating documents"):
+            docx_path = generate_final_report(
+                company_name or display_name,
+                citation_style=citation_style,
+                output_dir=run_output_dir,
+                diagnostics_dir=diagnostics_dir,
+                write_txt=write_public_txt,
+                folder_path=folder_path,
+            )
+
+        standard_strategy = run_standard_ai_strategy(
+            enabled=ai_strategy,
+            company_name=company_name or display_name,
+            platform=platforms[0],
+            folder_path=folder_path,
+            total_phases=total_phases,
+            refresh_vendor_research=refresh_vendor_research,
+            discovery_notes_content=discovery_notes_content,
+            lite_strategy=lite_strategy,
+            output_dir=run_output_dir,
+            diagnostics_dir=diagnostics_dir,
+            write_txt=write_public_txt,
+            consolidate_context=consolidate_working_folder,
+            generate_strategy=_generate_ai_strategy_section,
+        )
+        ai_strategy_path = standard_strategy.output_path
+
+        qa_result, ai_strategy_qa_result = run_post_generation_qa_pass(
+            no_qa=no_qa,
+            docx_path=docx_path,
+            ai_strategy_path=ai_strategy_path,
+            diagnostics_dir=diagnostics_dir,
+            display_name=company_name or display_name,
+            console_obj=console,
+            logger_obj=logger,
+        )
+
+        if verify and docx_path:
+            _run_claim_verification_non_blocking(
+                company_name or display_name,
+                website or "",
+                docx_path,
+                phase=6 if ai_strategy else 5,
+            )
+
+        elapsed = time.time() - start_time
+        time_str = format_elapsed_duration(elapsed)
+        console.phase_complete("Finalizing", [("Duration", time_str)])
+
+        if docx_path:
+            console.success_box("Report ready", Path(docx_path).resolve().as_uri())
+        if ai_strategy_path:
+            console.success_box("AI Strategy", ai_strategy_path)
+        display_standard_qa_grades(console, qa_result, ai_strategy_qa_result)
+
+        finalize_standard_run(
+            mode=mode,
+            display_name=display_name,
+            folder_path=folder_path,
+            elapsed=elapsed,
+            time_str=time_str,
+            sections_generated=len(STANDARD_REPORT_SECTIONS),
+            docx_path=docx_path,
+            strategy=standard_strategy,
+        )
+        return docx_path
+
+    except Exception as e:
+        console.error(f"Research failed: {e}")
+        log_structured("error", "Research failed", error=str(e), error_type=type(e).__name__)
+        logger.exception("Research failed")
+        _update_run_state(folder_path, status="failed", current_phase="error")
+        _append_run_event(folder_path, "error", "failed", str(e))
+        return None
+
+
 @release_resume_leases_on_exit
 def perform_research(
     company_name: str | None = None,
@@ -2319,6 +2680,7 @@ def perform_research(
     folder_path = create_working_folder(company_name, website, reuse_incomplete=resume_local)
     if run_context is not None:
         run_context["working_folder"] = folder_path
+
     explicit_platforms = platforms is not None
     if platforms is None:
         platforms = DEFAULT_PLATFORM_FALLBACK
@@ -2337,45 +2699,20 @@ def perform_research(
     platforms, platform_selection_source = restore_strategy_platforms(
         tuple(platforms), platform_selection_source, explicit_platforms, resume_state
     )
-    if resume_local and existing_state:
-        # Ensure resilience keys exist even on resumed runs (NFR 3 backwards compat)
-        _ensure_resilience_keys(existing_state)
-        _save_run_state(folder_path, existing_state)
-        _update_run_state(
-            folder_path,
-            company_name=company_name or display_name,
-            website=website,
-            mode=mode,
-            status="running",
-            current_phase="initializing",
-            ai_strategy=ai_strategy,
-            cloud_vendors=list(platforms),
-            strategy_platform_source=platform_selection_source,
-            working_folder=folder_path,
-        )
-        _append_run_event(
-            folder_path, "initializing", "resumed", "Resuming from existing local run folder"
-        )
-    else:
-        _init_run_state_with_resilience(
-            folder_path,
-            {
-                "company_name": company_name or display_name,
-                "website": website,
-                "mode": mode,
-                "status": "running",
-                "current_phase": "initializing",
-                "ai_strategy": ai_strategy,
-                "cloud_vendors": list(platforms),
-                "strategy_platform_source": platform_selection_source,
-                "working_folder": folder_path,
-                "started_at": datetime.now().isoformat(),
-                "events": [],
-            },
-        )
-        _append_run_event(folder_path, "initializing", "started", "Run initialized")
-    _update_run_state(folder_path, output_dir=str(run_output_dir))  # working-brief public root
-    # Resolve operator framing (Step 1): helper owns the discovery-notes read.
+    _initialize_research_run_state(
+        folder_path=folder_path,
+        company_name=company_name,
+        display_name=display_name,
+        website=website,
+        mode=mode,
+        ai_strategy=ai_strategy,
+        platforms=platforms,
+        platform_selection_source=platform_selection_source,
+        existing_state=existing_state,
+        resume_local=resume_local,
+        run_output_dir=run_output_dir,
+    )
+
     from primr.core.research_framing import resolve_run_framing
 
     framing, discovery_notes_content, framing_error = resolve_run_framing(
@@ -2392,70 +2729,28 @@ def perform_research(
         _append_run_event(folder_path, "initializing", "failed", framing_error)
         return None
 
-    recon_context_path: str | None = None
+    from primr.core.research_agent_helpers import (
+        resolve_runtime_plan_rejection,
+        run_domain_recon_stage,
+    )
 
     if not skip_recon and website:
-        domain = _extract_domain(website)
-        if domain:
-            try:
-                _update_run_state(folder_path, current_phase="recon")
-                _append_run_event(folder_path, "recon", "started", f"Running recon on {domain}")
+        platforms, platform_selection_source, recon_context_path = run_domain_recon_stage(
+            website=website,
+            folder_path=folder_path,
+            platforms=platforms,
+            explicit_platforms=explicit_platforms,
+            platform_selection_source=platform_selection_source,
+            extract_domain_fn=_extract_domain,
+            console_obj=console,
+            update_run_state_fn=_update_run_state,
+            append_run_event_fn=_append_run_event,
+        )
+        if recon_context_path and os.path.exists(recon_context_path):
+            if context_files is None:
+                context_files = []
+            context_files.insert(0, recon_context_path)
 
-                from recon_tool.resolver import resolve_tenant
-
-                # Use asyncio.run() (not get_event_loop) so this works on Python 3.14,
-                # where get_event_loop() raises "no current event loop" with no running loop.
-                # Mirrors skill_pack/evidence.py. This path is synchronous (no loop running).
-                info, _recon_results = asyncio.run(
-                    asyncio.wait_for(resolve_tenant(domain), timeout=15.0)
-                )
-                from primr.core.platform_mapper import map_platforms, select_strategy_platforms
-
-                detected_platforms = tuple(map_platforms(info.slugs))
-                platforms, recon_detected_platforms, platform_selection_source, message = (
-                    select_strategy_platforms(
-                        detected_platforms, tuple(platforms) if explicit_platforms else None
-                    )
-                )
-                console.info(message)
-
-                from primr.core.recon_context import format_recon_context
-
-                recon_text = format_recon_context(info)
-                recon_context_path = os.path.join(folder_path, "_recon_context.txt")
-                with open(recon_context_path, "w", encoding="utf-8") as f:
-                    f.write(recon_text)
-
-                console.ok(
-                    f"Recon: {len(info.services)} services, "
-                    f"{len(info.insights)} insights, "
-                    f"strategy platform: {', '.join(platforms)}"
-                )
-
-                _update_run_state(
-                    folder_path,
-                    cloud_vendors=list(platforms),
-                    strategy_platform_source=platform_selection_source,
-                    recon_detected_platforms=list(recon_detected_platforms),
-                    recon_service_count=len(info.services),
-                    recon_signal_count=len(info.insights),
-                )
-                _append_run_event(
-                    folder_path,
-                    "recon",
-                    "completed",
-                    f"{len(info.services)} services detected",
-                )
-
-            except Exception as exc:
-                console.warn(f"Recon: {exc} - continuing without domain intelligence")
-                _append_run_event(folder_path, "recon", "failed", str(exc))
-                # Keep existing platforms (user-specified or default)
-
-    if recon_context_path and os.path.exists(recon_context_path):
-        if context_files is None:
-            context_files = []
-        context_files.insert(0, recon_context_path)
     from primr.core.research_runtime_plan import prepare_research_runtime
 
     preparation = prepare_research_runtime(
@@ -2475,23 +2770,15 @@ def perform_research(
     )
     runtime_plan = preparation.plan
     if preparation.status != "ready":
-        messages = {
-            "invalid": runtime_plan.error_message or "Unsupported research runtime",
-            "approval_required": (
-                "Research was not started because no interactive input was available. "
-                "After explicit approval, rerun the exact command with --skip-confirm."
-            ),
-            "cancelled": "Research cancelled by user at cost confirmation",
-        }
-        final_status = "cancelled" if preparation.status == "cancelled" else "failed"
-        message = messages[preparation.status]
+        final_status, message = resolve_runtime_plan_rejection(
+            preparation.status, runtime_plan.error_message
+        )
         (console.info if final_status == "cancelled" else console.error)(message)
         _update_run_state(folder_path, status=final_status, current_phase="initializing")
         _append_run_event(folder_path, "initializing", final_status, message)
         return None
     start_time = time.time()
 
-    # Wrap entire research flow in correlation context for tracing
     with correlation_scope("research", company=display_name, mode=mode):
         log_structured(
             "info",
@@ -2500,19 +2787,15 @@ def perform_research(
             mode=mode,
             ai_strategy=ai_strategy,
         )
-
-        # Fast mode: Grok 4.7 hybrid accordion batch pipeline
-        # Activated by: explicit --fast, or auto-detect (complete mode + XAI_API_KEY + not premium)
         if runtime_plan.use_fast and not premium_mode:
-            _update_run_state(folder_path, current_phase="fast_mode", status="running")
-            _append_run_event(folder_path, "fast_mode", "started", "Fast mode pipeline started")
-            fast_path = perform_fast_research(
-                company_name,
-                website,
-                start_time,
+            return _dispatch_fast_research(
+                company_name=company_name,
+                display_name=display_name,
+                website=website,
+                start_time=start_time,
                 ai_strategy=ai_strategy,
                 platforms=platforms,
-                strategy_types=strategies,
+                strategies=strategies,
                 max_scrape_time=max_scrape_time,
                 discovery_notes_content=discovery_notes_content,
                 refresh_vendor_research=refresh_vendor_research,
@@ -2521,30 +2804,12 @@ def perform_research(
                 resume_local=resume_local,
                 grok_tier=grok_tier,
                 continuous_reasoning=continuous_reasoning,
-                output_dir=run_output_dir,
+                run_output_dir=run_output_dir,
                 diagnostics_dir=diagnostics_dir,
-                write_txt=write_public_txt,
+                write_public_txt=write_public_txt,
+                verify=verify,
             )
-            if fast_path and Path(fast_path).is_file():
-                if verify:
-                    _run_claim_verification_non_blocking(
-                        company_name or display_name, website or "", fast_path
-                    )
-                _update_run_state(
-                    folder_path,
-                    status="completed",
-                    current_phase="complete",
-                    completed_at=datetime.now().isoformat(),
-                )
-                _append_run_event(
-                    folder_path, "complete", "completed", "Fast mode completed", output=fast_path
-                )
-            else:
-                _update_run_state(folder_path, status="failed", current_phase="fast_mode")
-                _append_run_event(folder_path, "fast_mode", "failed", "Fast mode failed")
-            return fast_path
 
-        # Handle scrape-only mode - scrape and extract insights
         if mode == "scrape-only":
             _update_run_state(folder_path, current_phase="scrape", status="running")
             return perform_scrape_only(
@@ -2556,7 +2821,6 @@ def perform_research(
                 folder_path=folder_path,
             )
 
-        # Check if using Deep Research, Complete, or Hybrid mode
         if mode in ("deep-research", "complete", "hybrid"):
             _update_run_state(folder_path, current_phase="deep_research", status="running")
             return perform_deep_research(
@@ -2582,304 +2846,192 @@ def perform_research(
                 write_txt=write_public_txt,
             )
 
-        try:
-            # Phase 1: Data Collection
-            console.phase_banner(
-                1, 4, "Data Collection", "Scraping website and external sources", "5-10 min"
+        return _run_standard_research_pipeline(
+            company_name=company_name,
+            display_name=display_name,
+            website=website,
+            mode=mode,
+            citation_style=citation_style,
+            ai_strategy=ai_strategy,
+            platforms=platforms,
+            refresh_vendor_research=refresh_vendor_research,
+            discovery_notes_content=discovery_notes_content,
+            lite_strategy=lite_strategy,
+            no_qa=no_qa,
+            skip_scrape_validation=skip_scrape_validation,
+            verify=verify,
+            folder_path=folder_path,
+            run_output_dir=run_output_dir,
+            diagnostics_dir=diagnostics_dir,
+            write_public_txt=write_public_txt,
+            start_time=start_time,
+        )
+
+
+def _run_deep_preflight(
+    company_name: str | None,
+    website: str | None,
+    context_files: list[Any] | None,
+    folder_path: str,
+) -> bool:
+    from primr.config.settings import get_settings
+    from primr.core.research_agent_helpers import validate_deep_research_preflight
+
+    preflight_errors = validate_deep_research_preflight(
+        company_name, website, context_files, get_settings().api.gemini_key
+    )
+    if preflight_errors:
+        console.error("Pre-flight validation failed:")
+        for err in preflight_errors:
+            console.error(f"  - {err}")
+        console.error("Fix these issues before running expensive Deep Research")
+        _update_run_state(folder_path, status="failed", current_phase="preflight")
+        _append_run_event(
+            folder_path,
+            "preflight",
+            "failed",
+            "Pre-flight validation failed",
+            errors=preflight_errors,
+        )
+        return False
+
+    try:
+        from primr.ai.deep_research import cleanup_orphaned_resources
+
+        orphans = cleanup_orphaned_resources()
+        if orphans["caches_deleted"] or orphans["stores_deleted"]:
+            console.warn(
+                f"Cleaned up {orphans['caches_deleted']} orphaned cache(s) "
+                f"and {orphans['stores_deleted']} orphaned store(s) from prior run"
             )
-            _update_run_state(folder_path, current_phase="data_collection", status="running")
-            _append_run_event(folder_path, "data_collection", "started", "Data collection started")
+    except Exception as e:
+        logger.debug(f"Pre-run resource cleanup check failed (non-fatal): {e}")
+    return True
 
-            # Scrape website
-            with console.timed_operation("Website scrape", show_spinner=False):
-                scraped_data = (
-                    fetch_web_content(
-                        website, company_name, max_pages=50, working_folder=folder_path
-                    )
-                    if website
-                    else {}
-                )
-                pages_scraped = len(scraped_data)
-            log_structured("info", "Website scraping complete", pages=pages_scraped)
 
-            # Warn if scraping was very limited
-            if pages_scraped <= 2 and website:
-                console.warn("Limited website access - report will rely more on web research")
+def _handle_deep_research_failure(
+    result: Any,
+    *,
+    folder_path: str,
+    display_name: str,
+    run_output_dir: Path,
+    diagnostics_dir: Path | None,
+    write_txt: bool,
+) -> str | None:
+    console.fail(f"Research failed: {result.error}")
+    log_structured("error", "Deep research failed", error=result.error)
+    _update_run_state(folder_path, status="failed", current_phase="deep_research")
+    _append_run_event(
+        folder_path, "deep_research", "failed", "Deep research failed", error=result.error
+    )
+    if result.section_results:
+        partial_count = 0
+        for section_key, content in result.section_results.items():
+            save_section_output(folder_path, section_key, content)
+            partial_count += 1
+        console.warn(
+            f"Saved {partial_count} partial sections from data collection to: {folder_path}"
+        )
+        console.muted("  Tip: Re-run with --mode scrape to generate a report from scraped data")
+    else:
+        console.muted("  Tip: Check logs or re-run with --mode scrape")
+    return deep_run_summary.publish_partial_deep_report(
+        result, display_name, run_output_dir, diagnostics_dir, write_txt
+    )
 
-            if website and not skip_scrape_validation:
-                quality_ok, quality_reason = _validate_scrape_quality(scraped_data)
-                if not quality_ok:
-                    console.fail(quality_reason)
-                    console.muted("  Re-run with --skip-scrape-validation to continue anyway")
-                    _update_run_state(folder_path, status="failed", current_phase="data_collection")
-                    _append_run_event(folder_path, "data_collection", "failed", quality_reason)
-                    return None
 
-            # External research - with LLM validation to ensure correct company
-            # This prevents including content from similarly-named but unrelated companies
-            with console.timed_operation("Searching external sources (with validation)"):
-                # Generate targeted search queries using LLM
-                external_queries = generate_external_search_queries(
-                    company_name,
-                    website,
-                    max_queries=MAX_EXTERNAL_SEARCH_QUERIES,
-                )
+def _persist_deep_research_outputs(
+    result: Any,
+    *,
+    company_name: str | None,
+    display_name: str,
+    website: str | None,
+    mode: str,
+    folder_path: str,
+    citation_style: str,
+    run_output_dir: Path,
+    diagnostics_dir: Path | None,
+    write_txt: bool,
+    verify: bool,
+    is_simple_deep_research: bool,
+) -> tuple[str | None, str | None]:
+    section_count = (
+        result.sections_written if result.sections_written > 0 else len(result.section_results)
+    )
+    log_structured("info", "Deep research complete", sections=section_count)
 
-                # Keep hardcoded queries as reliable fallbacks at the end
-                fallback_queries = [
-                    "news OR press release OR announcement",
-                    "funding OR acquisition OR partnership",
-                ]
-                all_queries = list(external_queries)
-                for fallback in fallback_queries:
-                    if len(all_queries) >= MAX_EXTERNAL_SEARCH_QUERIES:
-                        break
-                    if fallback not in all_queries:
-                        all_queries.append(fallback)
+    word_count = len(result.raw_content.split()) if result.raw_content else 0
+    page_count = max(1, round(word_count / 500)) if word_count else 0
 
-                external_data: dict[str, str] = {}
-                max_external_sources = MAX_EXTERNAL_SOURCES
+    if is_simple_deep_research:
+        console.phase_complete(
+            "Deep Research",
+            [
+                ("Pages", f"~{page_count}"),
+                ("Words", f"{word_count:,}"),
+                ("Chapters", str(section_count)),
+            ],
+        )
+        console.phase_banner(2, 3, "Processing Results", "Saving and converting output", "1-2 min")
+    _append_run_event(
+        folder_path,
+        "deep_research",
+        "completed",
+        "Deep research completed",
+        pages=page_count,
+        chapters=section_count,
+    )
+    _update_run_state(folder_path, current_phase="processing_results", status="running")
 
-                for query in all_queries:
-                    if len(external_data) >= max_external_sources:
-                        break
+    with console.timed_operation("Saving results"):
+        for section_key, content in result.section_results.items():
+            save_section_output(folder_path, section_key, content)
 
-                    results = search_web(query, company_name, website)
-                    if results:
-                        filtered = [
-                            r for r in results[:5] if web_url_is_external(r.get("url", ""), website)
-                        ]
-                        remaining_slots = max_external_sources - len(external_data)
-                        scraped = scrape_external_sources_validated(
-                            filtered,
-                            company_name=company_name,
-                            website=website,
-                            max_sources=min(2, remaining_slots),
-                        )
-                        external_data.update(scraped)
-            log_structured(
-                "info", "External sources complete (validated)", sources=len(external_data)
-            )
+    raw_md_path = None
+    if result.raw_content:
+        raw_md_path = os.path.join(folder_path, "deep_research_output.md")
+        with open(raw_md_path, "w", encoding="utf-8") as f:
+            f.write(result.raw_content)
 
-            all_scraped = {**scraped_data, **external_data}
-            console.phase_complete(
-                "Data Collection",
-                [
-                    ("Pages scraped", str(pages_scraped)),
-                    ("External sources", str(len(external_data))),
-                ],
-            )
-
-            # Phase 2: Analysis
-            console.phase_banner(2, 4, "Analysis", "Processing and summarizing content", "3-5 min")
-            _update_run_state(folder_path, current_phase="analysis", status="running")
-            _append_run_event(folder_path, "analysis", "started", "Analysis started")
-
-            with console.timed_operation("Summarizing content"):
-                summarized = summarize_scraped_content(
-                    company_name, website, all_scraped, folder_path
-                )
-                if not summarized.strip():
-                    summarized = "No insights extracted."
-
-            # Industry identification
-            with console.timed_operation("Identifying industry"):
-                industry_prompt = generate_prompt(
-                    "industry",
-                    company_name=company_name,
-                    company_website=website or "N/A",
-                    scraped_insights=summarized,
-                )
-                industry = llm(industry_prompt, model_type="research").strip() or "Unknown"
-            console.info(f"Industry: {industry}")
-            console.phase_complete("Analysis")
-
-            # Phase 3: Report Generation
-            console.phase_banner(
-                3, 4, "Report Generation", "Building comprehensive report sections", "10-15 min"
-            )
-            _update_run_state(folder_path, current_phase="report_generation", status="running")
-            _append_run_event(
-                folder_path, "report_generation", "started", "Report generation started"
-            )
-
-            # Overview
-            with console.timed_operation("Building overview"):
-                overview = generate_initial_overview(company_name, website, industry, folder_path)
-
-            # Value theory
-            with console.timed_operation("Value analysis"):
-                value_prompt = generate_prompt(
-                    "value_theory", company_name=company_name, company_website=website or "N/A"
-                )
-                value_theory = llm(value_prompt, model_type="research").strip()
-
-                value_file = os.path.join(folder_path, "value_theory.txt")
-                with open(value_file, "w", encoding="utf-8") as f:
-                    f.write(value_theory or "N/A")
-
-            # Sections
-            sections = [
-                "Company Name",
-                "Website",
-                "Industry",
-                "Detailed Products/Services",
-                "Unique Selling Proposition (USP)",
-                "Mission & Vision",
-                "Company History",
-                "Key Achievements",
-                "Target Audience",
-                "Financial Overview",
-                "Potential Business Drivers & KPIs",
-                "Industry Insights",
-                "Potential Business Drivers",
-                "Primary Apps or Sources of Data",
-                "Main Types of Users",
-                "Board of Directors Concerns",
-                "Potential Business Value",
-                "Strategic Recommendations",
-            ]
-
-            section_start = time.time()
-            for i, section in enumerate(sections):
-                console.progress_with_time(i + 1, len(sections), section, section_start)
-                research_section(
-                    section, company_name, website, industry, folder_path, overview, summarized
-                )
-
-            console.progress_done()
-            console.phase_complete("Report Generation", [("Sections", str(len(sections)))])
-
-            # Phase 4: Output
-            total_phases = 4 + (1 if ai_strategy else 0) + (1 if verify else 0)
-            console.phase_banner(
-                4, total_phases, "Finalizing", "Generating output documents", "1-2 min"
-            )
-            _update_run_state(folder_path, current_phase="finalizing", status="running")
-            _append_run_event(folder_path, "finalizing", "started", "Finalizing output documents")
-            with console.timed_operation("Generating documents"):
-                docx_path = generate_final_report(
-                    company_name or display_name,
-                    citation_style=citation_style,
-                    output_dir=run_output_dir,
-                    diagnostics_dir=diagnostics_dir,
-                    write_txt=write_public_txt,
-                    folder_path=folder_path,
-                )
-
-            from primr.core.standard_strategy import run_standard_ai_strategy
-
-            standard_strategy = run_standard_ai_strategy(
-                enabled=ai_strategy,
-                company_name=company_name or display_name,
-                platform=platforms[0],
-                folder_path=folder_path,
-                total_phases=total_phases,
-                refresh_vendor_research=refresh_vendor_research,
-                discovery_notes_content=discovery_notes_content,
-                lite_strategy=lite_strategy,
+    with console.timed_operation("Generating documents"):
+        durable_report_paths: list[Path] = []
+        if result.raw_content and mode in ("deep-research", "complete", "hybrid"):
+            docx_path = _convert_deep_research_to_docx(
+                result.raw_content,
+                company_name or display_name,
+                website,
                 output_dir=run_output_dir,
                 diagnostics_dir=diagnostics_dir,
-                write_txt=write_public_txt,
-                consolidate_context=consolidate_working_folder,
-                generate_strategy=_generate_ai_strategy_section,
+                write_txt=write_txt,
+                written_paths=durable_report_paths,
             )
-            ai_strategy_path = standard_strategy.output_path
-
-            # Run QA analysis if enabled (default: enabled, --no-qa disables)
-            qa_result = None
-            ai_strategy_qa_result = None
-            if not no_qa:
-                try:
-                    from primr.qa.integration import QAIntegration
-                    from primr.qa.models import QAOptions
-
-                    verbose_mode = hasattr(console, "verbose") and console.verbose
-
-                    qa_options = QAOptions(
-                        enabled=True, save_detailed=True, verbose_cli=verbose_mode
-                    )
-                    qa_integration = QAIntegration(qa_options)
-
-                    # QA for main Strategic Overview report
-                    if docx_path:
-                        txt_report_path = Path(docx_path).with_suffix(".txt")
-                        if not txt_report_path.exists() and diagnostics_dir is not None:
-                            txt_report_path = diagnostics_dir / txt_report_path.name
-                        if txt_report_path.exists():
-                            qa_result = qa_integration.run_post_generation_qa(
-                                txt_report_path, company_name or display_name
-                            )
-
-                    # QA for AI Strategy report
-                    if ai_strategy_path:
-                        ai_strategy_txt = Path(ai_strategy_path).with_suffix(".txt")
-                        if not ai_strategy_txt.exists() and diagnostics_dir is not None:
-                            ai_strategy_txt = diagnostics_dir / ai_strategy_txt.name
-                        if ai_strategy_txt.exists():
-                            ai_strategy_qa_result = qa_integration.run_post_generation_qa(
-                                ai_strategy_txt, f"{company_name or display_name} (AI Strategy)"
-                            )
-
-                except Exception as e:
-                    logger.warning(f"QA analysis failed: {e}")
-
-            if verify and docx_path:
-                _run_claim_verification_non_blocking(
-                    company_name or display_name,
-                    website or "",
-                    docx_path,
-                    phase=6 if ai_strategy else 5,
-                )
-
-            elapsed = time.time() - start_time
-            mins = int(elapsed // 60)
-            secs = int(elapsed % 60)
-            time_str = f"{mins}m {secs}s" if mins > 0 else f"{secs}s"
-
-            console.phase_complete("Finalizing", [("Duration", time_str)])
-
-            # Final output
-            if docx_path:
-                report_path = Path(docx_path).resolve()
-                # Use file:// URI for clickable links in terminal
-                file_uri = report_path.as_uri()
-                console.success_box("Report ready", file_uri)
-
-            if ai_strategy_path:
-                console.success_box("AI Strategy", ai_strategy_path)
-
-            # Display QA grades inline
-            qa_grades = []
-            if qa_result and qa_result.grade > 0:
-                qa_grades.append(("Overview", qa_result.grade))
-            if ai_strategy_qa_result and ai_strategy_qa_result.grade > 0:
-                qa_grades.append(("AI Strategy", ai_strategy_qa_result.grade))
-            if qa_grades:
-                console.grades(qa_grades)
-
-            from primr.core.standard_run_summary import finalize_standard_run
-
-            finalize_standard_run(
-                mode=mode,
-                display_name=display_name,
+        else:
+            docx_path = generate_final_report(
+                company_name or display_name,
+                citation_style=citation_style,
+                output_dir=run_output_dir,
+                diagnostics_dir=diagnostics_dir,
+                write_txt=write_txt,
                 folder_path=folder_path,
-                elapsed=elapsed,
-                time_str=time_str,
-                sections_generated=len(sections),
-                docx_path=docx_path,
-                strategy=standard_strategy,
             )
 
-            return docx_path
+    report_path, acknowledgment_paths, verification_path = (
+        deep_run_summary.resolve_deep_report_artifacts(docx_path, durable_report_paths)
+    )
+    pending_interaction_id = getattr(result, "pending_interaction_id", "")
+    if isinstance(pending_interaction_id, str) and pending_interaction_id:
+        from primr.ai.job_persistence import acknowledge_pending_job_after_outputs
 
-        except Exception as e:
-            console.error(f"Research failed: {e}")
-            log_structured("error", "Research failed", error=str(e), error_type=type(e).__name__)
-            logger.exception("Research failed")
-            _update_run_state(folder_path, status="failed", current_phase="error")
-            _append_run_event(folder_path, "error", "failed", str(e))
-            return None
+        if not report_path or not acknowledge_pending_job_after_outputs(
+            pending_interaction_id, acknowledgment_paths
+        ):
+            console.warn("Deep Research output is incomplete; its pending job remains recoverable.")
+
+    if verify and verification_path:
+        _run_claim_verification_non_blocking(display_name, website or "", verification_path)
+    if is_simple_deep_research:
+        console.phase_complete("Processing Results")
+    return report_path, raw_md_path
 
 
 def perform_deep_research(
@@ -2904,138 +3056,44 @@ def perform_deep_research(
     write_txt: bool = True,
     verify: bool = False,
 ) -> str | None:
-    """
-    Perform research using Deep Research Agent, Complete, or Hybrid mode.
+    """Perform research using Deep Research Agent, Complete, or Hybrid mode."""
+    from primr.core.research_agent_helpers import (
+        display_deep_strategy_boxes,
+        format_elapsed_duration,
+        make_deep_progress_callback,
+        run_deep_strategies_stage,
+    )
 
-    Args:
-        company_name: Name of the company
-        website: Company website URL
-        mode: Research mode ('deep-research', 'complete', or 'hybrid')
-        start_time: Start timestamp for duration tracking
-        citation_style: Citation formatting style
-        ai_strategy: If True, generate AI opportunity recommendations (legacy, use strategies instead)
-        platforms: Platform(s) for AI recommendations
-        context_files: Optional list of files (PDFs, docs) to upload as context for Deep Research
-        refresh_vendor_research: If True, force regenerate vendor research
-        strategies: List of strategy module names to generate (e.g., ['ai', 'cloud'])
-        strategy_only: If True, skip company overview and only run strategies
-        discovery_notes_path: Path to discovery notes file (for logging/tracking)
-        discovery_notes_content: Loaded content of discovery notes (freeform meeting insights)
-    """
     display_name: str = company_name or normalized_hostname(website or "", strip_www=True)
     folder_path = folder_path or create_working_folder(company_name, website)
-    diagnostics_dir = diagnostics_dir or Path(folder_path) / "_diagnostics"
+    diagnostics_path = (
+        Path(diagnostics_dir) if diagnostics_dir is not None else Path(folder_path) / "_diagnostics"
+    )
     run_output_dir = Path(output_dir) if output_dir is not None else Path(OUTPUT_DIR)
     run_output_dir.mkdir(parents=True, exist_ok=True)
-    if diagnostics_dir is not None:
-        Path(diagnostics_dir).mkdir(parents=True, exist_ok=True)
+    diagnostics_path.mkdir(parents=True, exist_ok=True)
     _update_run_state(folder_path, current_phase="preflight", status="running")
     _append_run_event(folder_path, "preflight", "started", "Deep research run started")
 
-    # =================================================================
-    # PRE-FLIGHT VALIDATION - Verify everything BEFORE expensive API calls
-    # =================================================================
-    preflight_errors = []
-
-    if not company_name and not website:
-        preflight_errors.append("Must provide company name or website")
-
-    if context_files:
-        for f in context_files:
-            if not os.path.exists(f):
-                preflight_errors.append(f"Context file not found: {f}")
-            elif not os.path.isfile(f):
-                preflight_errors.append(f"Context path is not a file: {f}")
-            elif os.path.getsize(f) == 0:
-                preflight_errors.append(f"Context file is empty: {f}")
-
-    from primr.config.settings import get_settings
-
-    settings = get_settings()
-    if not settings.api.gemini_key:
-        preflight_errors.append("GEMINI_API_KEY not configured")
-
-    if preflight_errors:
-        console.error("Pre-flight validation failed:")
-        for err in preflight_errors:
-            console.error(f"  - {err}")
-        console.error("Fix these issues before running expensive Deep Research")
-        _update_run_state(folder_path, status="failed", current_phase="preflight")
-        _append_run_event(
-            folder_path,
-            "preflight",
-            "failed",
-            "Pre-flight validation failed",
-            errors=preflight_errors,
-        )
+    if not _run_deep_preflight(company_name, website, context_files, folder_path):
         return None
 
-    # Pre-run cleanup: leaked File Search Stores have NO TTL and cost money.
-    try:
-        from primr.ai.deep_research import cleanup_orphaned_resources
-
-        orphans = cleanup_orphaned_resources()
-        if orphans["caches_deleted"] or orphans["stores_deleted"]:
-            console.warn(
-                f"Cleaned up {orphans['caches_deleted']} orphaned cache(s) "
-                f"and {orphans['stores_deleted']} orphaned store(s) from prior run"
-            )
-    except Exception as e:
-        logger.debug(f"Pre-run resource cleanup check failed (non-fatal): {e}")
-
-    mode_map = {
-        "deep-research": (ResearchMode.DEEP_RESEARCH, "Deep Research"),
-        "complete": (ResearchMode.COMPLETE, "Complete (Two-Step)"),
-        "hybrid": (ResearchMode.HYBRID, "Hybrid"),
-    }
-    research_mode, mode_label = mode_map.get(mode, (ResearchMode.DEEP_RESEARCH, "Deep Research"))
+    research_mode, mode_label = _DEEP_MODE_LABELS.get(
+        mode, (ResearchMode.DEEP_RESEARCH, "Deep Research")
+    )
 
     with correlation_scope("deep_research", company=display_name, mode=mode):
         log_structured("info", "Starting deep research", company=display_name, mode=mode)
-
-        # For COMPLETE mode, the orchestrator handles all phase banners
-        # For simple DEEP_RESEARCH mode, we show our own phase banners
         is_simple_deep_research = mode == "deep-research"
-
         if is_simple_deep_research:
-            context_info = ""
-            if context_files:
-                context_info = f" with {len(context_files)} context file(s)"
+            context_info = f" with {len(context_files)} context file(s)" if context_files else ""
             console.phase_banner(
                 1, 3, f"{mode_label}{context_info}", "Autonomous AI research", "10-15 min"
             )
         _update_run_state(folder_path, current_phase="deep_research", status="running")
         _append_run_event(folder_path, "deep_research", "started", f"{mode_label} started")
 
-        last_phase: list[str | None] = [None]  # list = mutable cell for closure
-        last_update_time = [time.time()]
-
-        def progress_callback(msg: str) -> None:
-            # Extract phase from message (e.g., "Searching sources (2m 30s)")
-            phase = msg.split(" (")[0].strip() if " (" in msg else msg.strip()
-
-            display_msg = msg.lstrip(". ")
-
-            # Show indented sub-status messages (e.g. "  Uploading Stage 1 context")
-            if msg.startswith("  "):
-                console.muted(f"  {msg.strip()}")
-                log_structured("debug", f"Deep research progress: {msg}")
-                return
-
-            if phase and phase != last_phase[0] and not phase.startswith("  "):
-                last_phase[0] = phase
-                last_update_time[0] = time.time()
-                console.info(display_msg)
-            elif time.time() - last_update_time[0] > 120:
-                last_update_time[0] = time.time()
-                console.muted(f"  Still working... {display_msg}")
-
-            log_structured("debug", f"Deep research progress: {msg}")
-
-        # Hiring signals ride into the Deep Research stage-1 context, fenced
-        # (roadmap #3). Strategy-only runs skip (no overview to enrich), and
-        # the legacy parallel hybrid path skips too - it never consumes
-        # stage-1 context, so gathering would spend the stage and drop it.
+        progress_callback = make_deep_progress_callback(console, log_structured)
         hiring_context = (
             ""
             if strategy_only or mode == "hybrid"
@@ -3049,7 +3107,6 @@ def perform_deep_research(
 
         try:
             orchestrator = get_orchestrator()
-
             from primr.utils.async_utils import run_sync
 
             result = run_sync(
@@ -3067,282 +3124,62 @@ def perform_deep_research(
                     context_files=context_files,
                 )
             )
-
             if not result.success:
-                console.fail(f"Research failed: {result.error}")
-                log_structured("error", "Deep research failed", error=result.error)
-                _update_run_state(folder_path, status="failed", current_phase="deep_research")
-                _append_run_event(
-                    folder_path,
-                    "deep_research",
-                    "failed",
-                    "Deep research failed",
-                    error=result.error,
-                )
-                if result.section_results:
-                    partial_folder = folder_path
-                    partial_count = 0
-                    for section_key, content in result.section_results.items():
-                        save_section_output(partial_folder, section_key, content)
-                        partial_count += 1
-                    console.warn(
-                        f"Saved {partial_count} partial sections from data collection to: {partial_folder}"
-                    )
-                    console.muted(
-                        "  Tip: Re-run with --mode scrape to generate a report from scraped data"
-                    )
-                else:
-                    console.muted("  Tip: Check logs or re-run with --mode scrape")
-
-                return deep_run_summary.publish_partial_deep_report(
-                    result, display_name, run_output_dir, diagnostics_dir, write_txt
+                return _handle_deep_research_failure(
+                    result,
+                    folder_path=folder_path,
+                    display_name=display_name,
+                    run_output_dir=run_output_dir,
+                    diagnostics_dir=diagnostics_path,
+                    write_txt=write_txt,
                 )
 
-            section_count = (
-                result.sections_written
-                if result.sections_written > 0
-                else len(result.section_results)
-            )
-            log_structured("info", "Deep research complete", sections=section_count)
-
-            # Round page estimates and floor non-empty reports at one page.
-            word_count = len(result.raw_content.split()) if result.raw_content else 0
-            page_count = max(1, round(word_count / 500)) if word_count else 0  # ~500 words/page
-
-            if is_simple_deep_research:
-                console.phase_complete(
-                    "Deep Research",
-                    [
-                        ("Pages", f"~{page_count}"),
-                        ("Words", f"{word_count:,}"),
-                        ("Chapters", str(section_count)),
-                    ],
-                )
-                console.phase_banner(
-                    2, 3, "Processing Results", "Saving and converting output", "1-2 min"
-                )
-            _append_run_event(
-                folder_path,
-                "deep_research",
-                "completed",
-                "Deep research completed",
-                pages=page_count,
-                chapters=section_count,
-            )
-            _update_run_state(folder_path, current_phase="processing_results", status="running")
-
-            with console.timed_operation("Saving results"):
-                for section_key, content in result.section_results.items():
-                    save_section_output(folder_path, section_key, content)
-
-            raw_md_path = None
-            if result.raw_content:
-                raw_md_path = os.path.join(folder_path, "deep_research_output.md")
-                with open(raw_md_path, "w", encoding="utf-8") as f:
-                    f.write(result.raw_content)
-
-            with console.timed_operation("Generating documents"):
-                durable_report_paths: list[Path] = []
-                if result.raw_content and mode in ("deep-research", "complete", "hybrid"):
-                    docx_path = _convert_deep_research_to_docx(
-                        result.raw_content,
-                        company_name or display_name,
-                        website,
-                        output_dir=run_output_dir,
-                        diagnostics_dir=diagnostics_dir,
-                        write_txt=write_txt,
-                        written_paths=durable_report_paths,
-                    )
-                else:
-                    docx_path = generate_final_report(
-                        company_name or display_name,
-                        citation_style=citation_style,
-                        output_dir=run_output_dir,
-                        diagnostics_dir=diagnostics_dir,
-                        write_txt=write_txt,
-                        folder_path=folder_path,
-                    )
-
-            report_path, acknowledgment_paths, verification_path = (
-                deep_run_summary.resolve_deep_report_artifacts(docx_path, durable_report_paths)
+            report_path, raw_md_path = _persist_deep_research_outputs(
+                result,
+                company_name=company_name,
+                display_name=display_name,
+                website=website,
+                mode=mode,
+                folder_path=folder_path,
+                citation_style=citation_style,
+                run_output_dir=run_output_dir,
+                diagnostics_dir=diagnostics_path,
+                write_txt=write_txt,
+                verify=verify,
+                is_simple_deep_research=is_simple_deep_research,
             )
 
-            pending_interaction_id = getattr(result, "pending_interaction_id", "")
-            if isinstance(pending_interaction_id, str) and pending_interaction_id:
-                from primr.ai.job_persistence import acknowledge_pending_job_after_outputs
-
-                if not report_path or not acknowledge_pending_job_after_outputs(
-                    pending_interaction_id, acknowledgment_paths
-                ):
-                    console.warn(
-                        "Deep Research output is incomplete; its pending job remains recoverable."
-                    )
-
-            if verify and verification_path:
-                _run_claim_verification_non_blocking(display_name, website or "", verification_path)
-
-            if is_simple_deep_research:
-                console.phase_complete("Processing Results")
-
-            strategies_to_run: list[str] = []
-            if strategies:
-                strategies_to_run = strategies
-            elif ai_strategy:
-                strategies_to_run = ["ai"]
-
-            strategy_paths: dict[str, str] = {}
-            strategy_deep_research_tasks_started = 0
-            from primr.core.strategy_outcome import (
-                StrategyOutcomeTracker,
-                StrategyTaskTracker,
-                expected_strategy_targets,
-                persist_strategy_outcome,
-                strategy_target,
+            strategies_to_run = strategies or (["ai"] if ai_strategy else [])
+            strategy_paths, strategy_tasks_started, strategy_outcome, vendor_refresh_result = (
+                run_deep_strategies_stage(
+                    strategies_to_run=strategies_to_run,
+                    platforms=platforms,
+                    mode=mode,
+                    company_name=company_name,
+                    display_name=display_name,
+                    raw_md_path=raw_md_path,
+                    discovery_notes_content=discovery_notes_content,
+                    lite_strategy=lite_strategy,
+                    run_output_dir=run_output_dir,
+                    diagnostics_dir=diagnostics_path,
+                    write_txt=write_txt,
+                    folder_path=folder_path,
+                    refresh_vendor_research=refresh_vendor_research,
+                    generate_strategy_fn=_generate_strategy_section,
+                    update_run_state_fn=_update_run_state,
+                    append_run_event_fn=_append_run_event,
+                    console_obj=console,
+                )
             )
-
-            strategy_outcome_tracker = StrategyOutcomeTracker(
-                expected_strategy_targets(strategies_to_run, platforms)
-            )
-            strategy_task_tracker = StrategyTaskTracker()
-            from primr.core.deep_vendor_refresh import prepare_deep_strategy_vendor_refreshes
-
-            vendor_refresh_result = prepare_deep_strategy_vendor_refreshes(
-                refresh_vendor_research, strategies_to_run, platforms, mode, folder_path
-            )
-            if strategies_to_run:
-                from primr.core.deep_budget import (
-                    skip_optional_strategy_if_over_budget,
-                )
-                from primr.core.strategy_loop import (
-                    count_strategy_phases,
-                    record_strategy_completion,
-                    strategy_display_labels,
-                    strategy_vendors,
-                )
-                from primr.core.strategy_prompt_parts import write_strategy_context_bundle
-
-                _update_run_state(
-                    folder_path, current_phase="strategy_generation", status="running"
-                )
-                _append_run_event(
-                    folder_path,
-                    "strategy_generation",
-                    "started",
-                    "Strategy generation started",
-                    strategies=strategies_to_run,
-                )
-                base_phase = 3
-                total_phase_count = count_strategy_phases(strategies_to_run, platforms)
-                strategy_context_path = write_strategy_context_bundle(folder_path, raw_md_path)
-
-                phase_offset = 0
-                skip_remaining_strategies = False
-                for strategy_name in strategies_to_run:
-                    for vendor in strategy_vendors(strategy_name, platforms):
-                        target = strategy_target(strategy_name, vendor)
-                        if skip_optional_strategy_if_over_budget(
-                            mode=mode,
-                            optional_strategy_tasks_started=strategy_task_tracker.started_count,
-                            vendor_refresh_tasks_started=vendor_refresh_result.started_count,
-                            folder_path=folder_path,
-                            strategy_name=strategy_name,
-                            platform=vendor,
-                        ):
-                            strategy_outcome_tracker.mark_skipped(target)
-                            strategy_outcome_tracker.mark_remaining_skipped()
-                            skip_remaining_strategies = True
-                            break
-
-                        phase_num = base_phase + phase_offset
-                        total_phases = base_phase + total_phase_count - 1
-                        display_strategy_name, vendor_label = strategy_display_labels(
-                            strategy_name, vendor, platforms
-                        )
-
-                        console.phase_banner(
-                            phase_num,
-                            total_phases,
-                            f"{display_strategy_name}{vendor_label} Analysis",
-                            f"Generating {display_strategy_name.lower()} recommendations{vendor_label.lower()}",
-                            "5-10 min",
-                        )
-
-                        strategy_path = _generate_strategy_section(
-                            strategy_name=strategy_name,
-                            company_name=company_name or display_name,
-                            platform=vendor,
-                            company_research_path=strategy_context_path or raw_md_path,
-                            force_refresh_vendor=False,
-                            discovery_notes_content=discovery_notes_content,
-                            lite_strategy=lite_strategy,
-                            output_dir=run_output_dir,
-                            diagnostics_dir=diagnostics_dir,
-                            write_txt=write_txt,
-                            strategy_task_observer=strategy_task_tracker.observe,
-                        )
-
-                        if strategy_path:
-                            record_strategy_completion(
-                                strategy_paths=strategy_paths,
-                                strategy_name=strategy_name,
-                                vendor=vendor,
-                                platforms=platforms,
-                                output_path=strategy_path,
-                                folder_path=folder_path,
-                                display_strategy_name=display_strategy_name,
-                                vendor_label=vendor_label,
-                            )
-                            strategy_outcome_tracker.mark_completed(target)
-                        else:
-                            strategy_outcome_tracker.mark_failed(target)
-                            _append_run_event(
-                                folder_path,
-                                "strategy_generation",
-                                "failed",
-                                f"{display_strategy_name}{vendor_label} failed",
-                                strategy=strategy_name,
-                                platform=vendor,
-                            )
-
-                        phase_offset += 1
-                    if skip_remaining_strategies:
-                        break
-
-            strategy_deep_research_tasks_started = strategy_task_tracker.started_count
-            strategy_outcome = strategy_outcome_tracker.snapshot()
-            persist_strategy_outcome(folder_path, strategy_outcome)
 
             elapsed = time.time() - start_time
-            mins = int(elapsed // 60)
-            secs = int(elapsed % 60)
-            time_str = f"{mins}m {secs}s" if mins > 0 else f"{secs}s"
-
+            time_str = format_elapsed_duration(elapsed)
             deep_run_summary.record_deep_terminal_status(
                 folder_path, report_path, elapsed=elapsed, time_str=time_str
             )
-
             if report_path:
                 console.success_box("Report ready", str(Path(report_path).resolve()))
-
-            for strat_key, strategy_path in strategy_paths.items():
-                from primr.prompts.registry import get_registry
-
-                registry = get_registry()
-                if "_" in strat_key and strat_key.split("_", 1)[0] == "ai":
-                    base_name = "ai"
-                    vendor_suffix = f" ({strat_key.split('_', 1)[1].upper()})"
-                else:
-                    base_name = strat_key
-                    vendor_suffix = ""
-                strategy_module = registry.get(base_name)
-                strat_display_name = (
-                    strategy_module.display_name
-                    if strategy_module
-                    else base_name.replace("_", " ").title()
-                )
-                console.success_box(
-                    f"{strat_display_name}{vendor_suffix}", str(Path(strategy_path).resolve())
-                )
+            display_deep_strategy_boxes(console, strategy_paths)
 
             deep_run_summary.finalize_deep_run(
                 mode=mode,
@@ -3352,7 +3189,7 @@ def perform_deep_research(
                 platforms=platforms,
                 lite_strategy=lite_strategy,
                 strategies=strategies,
-                strategy_deep_research_tasks_started=strategy_deep_research_tasks_started,
+                strategy_deep_research_tasks_started=strategy_tasks_started,
                 refresh_vendor_research=refresh_vendor_research,
                 vendor_refresh_tasks_started=vendor_refresh_result.started_count,
                 strategy_outcome=strategy_outcome,
@@ -3362,9 +3199,7 @@ def perform_deep_research(
                 display_name=display_name,
                 docx_path=report_path,
             )
-
             return report_path
-
         except Exception as e:
             console.error(f"Deep research failed: {e}")
             log_structured(
@@ -3375,7 +3210,6 @@ def perform_deep_research(
             _append_run_event(folder_path, "error", "failed", str(e))
             return None
         finally:
-            # Post-run: verify no resources leaked (safety net)
             try:
                 from primr.ai.deep_research import cleanup_orphaned_resources
 
