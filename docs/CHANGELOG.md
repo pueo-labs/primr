@@ -60,6 +60,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Burn down 7 of 15 grandfathered Ruff `C901` complexity exemptions (`<= 25`)
+  across `src/primr/data/scraping/{detection,page_access,discovery}.py`,
+  `src/primr/core/{ai_strategy_runtime,strategy_artifacts,recon_context}.py`,
+  and `src/primr/agentic/orchestrator.py` by extracting single-purpose helpers,
+  remove those entries from `pyproject.toml`, and lock a permanent `C901`
+  burndown ratchet (`test_ruff_c901_grandfather_list_matches_burndown_baseline`)
+  in `tests/test_architecture.py`.
 - Remove `--exclude 'src/primr/api/'` from CI and developer `mypy` checks so all
   541 `src/primr/` modules are type-checked on Python 3.11 and 3.15, enforce
   zero CI `mypy --exclude` regressions in `tests/test_architecture.py`, grow

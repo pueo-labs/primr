@@ -58,6 +58,97 @@ def infer_page_kind(url: str) -> str:
     return "generic"
 
 
+def _build_page_access_evidence(
+    *,
+    blocked: bool,
+    blocked_reason: str | None,
+    matched_expected: list[str],
+    matched_challenge: list[str],
+    landmarks: list[str],
+    link_count: int,
+    button_count: int,
+    render_snapshot: RenderSnapshotComparison | None,
+    visible_len: int,
+) -> list[str]:
+    """Assemble human-readable classification evidence tokens."""
+    evidence: list[str] = []
+    if blocked and blocked_reason:
+        evidence.append(f"soft_block_detector:{blocked_reason}")
+    if matched_expected:
+        evidence.append(f"expected_markers:{', '.join(matched_expected[:4])}")
+    if matched_challenge:
+        evidence.append(f"challenge_markers:{', '.join(matched_challenge[:4])}")
+    if landmarks:
+        evidence.append(f"landmarks:{', '.join(landmarks)}")
+    if link_count or button_count:
+        evidence.append(f"interaction_elements:{link_count} links, {button_count} buttons")
+    if render_snapshot:
+        evidence.extend(render_snapshot.evidence)
+    evidence.append(f"visible_text_length:{visible_len}")
+    return evidence
+
+
+def _score_real_structure(
+    *,
+    landmarks: list[str],
+    heading_count: int,
+    paragraph_count: int,
+    link_count: int,
+    matched_expected: list[str],
+    snapshot_positive: bool,
+    visible_len: int,
+) -> int:
+    """Score structural signals indicating rendered real page content."""
+    score = 0
+    if "main" in landmarks or "article" in landmarks:
+        score += 2
+    if "json_ld" in landmarks:
+        score += 1
+    if heading_count >= 1:
+        score += 1
+    if paragraph_count >= 2:
+        score += 1
+    if link_count >= 8:
+        score += 1
+    if matched_expected:
+        score += min(3, len(matched_expected))
+    if snapshot_positive:
+        score += 2
+    if visible_len >= 900:
+        score += 2
+    elif visible_len >= 250:
+        score += 1
+    return score
+
+
+def _score_shell_signals(
+    *,
+    blocked: bool,
+    matched_challenge: list[str],
+    visible_len: int,
+    iframe_count: int,
+    script_count: int,
+    render_snapshot: RenderSnapshotComparison | None,
+) -> int:
+    """Score challenge/interstitial shell indicators."""
+    score = 0
+    if blocked:
+        score += 3
+    if matched_challenge:
+        score += min(3, len(matched_challenge))
+    if visible_len < 120:
+        score += 2
+    elif visible_len < 250:
+        score += 1
+    if iframe_count > 0 and visible_len < 250:
+        score += 1
+    if script_count >= 3 and visible_len < 250:
+        score += 1
+    if render_snapshot and render_snapshot.state == "stable_interstitial":
+        score += 2
+    return score
+
+
 def classify_page_access(
     raw_content: bytes,
     *,
@@ -125,61 +216,35 @@ def classify_page_access(
     landmarks = list(page_analysis.landmarks)
     link_count = page_analysis.link_count
     button_count = page_analysis.button_count
-    heading_count = page_analysis.heading_count
-    paragraph_count = page_analysis.paragraph_count
-    script_count = page_analysis.script_count
-    iframe_count = page_analysis.iframe_count
 
-    evidence: list[str] = []
-    if blocked and blocked_reason:
-        evidence.append(f"soft_block_detector:{blocked_reason}")
-    if matched_expected:
-        evidence.append(f"expected_markers:{', '.join(matched_expected[:4])}")
-    if matched_challenge:
-        evidence.append(f"challenge_markers:{', '.join(matched_challenge[:4])}")
-    if landmarks:
-        evidence.append(f"landmarks:{', '.join(landmarks)}")
-    if link_count or button_count:
-        evidence.append(f"interaction_elements:{link_count} links, {button_count} buttons")
-    if render_snapshot:
-        evidence.extend(render_snapshot.evidence)
-    evidence.append(f"visible_text_length:{visible_len}")
-
-    real_structure_score = 0
-    if "main" in landmarks or "article" in landmarks:
-        real_structure_score += 2
-    if "json_ld" in landmarks:
-        real_structure_score += 1
-    if heading_count >= 1:
-        real_structure_score += 1
-    if paragraph_count >= 2:
-        real_structure_score += 1
-    if link_count >= 8:
-        real_structure_score += 1
-    if matched_expected:
-        real_structure_score += min(3, len(matched_expected))
-    if snapshot_positive:
-        real_structure_score += 2
-    if visible_len >= 900:
-        real_structure_score += 2
-    elif visible_len >= 250:
-        real_structure_score += 1
-
-    shell_score = 0
-    if blocked:
-        shell_score += 3
-    if matched_challenge:
-        shell_score += min(3, len(matched_challenge))
-    if visible_len < 120:
-        shell_score += 2
-    elif visible_len < 250:
-        shell_score += 1
-    if iframe_count > 0 and visible_len < 250:
-        shell_score += 1
-    if script_count >= 3 and visible_len < 250:
-        shell_score += 1
-    if render_snapshot and render_snapshot.state == "stable_interstitial":
-        shell_score += 2
+    evidence = _build_page_access_evidence(
+        blocked=blocked,
+        blocked_reason=blocked_reason,
+        matched_expected=matched_expected,
+        matched_challenge=matched_challenge,
+        landmarks=landmarks,
+        link_count=link_count,
+        button_count=button_count,
+        render_snapshot=render_snapshot,
+        visible_len=visible_len,
+    )
+    real_structure_score = _score_real_structure(
+        landmarks=landmarks,
+        heading_count=page_analysis.heading_count,
+        paragraph_count=page_analysis.paragraph_count,
+        link_count=link_count,
+        matched_expected=matched_expected,
+        snapshot_positive=snapshot_positive,
+        visible_len=visible_len,
+    )
+    shell_score = _score_shell_signals(
+        blocked=blocked,
+        matched_challenge=matched_challenge,
+        visible_len=visible_len,
+        iframe_count=page_analysis.iframe_count,
+        script_count=page_analysis.script_count,
+        render_snapshot=render_snapshot,
+    )
 
     if blocked or shell_score >= 3:
         return PageAccessAssessment(

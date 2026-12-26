@@ -106,20 +106,13 @@ def _generate_strategy_content(
     return result.content, interaction_id if isinstance(interaction_id, str) else ""
 
 
-def generate_ai_strategy_section(
+def _validate_ai_strategy_preflight(
     company_name: str,
     platform: str,
-    company_research_path: str | None = None,
-    force_refresh_vendor: bool = False,
-    discovery_notes_content: str | None = None,
-    lite_strategy: bool = False,
-    output_dir: str | Path | None = None,
-    diagnostics_dir: str | Path | None = None,
-    write_txt: bool = True,
-    vendor_refresh_observer: Callable[[str], None] | None = None,
-    strategy_task_observer: Callable[[str], None] | None = None,
-) -> str | None:
-    """Generate AI strategy using the legacy sync runtime."""
+    company_research_path: str | None,
+    output_dir: str | Path | None,
+) -> list[str]:
+    """Validate required inputs, configuration, and output destination writability."""
     preflight_errors: list[str] = []
 
     if not company_name or not company_name.strip():
@@ -148,6 +141,164 @@ def generate_ai_strategy_section(
     if not writable:
         preflight_errors.append(f"Output directory not writable: {dest_probe} ({write_err})")
 
+    return preflight_errors
+
+
+def _collect_ai_strategy_context_paths(
+    *,
+    platform: str,
+    company_research_path: str | None,
+    force_refresh_vendor: bool,
+    lite_strategy: bool,
+    vendor_refresh_observer: Callable[[str], None] | None,
+) -> tuple[list[str], list[str]]:
+    """Resolve company report, recon context, and vendor research input files."""
+    context_files: list[str] = []
+    if company_research_path and os.path.exists(company_research_path):
+        context_files.append(company_research_path)
+
+        # Attach the run's recon context when it sits alongside the report so
+        # the strategy addresses the full observed vendor stack (identity,
+        # cloud, AI providers), not only the report narrative or one platform.
+        recon_sibling = os.path.join(os.path.dirname(company_research_path), "_recon_context.txt")
+        if os.path.exists(recon_sibling) and recon_sibling not in context_files:
+            context_files.append(recon_sibling)
+            console.info("Using recon context (observed vendor stack) as strategy context")
+
+    vendor_doc_paths: list[str] = []
+    if force_refresh_vendor:
+        # Freshness-aware: reuse a cache newer than the freshness window,
+        # regenerate only when it is stale or missing. This is what
+        # --refresh-vendor-research means, so a habitual flag does not
+        # re-bill a paid Deep Research task every run.
+        console.info(
+            f"Ensuring fresh {platform.upper()} vendor research "
+            f"(reuse if within the freshness window, regenerate if stale or missing)..."
+        )
+        if vendor_refresh_observer is None:
+            vendor_doc_paths = get_or_generate_vendor_research_sync(
+                platform,
+                force_refresh=False,
+                allow_auto_refresh=True,
+                lite=lite_strategy,
+            )
+        else:
+            vendor_doc_paths = get_or_generate_vendor_research_sync(
+                platform,
+                force_refresh=False,
+                allow_auto_refresh=True,
+                task_observer=vendor_refresh_observer,
+                lite=lite_strategy,
+            )
+    elif platform.lower() != "agnostic":
+        vendor_doc_paths = get_or_generate_vendor_research_sync(
+            platform,
+            allow_auto_refresh=False,
+            lite=lite_strategy,
+        )
+
+    if vendor_doc_paths:
+        console.info(f"Using {len(vendor_doc_paths)} {platform.upper()} research doc(s) as context")
+
+    agnostic_path = str(get_vendor_research_path("agnostic"))
+    if os.path.exists(agnostic_path) and agnostic_path not in vendor_doc_paths:
+        vendor_doc_paths.append(agnostic_path)
+        console.info("Using cross-industry AI research as additional context")
+
+    return context_files, vendor_doc_paths
+
+
+def _write_ai_strategy_artifacts(
+    *,
+    company_name: str,
+    platform: str,
+    strategy_content: str,
+    output_dir: str | Path | None,
+    diagnostics_dir: str | Path | None,
+    write_txt: bool,
+) -> tuple[Path, Path | None, Path, Path | None]:
+    """Write MD, optional TXT, and DOCX outputs and return written artifact paths."""
+    from primr.utils.validators import sanitize_for_filename
+
+    date_str = datetime.now().strftime("%m-%d-%Y")
+    vendor_tag = (
+        f"_{sanitize_for_filename(platform.upper(), max_length=40)}"
+        if platform.lower() != "agnostic"
+        else ""
+    )
+    safe_company = sanitize_for_filename(company_name, max_length=200)
+    base_name = f"{safe_company}_AI_Strategy{vendor_tag}_{date_str}"
+    destination_dir = Path(output_dir) if output_dir is not None else Path(OUTPUT_DIR)
+    destination_dir.mkdir(parents=True, exist_ok=True)
+    internal_dir = Path(diagnostics_dir) if diagnostics_dir is not None else destination_dir
+    internal_dir.mkdir(parents=True, exist_ok=True)
+
+    resolved_dest = destination_dir.resolve()
+    md_path = (resolved_dest / f"{base_name}.md").resolve()
+    if md_path.parent != resolved_dest:
+        raise ValueError(f"AI Strategy artifact path escapes destination directory: {base_name}")
+    with open(md_path, "w", encoding="utf-8") as handle:
+        handle.write(strategy_content)
+    console.ok(f"AI Strategy MD: {base_name}.md", show_time=False)
+
+    txt_path: Path | None = None
+    if write_txt or diagnostics_dir is not None:
+        txt_path = (destination_dir if write_txt else internal_dir) / f"{base_name}.txt"
+        with open(txt_path, "w", encoding="utf-8") as handle:
+            handle.write(strategy_content)
+        if write_txt:
+            console.ok(f"AI Strategy TXT: {base_name}.txt", show_time=False)
+
+    docx_path = destination_dir / f"{base_name}.docx"
+    durable_docx_path: Path | None = None
+    try:
+        subtitle = " | ".join([datetime.now().strftime("%B %d, %Y"), platform.title()])
+        markdown_to_docx(
+            markdown_text=strategy_content,
+            output_path=Path(docx_path),
+            title=f"AI Strategy: {company_name}",
+            subtitle=subtitle,
+        )
+        console.ok(f"AI Strategy DOCX: {base_name}.docx", show_time=False)
+        durable_docx_path = docx_path
+    except PermissionError:
+        timestamp = datetime.now().strftime("%H%M%S")
+        docx_path = destination_dir / f"{base_name}_{timestamp}.docx"
+        console.warn(f"Original file locked, saving as: {base_name}_{timestamp}.docx")
+        markdown_to_docx(
+            markdown_text=strategy_content,
+            output_path=Path(docx_path),
+            title=f"AI Strategy: {company_name}",
+            subtitle=subtitle,
+        )
+        durable_docx_path = docx_path
+    except Exception as exc:
+        console.warn(f"DOCX conversion failed: {exc}")
+        docx_path = md_path
+
+    return md_path, txt_path, docx_path, durable_docx_path
+
+
+def generate_ai_strategy_section(
+    company_name: str,
+    platform: str,
+    company_research_path: str | None = None,
+    force_refresh_vendor: bool = False,
+    discovery_notes_content: str | None = None,
+    lite_strategy: bool = False,
+    output_dir: str | Path | None = None,
+    diagnostics_dir: str | Path | None = None,
+    write_txt: bool = True,
+    vendor_refresh_observer: Callable[[str], None] | None = None,
+    strategy_task_observer: Callable[[str], None] | None = None,
+) -> str | None:
+    """Generate AI strategy using the legacy sync runtime."""
+    preflight_errors = _validate_ai_strategy_preflight(
+        company_name=company_name,
+        platform=platform,
+        company_research_path=company_research_path,
+        output_dir=output_dir,
+    )
     if preflight_errors:
         console.error("Pre-flight validation failed:")
         for err in preflight_errors:
@@ -159,62 +310,13 @@ def generate_ai_strategy_section(
 
     try:
         prompt = build_ai_strategy_prompt(company_name, platform, discovery_notes_content)
-
-        context_files: list[str] = []
-        if company_research_path and os.path.exists(company_research_path):
-            context_files.append(company_research_path)
-
-            # Attach the run's recon context when it sits alongside the report so
-            # the strategy addresses the full observed vendor stack (identity,
-            # cloud, AI providers), not only the report narrative or one platform.
-            recon_sibling = os.path.join(
-                os.path.dirname(company_research_path), "_recon_context.txt"
-            )
-            if os.path.exists(recon_sibling) and recon_sibling not in context_files:
-                context_files.append(recon_sibling)
-                console.info("Using recon context (observed vendor stack) as strategy context")
-
-        vendor_doc_paths: list[str] = []
-        if force_refresh_vendor:
-            # Freshness-aware: reuse a cache newer than the freshness window,
-            # regenerate only when it is stale or missing. This is what
-            # --refresh-vendor-research means, so a habitual flag does not
-            # re-bill a paid Deep Research task every run.
-            console.info(
-                f"Ensuring fresh {platform.upper()} vendor research "
-                f"(reuse if within the freshness window, regenerate if stale or missing)..."
-            )
-            if vendor_refresh_observer is None:
-                vendor_doc_paths = get_or_generate_vendor_research_sync(
-                    platform,
-                    force_refresh=False,
-                    allow_auto_refresh=True,
-                    lite=lite_strategy,
-                )
-            else:
-                vendor_doc_paths = get_or_generate_vendor_research_sync(
-                    platform,
-                    force_refresh=False,
-                    allow_auto_refresh=True,
-                    task_observer=vendor_refresh_observer,
-                    lite=lite_strategy,
-                )
-        elif platform.lower() != "agnostic":
-            vendor_doc_paths = get_or_generate_vendor_research_sync(
-                platform,
-                allow_auto_refresh=False,
-                lite=lite_strategy,
-            )
-
-        if vendor_doc_paths:
-            console.info(
-                f"Using {len(vendor_doc_paths)} {platform.upper()} research doc(s) as context"
-            )
-
-        agnostic_path = str(get_vendor_research_path("agnostic"))
-        if os.path.exists(agnostic_path) and agnostic_path not in vendor_doc_paths:
-            vendor_doc_paths.append(agnostic_path)
-            console.info("Using cross-industry AI research as additional context")
+        context_files, vendor_doc_paths = _collect_ai_strategy_context_paths(
+            platform=platform,
+            company_research_path=company_research_path,
+            force_refresh_vendor=force_refresh_vendor,
+            lite_strategy=lite_strategy,
+            vendor_refresh_observer=vendor_refresh_observer,
+        )
 
         with stable_vendor_context_snapshots(vendor_doc_paths) as vendor_snapshots:
             safe_context_files = context_files + [
@@ -231,65 +333,14 @@ def generate_ai_strategy_section(
         if not strategy_content:
             return None
 
-        from primr.utils.validators import sanitize_for_filename
-
-        date_str = datetime.now().strftime("%m-%d-%Y")
-        vendor_tag = (
-            f"_{sanitize_for_filename(platform.upper(), max_length=40)}"
-            if platform.lower() != "agnostic"
-            else ""
+        md_path, txt_path, docx_path, durable_docx_path = _write_ai_strategy_artifacts(
+            company_name=company_name,
+            platform=platform,
+            strategy_content=strategy_content,
+            output_dir=output_dir,
+            diagnostics_dir=diagnostics_dir,
+            write_txt=write_txt,
         )
-        safe_company = sanitize_for_filename(company_name, max_length=200)
-        base_name = f"{safe_company}_AI_Strategy{vendor_tag}_{date_str}"
-        destination_dir = Path(output_dir) if output_dir is not None else Path(OUTPUT_DIR)
-        destination_dir.mkdir(parents=True, exist_ok=True)
-        internal_dir = Path(diagnostics_dir) if diagnostics_dir is not None else destination_dir
-        internal_dir.mkdir(parents=True, exist_ok=True)
-
-        resolved_dest = destination_dir.resolve()
-        md_path = (resolved_dest / f"{base_name}.md").resolve()
-        if md_path.parent != resolved_dest:
-            raise ValueError(
-                f"AI Strategy artifact path escapes destination directory: {base_name}"
-            )
-        with open(md_path, "w", encoding="utf-8") as handle:
-            handle.write(strategy_content)
-        console.ok(f"AI Strategy MD: {base_name}.md", show_time=False)
-
-        txt_path: Path | None = None
-        if write_txt or diagnostics_dir is not None:
-            txt_path = (destination_dir if write_txt else internal_dir) / f"{base_name}.txt"
-            with open(txt_path, "w", encoding="utf-8") as handle:
-                handle.write(strategy_content)
-            if write_txt:
-                console.ok(f"AI Strategy TXT: {base_name}.txt", show_time=False)
-
-        docx_path = destination_dir / f"{base_name}.docx"
-        durable_docx_path: Path | None = None
-        try:
-            subtitle = " | ".join([datetime.now().strftime("%B %d, %Y"), platform.title()])
-            markdown_to_docx(
-                markdown_text=strategy_content,
-                output_path=Path(docx_path),
-                title=f"AI Strategy: {company_name}",
-                subtitle=subtitle,
-            )
-            console.ok(f"AI Strategy DOCX: {base_name}.docx", show_time=False)
-            durable_docx_path = docx_path
-        except PermissionError:
-            timestamp = datetime.now().strftime("%H%M%S")
-            docx_path = destination_dir / f"{base_name}_{timestamp}.docx"
-            console.warn(f"Original file locked, saving as: {base_name}_{timestamp}.docx")
-            markdown_to_docx(
-                markdown_text=strategy_content,
-                output_path=Path(docx_path),
-                title=f"AI Strategy: {company_name}",
-                subtitle=subtitle,
-            )
-            durable_docx_path = docx_path
-        except Exception as exc:
-            console.warn(f"DOCX conversion failed: {exc}")
-            docx_path = md_path
 
         if pending_interaction_id:
             from primr.ai.job_persistence import acknowledge_pending_job_after_outputs

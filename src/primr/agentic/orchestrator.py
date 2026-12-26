@@ -533,6 +533,74 @@ class ResearchOrchestrator:
 
         return False
 
+    def _load_prior_hypotheses(self, company_name: str) -> list[Hypothesis]:
+        """Load prior hypotheses from memory without failing research startup."""
+        if not self._memory:
+            return []
+        try:
+            hypotheses = self._memory.get_hypotheses(company_name)
+            logger.debug(f"Loaded {len(hypotheses)} prior hypotheses")
+            return hypotheses
+        except Exception as e:
+            logger.warning(f"Failed to load prior hypotheses: {e}")
+            return []
+
+    def _persist_hypotheses(self, company_name: str, hypotheses: list[Hypothesis]) -> None:
+        """Persist accumulated hypotheses to memory on best-effort basis."""
+        if not (self._memory and hypotheses):
+            return
+        try:
+            self._memory.save_hypotheses(company_name, hypotheses)
+            logger.debug(f"Saved {len(hypotheses)} hypotheses to memory")
+        except Exception as e:
+            logger.warning(f"Failed to save hypotheses: {e}")
+
+    async def _run_optional_verification(
+        self,
+        company_name: str,
+        base_context: SubagentContext,
+        report_path: Path | None,
+        stage_results: dict[str, SubagentResult[Any]],
+    ) -> None:
+        """Run optional non-blocking verification when a report was generated."""
+        if not (report_path and self._config.enable_verification):
+            return
+        self._state = OrchestratorState.VERIFYING
+        verify_context = self._derive_context(base_context, report_path=report_path)
+        try:
+            verify_result = await self._execute_stage(
+                "verify",
+                VerifierSubagent(verify_context),
+            )
+            stage_results["verify"] = verify_result
+            if verify_result.is_failure:
+                logger.warning(f"Verification failed for {company_name}: {verify_result.error}")
+            elif verify_result.is_success and verify_result.data:
+                logger.info(
+                    f"Verification complete for {company_name}: "
+                    f"trust={verify_result.data.trust_percentage}%"
+                )
+        except Exception as e:
+            logger.warning(f"Verification stage failed: {e}")
+
+    def _resolve_final_state(
+        self,
+        mode: str,
+        report_path: Path | None,
+        errors: list[str],
+    ) -> OrchestratorState:
+        """Compute terminal state, guarding against full-mode runs with no report."""
+        if mode == "full" and not report_path:
+            if not any("no report" in err.lower() for err in errors):
+                errors.append(
+                    "Full research produced no report "
+                    "(empty intermediate stage data or skipped write)"
+                )
+            return OrchestratorState.FAILED
+        if errors:
+            return OrchestratorState.FAILED
+        return OrchestratorState.COMPLETED
+
     async def research(
         self,
         company_name: str,
@@ -563,19 +631,8 @@ class ResearchOrchestrator:
         self._previous_state = None
         self._user_decisions = []
 
-        # Load prior hypotheses from memory
-        prior_hypotheses: list[Hypothesis] = []
-        if self._memory:
-            try:
-                prior_hypotheses = self._memory.get_hypotheses(company_name)
-                logger.debug(f"Loaded {len(prior_hypotheses)} prior hypotheses")
-            except Exception as e:
-                logger.warning(f"Failed to load prior hypotheses: {e}")
-
-        # Create working directory
+        prior_hypotheses = self._load_prior_hypotheses(company_name)
         working_dir = self._create_working_dir(company_name)
-
-        # Create base context
         base_context = SubagentContext(
             company_name=company_name,
             company_url=company_url,
@@ -587,7 +644,6 @@ class ResearchOrchestrator:
             },
         )
 
-        # Initialize result tracking
         stage_results: dict[str, SubagentResult[Any]] = {}
         all_hypotheses: list[Hypothesis] = list(prior_hypotheses)
         errors: list[str] = []
@@ -682,53 +738,11 @@ class ResearchOrchestrator:
                 if qa_result.is_failure:
                     errors.append(f"QA failed: {qa_result.error}")
 
-            # Stage 5: Verification (optional, non-blocking)
-            if report_path and self._config.enable_verification:
-                self._state = OrchestratorState.VERIFYING
-                verify_context = self._derive_context(
-                    base_context,
-                    report_path=report_path,
-                )
-                try:
-                    verify_result = await self._execute_stage(
-                        "verify",
-                        VerifierSubagent(verify_context),
-                    )
-                    stage_results["verify"] = verify_result
-
-                    if verify_result.is_failure:
-                        logger.warning(
-                            f"Verification failed for {company_name}: {verify_result.error}"
-                        )
-                    elif verify_result.is_success and verify_result.data:
-                        logger.info(
-                            f"Verification complete for {company_name}: "
-                            f"trust={verify_result.data.trust_percentage}%"
-                        )
-                except Exception as e:
-                    logger.warning(f"Verification stage failed: {e}")
-
-            # Persist hypotheses to memory
-            if self._memory and all_hypotheses:
-                try:
-                    self._memory.save_hypotheses(company_name, all_hypotheses)
-                    logger.debug(f"Saved {len(all_hypotheses)} hypotheses to memory")
-                except Exception as e:
-                    logger.warning(f"Failed to save hypotheses: {e}")
-
-            # Determine final state. Full mode without a report is never success
-            # even when intermediate stages returned empty data without raising.
-            if mode == "full" and not report_path:
-                if not any("no report" in err.lower() for err in errors):
-                    errors.append(
-                        "Full research produced no report "
-                        "(empty intermediate stage data or skipped write)"
-                    )
-                self._state = OrchestratorState.FAILED
-            elif errors:
-                self._state = OrchestratorState.FAILED
-            else:
-                self._state = OrchestratorState.COMPLETED
+            await self._run_optional_verification(
+                company_name, base_context, report_path, stage_results
+            )
+            self._persist_hypotheses(company_name, all_hypotheses)
+            self._state = self._resolve_final_state(mode, report_path, errors)
 
             duration = time.time() - start_time
             completed_at = datetime.now()

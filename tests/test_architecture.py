@@ -38,6 +38,7 @@ import ast
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -473,3 +474,31 @@ def test_ci_mypy_has_no_package_exclusions():
     assert mypy_lines, "Expected CI mypy step in .github/workflows/ci.yml"
     offenders = [line for line in mypy_lines if "--exclude" in line]
     assert not offenders, f"CI mypy command must not exclude packages: {offenders}"
+
+
+GRANDFATHERED_C901_FILES: frozenset[str] = frozenset(
+    {
+        "src/primr/ai/deep_research.py",
+        "src/primr/core/cli.py",
+        "src/primr/core/fast_run_strategy.py",
+        "src/primr/core/fast_run_validation.py",
+        "src/primr/core/research_agent.py",
+        "src/primr/data/scrape.py",
+        "src/primr/data/scraping/orchestrator.py",
+        "src/primr/skill_pack/cli.py",
+    }
+)
+
+
+def test_ruff_c901_grandfather_list_matches_burndown_baseline():
+    """Ruff C901 complexity exemptions may only shrink, never expand."""
+    pyproject = SRC_ROOT.parent.parent / "pyproject.toml"
+    data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+    per_file = data.get("tool", {}).get("ruff", {}).get("lint", {}).get("per-file-ignores", {})
+    actual = frozenset(path for path, rules in per_file.items() if "C901" in rules)
+    assert actual == GRANDFATHERED_C901_FILES, (
+        "Grandfathered C901 list changed. Never add new C901 ignores; "
+        "if a file dropped below complexity 25, tighten GRANDFATHERED_C901_FILES.\n"
+        f"Added: {sorted(actual - GRANDFATHERED_C901_FILES)}\n"
+        f"Removed: {sorted(GRANDFATHERED_C901_FILES - actual)}"
+    )

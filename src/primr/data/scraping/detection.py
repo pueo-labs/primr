@@ -79,6 +79,85 @@ def clear_block_templates(host: str | None = None) -> None:
         _host_block_templates = {}
 
 
+def _check_http_status_block(http_status: int | None) -> tuple[bool, str | None]:
+    """Classify non-200 HTTP statuses into deterministic soft-block reasons."""
+    if not http_status or http_status == 200:
+        return False, None
+    if http_status == 403:
+        return True, f"HTTP {http_status} Forbidden"
+    if http_status == 401:
+        return True, f"HTTP {http_status} Unauthorized"
+    if http_status == 429:
+        return True, f"HTTP {http_status} Too Many Requests"
+    if http_status >= 400:
+        return True, f"HTTP {http_status} Error"
+    return False, None
+
+
+def _check_waf_and_browser_blocks(
+    text_lower: str,
+    content_length: int,
+    final_url: str | None,
+) -> tuple[bool, str | None]:
+    """Detect WAF and unsupported-browser interstitials on small responses."""
+    # Legitimate pages can mention WAFs or browser notices in scripts/fallbacks;
+    # only treat these signatures as interstitial blocks on small responses.
+    if content_length > 10000:
+        return False, None
+
+    final_host = ""
+    if final_url:
+        try:
+            final_host = urlparse(final_url).hostname or ""
+        except ValueError:
+            final_host = ""
+
+    for signature, description in WAF_SIGNATURES:
+        if signature in text_lower:
+            if signature == "cloudflare" and _hostname_matches(final_host, "cloudflare.com"):
+                continue  # Cloudflare's own site
+            return True, f"WAF signature: {description}"
+
+    browser_block_indicators = [
+        ("browser not supported", "Browser not supported"),
+        ("not compatible with internet explorer", "Internet Explorer not supported"),
+        ("please upgrade your browser", "Browser upgrade required"),
+        ("unsupported browser", "Unsupported browser"),
+        ("your browser is not supported", "Browser not supported"),
+        ("this site requires", "Browser requirements not met"),
+        ("please use a modern browser", "Modern browser required"),
+        ("browser is out of date", "Browser out of date"),
+    ]
+    for indicator, description in browser_block_indicators:
+        if indicator in text_lower:
+            return True, f"Browser block: {description}"
+
+    return False, None
+
+
+def _check_unrendered_or_repetitive(
+    text: str,
+    text_lower: str,
+    content_length: int,
+) -> tuple[bool, str | None]:
+    """Detect JS-only shells and highly repetitive small responses."""
+    if "<noscript>" in text_lower:
+        soup = BeautifulSoup(text, "html.parser")
+        for tag in soup.find_all(["noscript", "script"]):
+            tag.decompose()
+        text_only = re.sub(r"\s+", " ", soup.get_text(" ")).strip()
+        if len(text_only) < 200:
+            return True, "JavaScript-only page (content not rendered)"
+
+    lines = [line.strip() for line in text.split("\n") if line.strip()]
+    if len(lines) > 10 and content_length < 50000:  # Only check pages < 50KB
+        unique_ratio = len(set(lines)) / len(lines)
+        if unique_ratio < MIN_UNIQUE_LINE_RATIO:
+            return True, f"Suspiciously repetitive content ({unique_ratio:.0%} unique)"
+
+    return False, None
+
+
 def detect_soft_block(
     raw_content: bytes,
     http_status: int | None = None,
@@ -102,105 +181,34 @@ def detect_soft_block(
     if not raw_content:
         return True, "Empty response"
 
-    # Decode content
     try:
         text = raw_content.decode("utf-8", errors="ignore")
         text_lower = text.lower()
     except (UnicodeDecodeError, AttributeError):
         return True, "Failed to decode content"
 
-    # 1. HTTP status check
-    if http_status and http_status != 200:
-        if http_status == 403:
-            return True, f"HTTP {http_status} Forbidden"
-        elif http_status == 401:
-            return True, f"HTTP {http_status} Unauthorized"
-        elif http_status == 429:
-            return True, f"HTTP {http_status} Too Many Requests"
-        elif http_status >= 400:
-            return True, f"HTTP {http_status} Error"
+    status_blocked, status_reason = _check_http_status_block(http_status)
+    if status_blocked:
+        return True, status_reason
 
-    # 2. Final URL check (redirected to block page) - check early
     if final_url:
         final_lower = final_url.lower()
-        block_paths = ["/blocked", "/captcha", "/challenge", "/access-denied", "/forbidden"]
-        for path in block_paths:
+        for path in ("/blocked", "/captcha", "/challenge", "/access-denied", "/forbidden"):
             if path in final_lower:
                 return True, f"Redirected to block page: {path}"
 
-    # 3. Check for known WAF signatures
-    # Only flag as blocked if content is small (likely a block page)
-    # Real pages often reference WAF names in scripts/cookies but have substantial content
     content_length = len(raw_content)
+    sig_blocked, sig_reason = _check_waf_and_browser_blocks(text_lower, content_length, final_url)
+    if sig_blocked:
+        return True, sig_reason
 
-    for signature, description in WAF_SIGNATURES:
-        if signature in text_lower:
-            # Avoid false positives for legitimate content with substantial size
-            # Block pages are typically small (<10KB), real pages are larger
-            if content_length > 10000:
-                continue  # Substantial content = probably not a block page
-
-            # Additional checks for common false positives
-            final_host = ""
-            if final_url:
-                try:
-                    final_host = urlparse(final_url).hostname or ""
-                except ValueError:
-                    final_host = ""
-            if signature == "cloudflare" and _hostname_matches(final_host, "cloudflare.com"):
-                continue  # Cloudflare's own site
-
-            return True, f"WAF signature: {description}"
-
-    # 3b. Browser compatibility blocks (site requires modern browser)
-    browser_block_indicators = [
-        ("browser not supported", "Browser not supported"),
-        ("not compatible with internet explorer", "Internet Explorer not supported"),
-        ("please upgrade your browser", "Browser upgrade required"),
-        ("unsupported browser", "Unsupported browser"),
-        ("your browser is not supported", "Browser not supported"),
-        ("this site requires", "Browser requirements not met"),
-        ("please use a modern browser", "Modern browser required"),
-        ("browser is out of date", "Browser out of date"),
-    ]
-
-    for indicator, description in browser_block_indicators:
-        if indicator in text_lower:
-            # Legitimate sites sometimes embed hidden IE/browser fallback markup
-            # inside otherwise valid pages. Treat browser-support text like other
-            # block signatures: only fail when the overall response is small.
-            if content_length > 10000:
-                continue
-            return True, f"Browser block: {description}"
-
-    # 4. Template-based detection
     if host:
         template_hash = _compute_template_hash(raw_content)
         if template_hash and template_hash in _host_block_templates.get(host, set()):
             return True, "Matches known block template for this host"
 
-    # 5. JavaScript-only pages
-    if "<noscript>" in text_lower:
-        soup = BeautifulSoup(text, "html.parser")
-        for tag in soup.find_all(["noscript", "script"]):
-            tag.decompose()
-        text_only = soup.get_text(" ")
-        text_only = re.sub(r"\s+", " ", text_only).strip()
-
-        if len(text_only) < 200:
-            return True, "JavaScript-only page (content not rendered)"
-
-    # 6. Repetitive content check
-    # Only apply to small pages - large pages with repeated nav/footer are fine
-    lines = [line.strip() for line in text.split("\n") if line.strip()]
-    if len(lines) > 10 and content_length < 50000:  # Only check pages < 50KB
-        unique_lines = set(lines)
-        unique_ratio = len(unique_lines) / len(lines)
-        if unique_ratio < MIN_UNIQUE_LINE_RATIO:
-            return True, f"Suspiciously repetitive content ({unique_ratio:.0%} unique)"
-
     # Size alone is a content-quality signal, not evidence of an access block.
-    return False, None
+    return _check_unrendered_or_repetitive(text, text_lower, content_length)
 
 
 def detect_challenge_page(raw_content: bytes) -> tuple[bool, BlockType | None]:
