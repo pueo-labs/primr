@@ -19,14 +19,14 @@ and others is a localized change — no caller updates needed.
 
 from __future__ import annotations
 
-import logging
 import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 from primr.skill_pack import icons
+from primr.utils.logging_config import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger("skill_pack.image_generation")
 
 MAX_PROVIDER_IMAGE_BYTES = 5 * 1024 * 1024
 MAX_PROVIDER_IMAGE_PIXELS = 16 * 1024 * 1024
@@ -93,6 +93,7 @@ class GrokImageProvider(ImageGenerationProvider):
 
         from primr.config.models import PrimrModels
         from primr.utils.model_policy import require_model_calls_allowed
+        from primr.utils.pq_transport import create_provider_httpx_client
 
         require_model_calls_allowed("xAI image generation")
 
@@ -107,7 +108,7 @@ class GrokImageProvider(ImageGenerationProvider):
             "prompt": prompt,
             "quality": PrimrModels.XAI_IMAGE_QUALITY,
         }
-        with httpx.Client(timeout=120.0) as client:
+        with create_provider_httpx_client(httpx, follow_redirects=False, timeout=120.0) as client:
             response = client.post(
                 endpoint,
                 json=payload,
@@ -264,13 +265,20 @@ class OpenAIImageProvider(ImageGenerationProvider):
 
         require_model_calls_allowed("OpenAI image generation")
         try:
-            from openai import OpenAI  # type: ignore[import-not-found]
+            import openai  # type: ignore[import-not-found]
         except ImportError as exc:
             raise RuntimeError("openai SDK not installed; pip install openai") from exc
 
+        from primr.ai.openai_transport import create_openai_sdk_client
         from primr.config.models import PrimrModels
 
-        client = OpenAI()
+        api_key = os.environ.get("OPENAI_API_KEY")
+        if not api_key:
+            raise RuntimeError("OPENAI_API_KEY not set")
+
+        client = create_openai_sdk_client(
+            openai, api_key=api_key, base_url="https://api.openai.com/v1"
+        )
         prompt = self._build_prompt(request)
         result = client.images.generate(
             model=PrimrModels.OPENAI_IMAGE_MODEL,

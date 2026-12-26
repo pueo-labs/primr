@@ -180,6 +180,18 @@ TRANSPORT_BOUNDARY_INVENTORY: tuple[TransportSurfaceRecord, ...] = (
         notes="Permits http://localhost / 127.0.0.1 / ::1 only; blocks non-loopback HTTP.",
     ),
     TransportSurfaceRecord(
+        surface_id="provider_aux_egress",
+        boundary=TransportBoundary.CONFIDENTIAL_PROVIDER,
+        owner_module="src/primr/utils/pq_transport.py",
+        transport_stack="httpx / openai_transport (cli_init, openrouter /key, skill_pack image gen)",
+        strict_pq_supported=True,
+        public_compat_preserved=True,
+        notes=(
+            "Covers live key probes (xAI, OpenRouter) and optional remote icon "
+            "generation (xAI, OpenAI) with follow_redirects=False and strict-pq enforcement."
+        ),
+    ),
+    TransportSurfaceRecord(
         surface_id="safe_http",
         boundary=TransportBoundary.PUBLIC_SCRAPING,
         owner_module="src/primr/data/safe_http.py",
@@ -541,3 +553,27 @@ def create_pq_enforcing_transport(
     context = ssl_context or build_provider_ssl_context(policy)
     inner = transport_cls(verify=context, trust_env=trust_env, **kwargs)
     return PQEnforcingSyncTransport(inner, policy=policy)
+
+
+def create_provider_httpx_client(
+    httpx_module: Any,
+    *,
+    timeout: float = 15.0,
+    follow_redirects: bool = False,
+    trust_env: bool = True,
+) -> Any:
+    """Build an httpx Client for confidential provider egress enforcing active TLS policy."""
+    client_kwargs: dict[str, Any] = {
+        "follow_redirects": follow_redirects,
+        "timeout": timeout,
+    }
+    if not trust_env:
+        client_kwargs["trust_env"] = False
+    policy = get_provider_tls_policy()
+    if policy is PQTransportPolicy.STRICT_PQ:
+        client_kwargs["transport"] = create_pq_enforcing_transport(
+            httpx_module.HTTPTransport,
+            policy=policy,
+            trust_env=trust_env,
+        )
+    return httpx_module.Client(**client_kwargs)

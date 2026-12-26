@@ -459,3 +459,17 @@ def test_mypy_ini_has_no_ignore_errors_modules():
         if line.strip().lower().startswith("ignore_errors")
     ]
     assert not offenders, f"Found ignore_errors overrides in mypy.ini: {offenders}"
+
+
+def test_ci_mypy_has_no_package_exclusions():
+    """Keep 100% of src/primr under CI mypy checking without --exclude escapes."""
+    ci_workflow = SRC_ROOT.parent.parent / ".github" / "workflows" / "ci.yml"
+    ci_text = ci_workflow.read_text(encoding="utf-8")
+    mypy_lines = [
+        line.strip()
+        for line in ci_text.splitlines()
+        if "mypy " in line and not line.lstrip().startswith("#")
+    ]
+    assert mypy_lines, "Expected CI mypy step in .github/workflows/ci.yml"
+    offenders = [line for line in mypy_lines if "--exclude" in line]
+    assert not offenders, f"CI mypy command must not exclude packages: {offenders}"

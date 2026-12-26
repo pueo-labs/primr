@@ -118,7 +118,11 @@ class OpenRouterProvider(OpenAICompatibleProvider):
             )
         start = time.monotonic()
         try:
-            with httpx.Client(follow_redirects=False, timeout=15.0) as client:
+            from primr.utils.pq_transport import create_provider_httpx_client
+
+            with create_provider_httpx_client(
+                httpx, follow_redirects=False, timeout=15.0
+            ) as client:
                 response = client.get(
                     f"{OPENROUTER_BASE_URL}/key",
                     headers={"Authorization": f"Bearer {api_key}"},

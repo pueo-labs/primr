@@ -187,6 +187,7 @@ class TestPolicyAndInventory:
             "gemini_provider",
             "bedrock_provider",
             "local_loopback_inference",
+            "provider_aux_egress",
             "safe_http",
             "pooled_http_client",
             "scraping_httpx_requests",
@@ -587,3 +588,128 @@ class TestProviderAndBoundaryWiring:
         assert unsupported_passed is False
         assert unsupported_status["config_valid"] is False
         assert unsupported_status["status"] == "unhealthy"
+
+    def test_create_provider_httpx_client_defaults_and_strict_pq(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from primr.utils.pq_transport import create_provider_httpx_client
+
+        fake_httpx = MagicMock()
+        fake_httpx.HTTPTransport = httpx.HTTPTransport
+        create_provider_httpx_client(fake_httpx, follow_redirects=False, timeout=15.0)
+        fake_httpx.Client.assert_called_once_with(follow_redirects=False, timeout=15.0)
+
+        monkeypatch.setenv(PROVIDER_TLS_PROFILE_ENV, "strict-pq")
+        if not inspect_runtime_tls_capabilities().pq_enforcement_supported:
+            with pytest.raises(PQTransportPolicyError):
+                create_provider_httpx_client(fake_httpx, follow_redirects=False, timeout=15.0)
+            return
+
+        fake_httpx.reset_mock()
+        create_provider_httpx_client(fake_httpx, follow_redirects=False, timeout=15.0)
+        strict_kwargs = fake_httpx.Client.call_args.kwargs
+        assert strict_kwargs["follow_redirects"] is False
+        assert strict_kwargs["timeout"] == 15.0
+        assert isinstance(strict_kwargs["transport"], PQEnforcingSyncTransport)
+
+    def test_auxiliary_provider_egress_wires_strict_pq_and_no_redirects(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import base64
+        import io
+
+        from PIL import Image
+
+        from primr.ai.providers.openrouter import OpenRouterProvider
+        from primr.core.cli_init import _validate_key_live
+        from primr.skill_pack.image_generation import (
+            GrokImageProvider,
+            ImageRequest,
+            OpenAIImageProvider,
+        )
+
+        buf = io.BytesIO()
+        Image.new("RGB", (4, 4), "navy").save(buf, format="PNG")
+        png_b64 = base64.b64encode(buf.getvalue()).decode()
+
+        # Verify GrokImageProvider disables redirects even under default policy
+        monkeypatch.setenv("XAI_API_KEY", "test-xai-key-123456")
+        grok_resp = MagicMock()
+        grok_resp.json.return_value = {"data": [{"b64_json": png_b64}]}
+        grok_client = MagicMock()
+        grok_client.__enter__.return_value.post.return_value = grok_resp
+        with patch("httpx.Client", return_value=grok_client) as httpx_factory:
+            rendered = GrokImageProvider().generate(
+                ImageRequest("ExampleCo", "Simple icon", 32, 32)
+            )
+        assert rendered.startswith(b"\x89PNG")
+        assert httpx_factory.call_args.kwargs["follow_redirects"] is False
+
+        # Verify strict-pq wiring across auxiliary egress surfaces
+        monkeypatch.setenv(PROVIDER_TLS_PROFILE_ENV, "strict-pq")
+        monkeypatch.setenv("OPENROUTER_API_KEY", "test-or-key-123456")
+        monkeypatch.setenv("OPENAI_API_KEY", "test-openai-key-123456")
+        supported = inspect_runtime_tls_capabilities().pq_enforcement_supported
+
+        or_provider = OpenRouterProvider()
+        or_resp = MagicMock()
+        or_client = MagicMock()
+        or_client.__enter__.return_value = or_client
+        or_client.get.return_value = or_resp
+        with patch("primr.ai.providers.openrouter.httpx.Client", return_value=or_client) as fac:
+            cred_result = or_provider.validate_credentials()
+        if supported:
+            assert cred_result.ok is True
+            assert isinstance(fac.call_args.kwargs["transport"], PQEnforcingSyncTransport)
+        else:
+            assert cred_result.ok is False
+            assert "PQTransportPolicyError" in cred_result.detail
+
+        with patch("httpx.Client", return_value=or_client) as init_or_fac:
+            ok_or, msg_or = _validate_key_live("openrouter", "real-key-1234567890")
+        if supported:
+            assert ok_or is True
+            assert isinstance(init_or_fac.call_args.kwargs["transport"], PQEnforcingSyncTransport)
+        else:
+            assert ok_or is False
+            assert "could not verify" in msg_or
+
+        fake_openai = MagicMock()
+        fake_openai.OpenAI.return_value.models.list.return_value = iter([])
+        with patch.dict(sys.modules, {"openai": fake_openai}):
+            ok_xai, msg_xai = _validate_key_live("xai", "real-key-1234567890")
+        if supported:
+            assert ok_xai is True
+            assert isinstance(
+                fake_openai.DefaultHttpxClient.call_args.kwargs["transport"],
+                PQEnforcingSyncTransport,
+            )
+        else:
+            assert ok_xai is False
+            assert "could not verify" in msg_xai
+
+        if not supported:
+            with pytest.raises(PQTransportPolicyError):
+                GrokImageProvider().generate(ImageRequest("ExampleCo", "Simple icon", 32, 32))
+            with pytest.raises(PQTransportPolicyError):
+                OpenAIImageProvider().generate(ImageRequest("ExampleCo", "Simple icon", 32, 32))
+            return
+
+        with patch("httpx.Client", return_value=grok_client) as grok_fac:
+            GrokImageProvider().generate(ImageRequest("ExampleCo", "Simple icon", 32, 32))
+        assert isinstance(grok_fac.call_args.kwargs["transport"], PQEnforcingSyncTransport)
+
+        img_openai = MagicMock()
+        img_openai.OpenAI.return_value.images.generate.return_value = SimpleNamespace(
+            data=[SimpleNamespace(b64_json=png_b64)]
+        )
+        img_openai.DefaultHttpxClient = MagicMock()
+        with patch.dict(sys.modules, {"openai": img_openai}):
+            rendered_oai = OpenAIImageProvider().generate(
+                ImageRequest("ExampleCo", "Simple icon", 32, 32)
+            )
+        assert rendered_oai.startswith(b"\x89PNG")
+        assert isinstance(
+            img_openai.DefaultHttpxClient.call_args.kwargs["transport"],
+            PQEnforcingSyncTransport,
+        )

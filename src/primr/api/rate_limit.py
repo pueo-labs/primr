@@ -35,7 +35,7 @@ class TokenBucket:
     last_update: float = field(default_factory=time.time)
     refill_rate: float = 0.0  # Tokens per second
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if self.refill_rate == 0.0:
             # Default: refill to capacity over 1 hour
             self.refill_rate = self.capacity / 3600

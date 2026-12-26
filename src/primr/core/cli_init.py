@@ -92,7 +92,11 @@ def _validate_key_live(provider: str, value: str) -> tuple[bool, str]:
         try:
             import openai
 
-            xai_client = openai.OpenAI(api_key=value, base_url="https://api.x.ai/v1")
+            from primr.ai.openai_transport import create_openai_sdk_client
+
+            xai_client = create_openai_sdk_client(
+                openai, api_key=value, base_url="https://api.x.ai/v1"
+            )
             list(xai_client.models.list())
             return True, "verified"
         except ImportError:
@@ -114,8 +118,11 @@ def _validate_key_live(provider: str, value: str) -> tuple[bool, str]:
             import httpx
 
             from primr.ai.providers.openrouter import OPENROUTER_BASE_URL
+            from primr.utils.pq_transport import create_provider_httpx_client
 
-            with httpx.Client(follow_redirects=False, timeout=15.0) as http_client:
+            with create_provider_httpx_client(
+                httpx, follow_redirects=False, timeout=15.0
+            ) as http_client:
                 response = http_client.get(
                     f"{OPENROUTER_BASE_URL}/key",
                     headers={"Authorization": f"Bearer {value}"},
