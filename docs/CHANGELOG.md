@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Advance `#287`, `#301`, and `#302` zero-spend foundations: add
+  `format_community_corpus_blocks` in `src/primr/data/community_sources.py`
+  with BM25 corpus-assembly and DOCX citation-resolution tests (`#287`);
+  persist and restore `leadership_requested` in `_run_state.json` alongside
+  the bounded deterministic `run_bounded_leadership_pass` loop in
+  `src/primr/core/leadership_brief.py` (`#301`); and add Primr Zero AI
+  Strategy distinction parity plus end-to-end decision-to-pack-report
+  uncertainty tests (`#302`).
 - Qualify post-quantum (PQ) transport boundaries (`#452`): add
   `src/primr/utils/pq_transport.py` (`TRANSPORT_BOUNDARY_INVENTORY`, offline
   OpenSSL capability inspection, and `PRIMR_PROVIDER_TLS_PROFILE=default|strict-pq`

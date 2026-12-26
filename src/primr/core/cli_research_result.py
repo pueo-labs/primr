@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -142,6 +143,59 @@ def finalize_research_command(
     return 0 if fulfillment_status == "completed" else 1
 
 
+def _safe_run_state_file(working_folder: str | None) -> Path | None:
+    """Return validated regular ``_run_state.json`` path when safe and present."""
+    if not working_folder:
+        return None
+    from primr.utils.fs_safety import path_contains_link_or_reparse_point
+
+    folder = Path(working_folder)
+    if path_contains_link_or_reparse_point(folder):
+        return None
+    state_path = folder / "_run_state.json"
+    if path_contains_link_or_reparse_point(state_path) or not state_path.is_file():
+        return None
+    resolved_folder = folder.resolve()
+    resolved_state = state_path.resolve()
+    if resolved_state.parent != resolved_folder:
+        return None
+    return resolved_state
+
+
+def load_leadership_request_state(working_folder: str | None) -> bool:
+    """Return True when ``_run_state.json`` records ``leadership_requested=True``."""
+    state_path = _safe_run_state_file(working_folder)
+    if state_path is None:
+        return False
+    try:
+        payload = json.loads(state_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(payload, dict) and payload.get("leadership_requested") is True
+
+
+def persist_leadership_request_state(working_folder: str | None, *, requested: bool) -> bool:
+    """Record ``leadership_requested=True`` inside an existing ``_run_state.json``."""
+    if not requested:
+        return False
+    state_path = _safe_run_state_file(working_folder)
+    if state_path is None:
+        return False
+    try:
+        payload = json.loads(state_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(payload, dict):
+        return False
+    if payload.get("leadership_requested") is True:
+        return True
+    payload["leadership_requested"] = True
+    from primr.utils.atomic_io import atomic_write_text
+
+    atomic_write_text(state_path, json.dumps(payload, indent=2) + "\n")
+    return True
+
+
 def _write_requested_leadership_brief(
     run_context: dict[str, str],
     *,
@@ -152,15 +206,21 @@ def _write_requested_leadership_brief(
 ) -> None:
     """Write the leadership brief beside a completed report using local files only."""
 
-    if run_context.get("leadership") != "requested" or not result_path:
+    working_folder = run_context.get("working_folder")
+    explicitly_requested = run_context.get("leadership") == "requested"
+    if (
+        not (explicitly_requested or load_leadership_request_state(working_folder))
+        or not result_path
+    ):
         return
     report = Path(result_path)
     if not report.is_file():
         return
+    if explicitly_requested:
+        persist_leadership_request_state(working_folder, requested=True)
     from primr.core.leadership_brief import write_leadership_artifacts
     from primr.data.leadership_extraction import extract_first_party_leadership_sources
 
-    working_folder = run_context.get("working_folder")
     try:
         sources = extract_first_party_leadership_sources(
             working_folder,

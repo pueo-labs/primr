@@ -7,6 +7,13 @@ from pathlib import Path
 
 import pytest
 
+from primr.prompts.intervention_distinction import (
+    CLASS_LABELS,
+    EXAMPLECO_QUOTES,
+    EvidencePosture,
+    distinguish_intervention,
+    with_posture,
+)
 from primr.skill_pack.config import SkillPackConfig
 from primr.skill_pack.curation import apply_curation
 from primr.skill_pack.opportunity_link import (
@@ -767,3 +774,79 @@ def test_company_substitution_preserves_distinct_workflows_in_plan_and_pack_repo
     assert "cold-chain depot dispatch handoff" in beta_md
     assert "commercial HVAC quote intake" not in beta_md
     assert "permissions unknown" in beta_md
+
+
+def test_end_to_end_strategy_decision_to_pack_report_preserves_uncertainty(
+    tmp_path: Path,
+) -> None:
+    """Supported decisions link and sparse ones stay refusals through pack reporting (#302)."""
+    supported = distinguish_intervention(EXAMPLECO_QUOTES, hypothesis_id="missing_inputs")
+    sparse_packet = with_posture(EXAMPLECO_QUOTES, EvidencePosture.SPARSE)
+    sparse = distinguish_intervention(sparse_packet, hypothesis_id="missing_inputs")
+
+    needs = (
+        OpportunityNeed(
+            opportunity_id="quote-intake-opp",
+            workflow=supported.workflow,
+            intervention_class=CLASS_LABELS[supported.intervention_class],
+            intervention_name=supported.intervention_name,
+            skill_names=("quote-intake",),
+            basis="strategy_card",
+            evidence_note=(
+                f"{supported.rationale} Owner: {supported.owner}; "
+                f"baseline: {supported.baseline}; permissions: {supported.permissions}."
+            ),
+        ),
+        OpportunityNeed(
+            opportunity_id="quote-sparse-opp",
+            workflow=sparse.workflow,
+            intervention_class=CLASS_LABELS[sparse.intervention_class],
+            intervention_name=sparse.intervention_name,
+            skill_names=("quote-intake",),
+            basis="sparse",
+            evidence_note=sparse.rationale,
+        ),
+    )
+
+    plan = apply_opportunity_links(RolePlan(), ("quote-intake",), needs)
+    plan_file = tmp_path / "role_plan.json"
+    plan_file.write_text(json.dumps(plan.to_dict()), encoding="utf-8")
+    loaded = load_plan(plan_file)
+
+    skill = Skill(
+        name="quote-intake",
+        display_name="Quote intake",
+        description="Use when preparing a commercial quote.",
+        body="Verify required quote fields before submission.",
+    )
+    pack = SkillPack(
+        company_name="ExampleCo",
+        company_url="https://acme.example",
+        generated_at="2026-12-26T00:00:00Z",
+        roles=[
+            Role(
+                name="estimator",
+                display_name="Estimator",
+                confidence="Inferred",
+                evidence=RoleEvidence(),
+                skills=[skill],
+            )
+        ],
+        validation=ValidationReport(),
+        plan=loaded,
+    )
+
+    report = _build_pack_report_md(pack, SkillPackArtifacts(output_dir="out"), SkillPackConfig())
+    skill_md = _format_skill_md(skill)
+
+    assert len(loaded.opportunity_links) == 1
+    assert len(loaded.opportunity_refusals) == 1
+    assert loaded.opportunity_refusals[0].reason == "sparse"
+    assert "quote-intake-opp" in report
+    assert "baseline: unknown" in report
+    assert "permissions: unknown" in report
+    assert "Refused quote-sparse-opp: sparse. No skill was authored from this refusal." in report
+    assert "$" not in report
+    assert "%" not in report
+    assert "quote-sparse-opp" not in skill_md
+    assert "sparse" not in skill_md

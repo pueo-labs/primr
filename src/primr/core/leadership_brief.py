@@ -6,7 +6,7 @@ or replace the Strategic Overview. ``enabled=False`` writes nothing.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -80,6 +80,115 @@ class LeadershipBrief:
     docx_path: Path
     resolution: LeadershipResolution
     next_action: NextAction
+
+
+@dataclass(frozen=True)
+class LeadershipPassTrace:
+    """Bounded adaptive resolution state across deterministic leadership passes."""
+
+    passes_run: int
+    followed_urls: tuple[str, ...]
+    corroboration_requested: bool
+    resolution: LeadershipResolution
+    next_action: NextAction
+    sources: tuple[LeadershipSource, ...]
+
+
+def run_bounded_leadership_pass(
+    company: str,
+    initial_sources: Sequence[LeadershipSource],
+    *,
+    enabled: bool,
+    max_subjects: int = DEFAULT_MAX_SUBJECTS,
+    max_passes: int = 2,
+    excluded_names: Sequence[str] = (),
+    operator_assertions: Sequence[OperatorAssertion] = (),
+    cancelled: bool = False,
+    fetch_profile: Callable[[str], Sequence[LeadershipSource]] | None = None,
+    seek_corroboration: Callable[[LeadershipResolution], Sequence[LeadershipSource]] | None = None,
+) -> LeadershipPassTrace:
+    """Execute a bounded deterministic leadership discovery loop with zero web calls."""
+    if not enabled or cancelled:
+        resolution = resolve_leadership(
+            company,
+            initial_sources,
+            enabled=enabled,
+            max_subjects=max_subjects,
+            excluded_names=excluded_names,
+            operator_assertions=operator_assertions,
+            cancelled=cancelled,
+        )
+        return LeadershipPassTrace(
+            passes_run=0,
+            followed_urls=(),
+            corroboration_requested=False,
+            resolution=resolution,
+            next_action=NextAction.STOP,
+            sources=tuple(initial_sources),
+        )
+
+    pass_limit = max(1, max_passes)
+    current_sources = list(initial_sources)
+    visited_urls = {url for src in current_sources if (url := _public_url(src.url)) is not None}
+    followed_urls: list[str] = []
+    corroboration_requested = False
+    passes_run = 0
+
+    for _ in range(pass_limit):
+        passes_run += 1
+        resolution = resolve_leadership(
+            company,
+            current_sources,
+            enabled=True,
+            max_subjects=max_subjects,
+            excluded_names=excluded_names,
+            operator_assertions=operator_assertions,
+            cancelled=False,
+        )
+        next_action = choose_next_action(current_sources, resolution)
+        if next_action is NextAction.STOP or passes_run >= pass_limit:
+            break
+
+        if next_action is NextAction.FOLLOW_LINKED_PROFILE:
+            if fetch_profile is None:
+                break
+            candidates = [
+                url
+                for url in _unfetched_profile_urls(current_sources, resolution)
+                if url not in visited_urls
+            ]
+            if not candidates:
+                break
+            progressed = False
+            for url in candidates:
+                visited_urls.add(url)
+                followed_urls.append(url)
+                fetched = list(fetch_profile(url))
+                if fetched:
+                    current_sources.extend(fetched)
+                    progressed = True
+            if not progressed:
+                break
+        elif next_action is NextAction.SEEK_CORROBORATION:
+            if seek_corroboration is None or corroboration_requested:
+                break
+            corroboration_requested = True
+            added = list(seek_corroboration(resolution))
+            if not added:
+                break
+            for src in added:
+                if (pub_url := _public_url(src.url)) is not None:
+                    visited_urls.add(pub_url)
+            current_sources.extend(added)
+
+    return LeadershipPassTrace(
+        passes_run=passes_run,
+        followed_urls=tuple(followed_urls),
+        corroboration_requested=corroboration_requested,
+        resolution=resolution,
+        next_action=next_action,
+        sources=tuple(current_sources),
+    )
 
 
 def choose_next_action(

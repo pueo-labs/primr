@@ -10,8 +10,16 @@ from docx import Document
 from primr.core.cli import parse_args
 from primr.core.cli_dryrun import run_dry_run
 from primr.core.cli_research_request import validate_research_request
-from primr.core.cli_research_result import finalize_research_command
-from primr.core.leadership_brief import NextAction, choose_next_action, write_leadership_artifacts
+from primr.core.cli_research_result import (
+    finalize_research_command,
+    load_leadership_request_state,
+)
+from primr.core.leadership_brief import (
+    NextAction,
+    choose_next_action,
+    run_bounded_leadership_pass,
+    write_leadership_artifacts,
+)
 from primr.data.leadership_identity import (
     AccessStatus,
     LeadershipSource,
@@ -385,3 +393,162 @@ def test_unsafe_profile_urls_are_excluded_from_follow_next_action(tmp_path) -> N
     assert "localhost" not in markdown
     assert "javascript:" not in markdown
     assert "user:secret" not in markdown
+
+
+def _write_clean_run_state(working_folder) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "strategy_status": "not_requested",
+        "strategy_expected_targets": [],
+        "strategy_completed_targets": [],
+        "strategy_failed_targets": [],
+        "strategy_skipped_targets": [],
+        "vendor_refresh_status": "not_requested",
+        "vendor_refresh_expected": [],
+        "vendor_refresh_started": [],
+        "vendor_refresh_completed": [],
+        "vendor_refresh_failed": [],
+        "vendor_refresh_skipped": [],
+    }
+    state_file = working_folder / "_run_state.json"
+    state_file.write_text(json.dumps(payload), encoding="utf-8")
+    return payload
+
+
+def test_finalize_persists_and_restores_execs_across_resume(tmp_path) -> None:
+    """--execs persists in _run_state.json and resumes without expanding plain runs (#301)."""
+    execs_work = tmp_path / "execs_work"
+    execs_work.mkdir()
+    _write_clean_run_state(execs_work)
+    report = tmp_path / "ExampleCo_Strategic_Overview.md"
+    report.write_text("# ExampleCo\n\nOverview.\n", encoding="utf-8")
+
+    rc1 = _finalize(
+        str(report),
+        {"working_folder": str(execs_work), "leadership": "requested"},
+        json_output=True,
+    )
+    assert rc1 == 0
+    assert load_leadership_request_state(str(execs_work)) is True
+    saved_state = json.loads((execs_work / "_run_state.json").read_text(encoding="utf-8"))
+    assert saved_state["leadership_requested"] is True
+
+    brief = tmp_path / "ExampleCo_leadership_context.md"
+    word = tmp_path / "ExampleCo_leadership_context.docx"
+    assert brief.is_file() and word.is_file()
+    brief.unlink()
+    word.unlink()
+
+    # Simulated resume omitting run_context["leadership"] recovers intent from _run_state.json.
+    rc2 = _finalize(
+        str(report),
+        {"working_folder": str(execs_work)},
+        json_output=True,
+    )
+    assert rc2 == 0
+    assert brief.is_file() and word.is_file()
+
+    # Plain non-execs runs never set leadership_requested or write leadership briefs.
+    plain_work = tmp_path / "plain_work"
+    plain_out = tmp_path / "plain_out"
+    plain_work.mkdir()
+    plain_out.mkdir()
+    _write_clean_run_state(plain_work)
+    plain_report = plain_out / "ExampleCo_Strategic_Overview.md"
+    plain_report.write_text("# ExampleCo\n", encoding="utf-8")
+    assert _finalize(str(plain_report), {"working_folder": str(plain_work)}, json_output=True) == 0
+    assert load_leadership_request_state(str(plain_work)) is False
+    plain_state = json.loads((plain_work / "_run_state.json").read_text(encoding="utf-8"))
+    assert "leadership_requested" not in plain_state
+    assert [p.name for p in plain_out.iterdir()] == [plain_report.name]
+
+
+def test_bounded_leadership_pass_follows_profile_and_avoids_cycles(tmp_path) -> None:
+    """Stage 2 adaptive loop follows linked public profiles once, blocks loops, and renders."""
+    page = source(
+        "Ada Lovelace",
+        "Chief Engineer",
+        url=f"{WEBSITE}/leadership",
+        profile_urls=(
+            "http://127.0.0.1/internal",
+            "https://profiles.example/ada",
+        ),
+    )
+
+    disabled = run_bounded_leadership_pass(COMPANY, [page], enabled=False)
+    assert disabled.passes_run == 0
+    assert disabled.resolution.stop_reason is StopReason.NOT_REQUESTED
+
+    cancelled = run_bounded_leadership_pass(COMPANY, [page], enabled=True, cancelled=True)
+    assert cancelled.passes_run == 0
+    assert cancelled.resolution.stop_reason is StopReason.CANCELLED
+
+    fetched_calls: list[str] = []
+
+    def _fetch_profile(url: str):
+        fetched_calls.append(url)
+        return [
+            source(
+                "Ada Lovelace",
+                "Chief Engineer",
+                url=url,
+                kind=SourceKind.PROFESSIONAL_PROFILE,
+                company_linked=False,
+                passage="Profile states Ada leads reliability engineering at ExampleCo.",
+                profile_urls=(f"{WEBSITE}/leadership", url),
+            )
+        ]
+
+    trace = run_bounded_leadership_pass(
+        COMPANY,
+        [page],
+        enabled=True,
+        max_passes=3,
+        fetch_profile=_fetch_profile,
+    )
+    assert fetched_calls == ["https://profiles.example/ada"]
+    assert trace.followed_urls == ("https://profiles.example/ada",)
+    assert trace.passes_run == 2
+    assert trace.next_action is NextAction.STOP
+    assert any(
+        s.url == "https://profiles.example/ada" for s in trace.resolution.accepted[0].sources
+    )
+
+    # Corroboration path promotes a single unlinked interview to corroborated biography.
+    first_interview = source(
+        "Grace Hopper",
+        "Distinguished Engineer",
+        url="https://talks.example/grace",
+        kind=SourceKind.INTERVIEW,
+        company_linked=False,
+    )
+    corroborated = run_bounded_leadership_pass(
+        COMPANY,
+        [first_interview],
+        enabled=True,
+        max_passes=2,
+        seek_corroboration=lambda _res: [
+            source(
+                "Grace Hopper",
+                "Distinguished Engineer",
+                url="https://journal.example/grace",
+                kind=SourceKind.AUTHORED,
+                company_linked=False,
+            )
+        ],
+    )
+    assert corroborated.corroboration_requested is True
+    assert corroborated.resolution.accepted[0].name == "Grace Hopper"
+
+    overview = tmp_path / "ExampleCo_Strategic_Overview.md"
+    overview.write_text("# Overview\n", encoding="utf-8")
+    written = write_leadership_artifacts(
+        tmp_path,
+        COMPANY,
+        WEBSITE,
+        trace.sources,
+        enabled=True,
+    )
+    assert written is not None
+    assert written.markdown_path.is_file() and written.docx_path.is_file()
+    assert overview.read_text(encoding="utf-8") == "# Overview\n"
+    assert "https://profiles.example/ada" in written.markdown_path.read_text(encoding="utf-8")

@@ -197,3 +197,28 @@ def test_contract_excludes_manipulative_and_stale_catalog_language():
 
     assert "write for the ceo, cio, board" in prompt
     assert "do not assume a consulting engagement" in prompt
+
+
+def test_primr_zero_ai_strategy_brief_preserves_intervention_distinction() -> None:
+    """Keep Primr Zero AI Strategy guidance synchronized with the intervention contract (#302)."""
+    from primr.prompts.intervention_distinction import CLASS_LABELS
+
+    brief_path = (
+        Path(__file__).parents[2]
+        / "src"
+        / "primr"
+        / "resources"
+        / "skills"
+        / "primr-zero"
+        / "references"
+        / "ai-strategy-briefs.md"
+    )
+    brief = " ".join(brief_path.read_text(encoding="utf-8").lower().split())
+
+    assert "required intervention distinction" in brief
+    for label in CLASS_LABELS.values():
+        assert label.lower() in brief
+    assert "not yet selected" in brief
+    assert "allowed actions and stopping conditions, only for a bounded agent" in brief
+    assert "allowed actions and stopping conditions appear only for a bounded agent" in brief
+    assert "do not manufacture baselines, cost models, targets, owners" in brief

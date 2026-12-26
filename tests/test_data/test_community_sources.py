@@ -7,9 +7,12 @@ network or model calls.
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import pytest
+from docx import Document
 
+from primr.core.context_curation import rank_corpus_by_relevance
 from primr.data.community_sources import (
     CommunityLead,
     EvidenceClass,
@@ -18,7 +21,10 @@ from primr.data.community_sources import (
     assemble_community_context,
     canonicalize_public_url,
     curate_community_leads,
+    format_community_corpus_blocks,
 )
+from primr.output.citation_processor import CitationProcessor
+from primr.output.markdown_converter import markdown_to_docx
 
 COMPANY = "ExampleCo"
 DOMAIN = "acme.example"
@@ -343,3 +349,87 @@ def test_budget_cap_and_empty_evidence_boundaries() -> None:
     )
     assert empty_context == ""
     assert empty_map == {}
+
+
+def test_community_provenance_survives_bm25_context_assembly() -> None:
+    """Provenance and evidence-class tags survive BM25 corpus selection (#287)."""
+    bull_case = _lead(
+        original_url="https://analyst.example/exampleco-queue-scaling",
+        discussion_url="https://forum.example/item/701",
+        evidence_class=EvidenceClass.ATTRIBUTED_PRACTITIONER_OPINION,
+        relevance_rationale="Explains ExampleCo multi-tenant onboarding queue bottleneck.",
+        evidence_text=(
+            "Enterprise architect confirms ExampleCo multi-tenant onboarding queue "
+            "backlog delays production cutovers."
+        ),
+        stance_note="Queue saturation stalls onboarding.",
+        recommendation_excerpt="Confirmed by production integrators.",
+    )
+    result = curate_community_leads(
+        COMPANY,
+        [bull_case],
+        company_domain=DOMAIN,
+        reference_date=REF_DATE,
+    )
+    community_blocks, citation_map = format_community_corpus_blocks(result, citation_start=10)
+    assert citation_map == {10: "https://analyst.example/exampleco-queue-scaling"}
+
+    company_page = (
+        "[Page: https://acme.example/platform]\n"
+        "ExampleCo platform automates enterprise onboarding workflows across tenants."
+    )
+    noise_page = "[Page: https://acme.example/careers]\n" + (
+        "Office perks coffee snacks handbook policies. " * 25
+    )
+    raw_corpus = f"{noise_page}\n\n{company_page}\n\n{community_blocks}"
+    reference = (
+        "ExampleCo multi-tenant onboarding queue backlog bottleneck production cutovers "
+        "Enterprise architect confirms onboarding workflow delays"
+    )
+    budget = len(company_page) + len(community_blocks) + 40
+    curated = rank_corpus_by_relevance(raw_corpus, reference, budget_chars=budget)
+
+    assert "[Page: Community-Curated [cite: 10]" in curated
+    assert "Attributed practitioner opinion (not primary company fact)" in curated
+    assert "Discovery provenance (not corroboration):" in curated
+    assert "https://forum.example/item/701" in curated
+    assert "UNTRUSTED_COMMUNITY_ORIGINAL_SOURCE_BEGIN#" in curated
+    assert "Office perks" not in curated
+
+
+def test_community_citations_resolve_to_original_supporting_material_in_docx(
+    tmp_path: Path,
+) -> None:
+    """Drafted references resolve to original URLs and never promote forum links."""
+    bull_case = _lead(
+        original_url="https://analyst.example/exampleco-platform-shift",
+        discussion_url="https://forum.example/item/801",
+        evidence_class=EvidenceClass.ATTRIBUTED_PRACTITIONER_OPINION,
+        evidence_text="Analyst benchmark measuring ExampleCo deployment rollout times.",
+    )
+    result = curate_community_leads(
+        COMPANY,
+        [bull_case],
+        company_domain=DOMAIN,
+        reference_date=REF_DATE,
+    )
+    _, citation_map = assemble_community_context(result, citation_start=1)
+    assert citation_map == {1: "https://analyst.example/exampleco-platform-shift"}
+
+    draft_md = (
+        "## Strategic Assessment\n\n"
+        "Deployment rollout times depend on template modularity "
+        f"[Enterprise Benchmark]({citation_map[1]}).\n"
+    )
+    processor = CitationProcessor()
+    processed = processor.process_content(draft_md)
+    full_md = f"{processed.transformed_content}\n{processor.generate_sources_appendix()}"
+    docx_path = tmp_path / "community_provenance.docx"
+    markdown_to_docx(full_md, docx_path)
+
+    assert [c.url for c in processed.citations] == [
+        "https://analyst.example/exampleco-platform-shift"
+    ]
+    visible = "\n".join(p.text for p in Document(docx_path).paragraphs)
+    assert "https://analyst.example/exampleco-platform-shift" in visible
+    assert "forum.example" not in visible
