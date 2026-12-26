@@ -109,7 +109,23 @@ class BedrockProvider(Provider):
             return False
         return _has_aws_credentials()
 
+    @staticmethod
+    def _enforce_tls_policy() -> None:
+        from primr.utils.pq_transport import (
+            PQTransportPolicy,
+            PQTransportPolicyError,
+            get_provider_tls_policy,
+        )
+
+        if get_provider_tls_policy() is PQTransportPolicy.STRICT_PQ:
+            raise PQTransportPolicyError(
+                "Bedrock provider cannot satisfy PRIMR_PROVIDER_TLS_PROFILE=strict-pq "
+                "because botocore/urllib3 does not expose post-handshake TLS group "
+                "verification"
+            )
+
     def _runtime_client(self) -> Any:
+        self._enforce_tls_policy()
         if self._runtime is not None:
             return self._runtime
         try:
@@ -139,6 +155,7 @@ class BedrockProvider(Provider):
         return self._runtime
 
     def _control_client(self) -> Any:
+        self._enforce_tls_policy()
         if self._control is not None:
             return self._control
         import boto3

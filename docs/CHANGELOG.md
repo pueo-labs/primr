@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Qualify post-quantum (PQ) transport boundaries (`#452`): add
+  `src/primr/utils/pq_transport.py` (`TRANSPORT_BOUNDARY_INVENTORY`, offline
+  OpenSSL capability inspection, and `PRIMR_PROVIDER_TLS_PROFILE=default|strict-pq`
+  enforcement for OpenAI/xAI/OpenRouter/Foundry, Anthropic, and Gemini
+  transports with fail-closed Bedrock guard while keeping public scraping and
+  keyless prep decoupled), surface posture in `primr doctor` and
+  `get_doctor_status()`, document non-claims in
+  `docs/design/pq-transport-profile.md` and `docs/SECURITY.md`, and verify via
+  synthetic loopback TLS 1.3 PQ-vs-classical tests in
+  `tests/security/test_pq_transport.py`.
 - Expose keyless Primr Zero collection and chunked evidence-bundle resources
   over MCP and A2A (`#408`): add supervised `prep` worker execution,
   `prep_company` tool and A2A skill (`RESEARCH_SCOPE`, `$0.00` Primr model API

@@ -183,7 +183,29 @@ def default_genai_http_options() -> Any:
     """HttpOptions with a finite timeout and the v1beta Agents API route."""
     from google.genai import types as genai_types
 
+    from primr.utils.pq_transport import (
+        PQTransportPolicy,
+        create_pq_enforcing_transport,
+        get_provider_tls_policy,
+    )
+
+    timeout_ms = get_genai_http_timeout_ms()
+    policy = get_provider_tls_policy()
+    if policy is PQTransportPolicy.STRICT_PQ:
+        import httpx
+
+        httpx_client = httpx.Client(
+            follow_redirects=False,
+            timeout=timeout_ms / 1000.0,
+            transport=create_pq_enforcing_transport(httpx.HTTPTransport, policy=policy),
+        )
+        return genai_types.HttpOptions(
+            timeout=timeout_ms,
+            api_version=GENAI_API_VERSION,
+            httpx_client=httpx_client,
+        )
+
     return genai_types.HttpOptions(
-        timeout=get_genai_http_timeout_ms(),
+        timeout=timeout_ms,
         api_version=GENAI_API_VERSION,
     )
