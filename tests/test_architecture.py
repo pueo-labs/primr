@@ -59,7 +59,7 @@ FILE_LINE_CEILINGS: dict[str, int] = {
     # These ceilings track the current measured sizes and may only shrink.
     "core/research_agent.py": 3965,
     "core/cli.py": 2004,
-    "ai/deep_research.py": 3794,
+    "ai/deep_research.py": 3776,
     "data/scraping/browsers.py": 1824,
     "data/hiring_signals.py": 1571,
     "core/model_eval.py": 1587,
@@ -68,7 +68,6 @@ FILE_LINE_CEILINGS: dict[str, int] = {
     # cli_batch_runtime.py received extracted batch-runtime code during the
     # cli.py decomposition; pinned here now that it exceeds the new-file cap.
     "core/cli_batch_runtime.py": 1038,
-    "data/scraping/orchestrator.py": 1050,
     "data/scraping/structured_content.py": 1022,
 }
 
@@ -478,10 +477,8 @@ def test_ci_mypy_has_no_package_exclusions():
 
 GRANDFATHERED_C901_FILES: frozenset[str] = frozenset(
     {
-        "src/primr/ai/deep_research.py",
         "src/primr/core/research_agent.py",
         "src/primr/data/scrape.py",
-        "src/primr/data/scraping/orchestrator.py",
     }
 )
 

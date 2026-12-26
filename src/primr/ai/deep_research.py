@@ -59,9 +59,15 @@ warnings.filterwarnings("ignore", message=".*experimental.*", module="google.gen
 from primr.ai.deep_research_execution import (
     TERMINAL_STATUSES,
     AcceptedInteractionError,
+    append_priority_urls,
+    compute_partial_report_metrics,
+    compute_report_completion_metrics,
     extract_interaction_error,
+    format_polling_progress_update,
+    is_transient_poll_error,
     poll_interaction_until_terminal,
     run_resilient_without_duplicate,
+    validate_polling_preflight,
 )
 from primr.ai.deep_research_parsing import (
     InteractionUsage,
@@ -309,6 +315,120 @@ class DeepResearchClient:
         )
         logger.debug("Deep Research client initialized")
 
+    def _prepare_polling_request(
+        self,
+        query: str,
+        output_format: str | None,
+        context_files: list[str] | None,
+        priority_urls: list[str] | None,
+    ) -> tuple[str, str | None]:
+        """Validate polling inputs, verify API connectivity, upload context, and build prompt."""
+        preflight_errors = validate_polling_preflight(
+            query, self._api_key, context_files, priority_urls
+        )
+        if preflight_errors:
+            error_msg = "Pre-flight validation failed:\n  - " + "\n  - ".join(preflight_errors)
+            logger.error("Pre-flight validation failed with %d error(s)", len(preflight_errors))
+            raise AIError(error_msg, model=self.AGENT_ID)
+
+        try:
+            from primr.config.models import PrimrModels
+
+            _ = self._client.models.get(model=PrimrModels.FLASH_MODEL)
+            logger.info("Pre-flight: API connectivity verified")
+        except Exception as e:
+            raise AIError(
+                f"Pre-flight: API connectivity check failed: {e}", model=self.AGENT_ID
+            ) from e
+
+        file_store_name = None
+        if context_files:
+            file_store_name = self._upload_context_files(context_files)
+            logger.info(
+                f"Pre-flight: {len(context_files)} context files uploaded to {file_store_name}"
+            )
+
+        prompt = self._build_prompt(query, output_format)
+        if len(prompt) < 10:
+            raise AIError("Pre-flight: Generated prompt is too short", model=self.AGENT_ID)
+
+        prompt = append_priority_urls(prompt, priority_urls)
+        logger.info(f"Pre-flight: All checks passed. Prompt length: {len(prompt)} chars")
+        return prompt, file_store_name
+
+    async def _poll_research_until_done(
+        self,
+        interaction_id: str,
+        start_time: float,
+        timeout: float,
+        on_progress: Callable[[ResearchProgress], None] | None,
+    ) -> ResearchResult:
+        """Poll a started Deep Research interaction until completion or terminal failure."""
+        consecutive_poll_errors = 0
+        max_poll_errors = 5
+
+        while True:
+            elapsed = time.time() - start_time
+            if elapsed > timeout:
+                raise AIError(f"Research timed out after {elapsed:.0f}s", model=self.AGENT_ID)
+
+            try:
+                interaction = self._get_interaction(interaction_id)
+                consecutive_poll_errors = 0
+            except Exception as e:
+                if is_transient_poll_error(e) and consecutive_poll_errors < max_poll_errors:
+                    consecutive_poll_errors += 1
+                    wait_time = 10 * consecutive_poll_errors
+                    logger.warning(
+                        f"Transient error during polling (attempt {consecutive_poll_errors}/{max_poll_errors}), "
+                        f"waiting {wait_time}s: {e}"
+                    )
+                    if on_progress and consecutive_poll_errors == 1:
+                        on_progress(
+                            ResearchProgress(
+                                status=ResearchStatus.IN_PROGRESS,
+                                message="API delays detected, retrying...",
+                            )
+                        )
+                    await asyncio.sleep(wait_time)
+                    continue
+                raise AIError(f"Deep research polling failed: {e}", model=self.AGENT_ID) from e
+
+            status = str(getattr(interaction, "status", "") or "").lower()
+            if status == "completed":
+                return self._build_completed_result(
+                    interaction, interaction_id, time.time() - start_time
+                )
+            if status in TERMINAL_STATUSES:
+                error_msg = extract_interaction_error(interaction)
+                logger.error(f"Research failed ({status}): {error_msg}")
+                return ResearchResult(
+                    content="",
+                    interaction_id=interaction_id,
+                    duration_seconds=time.time() - start_time,
+                    status=ResearchStatus.FAILED,
+                    error=error_msg,
+                )
+
+            if on_progress:
+                phase = phase_name_for_elapsed(elapsed)
+                message, self._last_phase, self._last_progress_time = (
+                    format_polling_progress_update(
+                        elapsed,
+                        phase,
+                        getattr(self, "_last_phase", None),
+                        getattr(self, "_last_progress_time", 0.0),
+                    )
+                )
+                if message is not None:
+                    on_progress(
+                        ResearchProgress(status=ResearchStatus.IN_PROGRESS, message=message)
+                    )
+
+            current_interval = self._get_poll_interval(elapsed)
+            logger.debug(f"Polling in {current_interval}s (elapsed: {elapsed:.0f}s)")
+            await asyncio.sleep(current_interval)
+
     async def research(
         self,
         query: str,
@@ -321,34 +441,7 @@ class DeepResearchClient:
         use_streaming: bool = True,
         job_metadata: dict[str, Any] | None = None,
     ) -> ResearchResult:
-        """
-        Execute a deep research task.
-
-        This method uses the resilient background-job path by default. It never
-        starts a second provider interaction after that path fails. Callers may
-        select the legacy polling implementation explicitly with
-        ``use_streaming=False``.
-
-        Research tasks typically take 5-20 minutes.
-
-        Args:
-            query: The research query/prompt
-            output_format: Optional format hint (e.g., "executive_summary")
-            poll_interval: Seconds between status checks (for polling fallback)
-            timeout: Maximum time to wait for completion
-            on_progress: Optional callback for progress updates
-            priority_urls: Optional list of URLs to prioritize (e.g., company website)
-            context_files: Optional list of file paths to upload as context (PDFs, docs)
-            use_streaming: Use streaming mode (more resilient). Set False for legacy polling.
-
-        Returns:
-            ResearchResult with content and citations
-
-        Raises:
-            AIError: If research fails or times out
-        """
-        # A failure can follow provider acceptance, so falling through to
-        # polling could start and bill a duplicate provider job.
+        """Execute a Deep Research task using resilient streaming or legacy polling."""
         if use_streaming:
             return await run_resilient_without_duplicate(
                 self.research_resilient,
@@ -366,106 +459,19 @@ class DeepResearchClient:
                 job_metadata=job_metadata,
             )
 
-        # =================================================================
-        # POLLING MODE (fallback)
-        # =================================================================
-
-        # PRE-FLIGHT VALIDATION - Check EVERYTHING before expensive API call
-        preflight_errors = []
-
-        # 1. Validate query
-        if not query or not query.strip():
-            preflight_errors.append("Research query cannot be empty")
-
-        # 2. Validate API key exists
-        if not self._api_key:
-            preflight_errors.append("No API key configured")
-
-        # 3. Validate context files exist and are readable
-        if context_files:
-            import os
-
-            for f in context_files:
-                if not os.path.exists(f):
-                    preflight_errors.append(f"Context file not found: {f}")
-                elif not os.path.isfile(f):
-                    preflight_errors.append(f"Context path is not a file: {f}")
-                elif os.path.getsize(f) == 0:
-                    preflight_errors.append(f"Context file is empty: {f}")
-                else:
-                    # Try to read the file to ensure it's accessible
-                    try:
-                        with open(f, "rb") as test_file:
-                            test_file.read(1)  # Just read 1 byte to verify access
-                    except Exception as e:
-                        preflight_errors.append(f"Cannot read context file {f}: {e}")
-
-        # 4. Validate priority URLs format
-        if priority_urls:
-            for url in priority_urls:
-                if not url.startswith(("http://", "https://")):
-                    preflight_errors.append(f"Invalid URL format: {url}")
-
-        # FAIL FAST if any validation errors
-        if preflight_errors:
-            error_msg = "Pre-flight validation failed:\n  - " + "\n  - ".join(preflight_errors)
-            logger.error("Pre-flight validation failed with %d error(s)", len(preflight_errors))
-            raise AIError(error_msg, model=self.AGENT_ID)
-
-        # 5. Test API connectivity with a lightweight call before expensive operations
-        try:
-            # Verify we can reach the API (this is cheap)
-            from primr.config.models import PrimrModels
-
-            _ = self._client.models.get(model=PrimrModels.FLASH_MODEL)
-            logger.info("Pre-flight: API connectivity verified")
-        except Exception as e:
-            raise AIError(
-                f"Pre-flight: API connectivity check failed: {e}", model=self.AGENT_ID
-            ) from e
-
-        # 6. Upload context files BEFORE starting research
-        # This is a separate API call - if it fails, we haven't started the expensive research yet
-        file_store_name = None
-        if context_files:
-            file_store_name = self._upload_context_files(context_files)
-            logger.info(
-                f"Pre-flight: {len(context_files)} context files uploaded to {file_store_name}"
-            )
-
-        # 7. Build and validate prompt
-        prompt = self._build_prompt(query, output_format)
-        if len(prompt) < 10:
-            raise AIError("Pre-flight: Generated prompt is too short", model=self.AGENT_ID)
-
-        # Add URL context if priority URLs provided
-        if priority_urls:
-            url_context = "\n\nPriority Sources (analyze these first):\n"
-            for url in priority_urls[:5]:  # Limit to 5 URLs
-                url_context += f"- {url}\n"
-            prompt += url_context
-
-        logger.info(f"Pre-flight: All checks passed. Prompt length: {len(prompt)} chars")
-
-        # =================================================================
-        # PRE-FLIGHT COMPLETE - Now safe to start expensive research
-        # =================================================================
-
+        prompt, file_store_name = self._prepare_polling_request(
+            query, output_format, context_files, priority_urls
+        )
         start_time = time.time()
-
-        # Reset phase tracking for clean progress display
         self._last_phase = None
-        self._last_progress_time: float = 0.0
+        self._last_progress_time = 0.0
 
         try:
-            # Start the research task
             logger.info(f"Starting deep research (polling mode): {query[:100]}...")
             interaction = self._start_research(prompt, file_store_name=file_store_name)
             interaction_id = interaction.id
             logger.info(f"Research started: {interaction_id}")
 
-            # Note: Progress callback will show "Research started" message
-            # Save job for recovery if process is interrupted
             save_pending_job(
                 interaction_id=interaction_id,
                 job_type="deep_research",
@@ -480,108 +486,13 @@ class DeepResearchClient:
                     )
                 )
 
-            # Poll for completion with retry for transient errors
-            consecutive_poll_errors = 0
-            max_poll_errors = 5  # Allow up to 5 consecutive poll failures
-
-            while True:
-                elapsed = time.time() - start_time
-                if elapsed > timeout:
-                    raise AIError(f"Research timed out after {elapsed:.0f}s", model=self.AGENT_ID)
-
-                # Check status with retry for transient errors
-                try:
-                    interaction = self._get_interaction(interaction_id)
-                    consecutive_poll_errors = 0  # Reset on success
-                except Exception as e:
-                    error_str = str(e).lower()
-                    is_transient = (
-                        "500" in error_str
-                        or "internal server error" in error_str
-                        or "503" in error_str
-                        or "service unavailable" in error_str
-                        or "connection" in error_str
-                        or "timeout" in error_str
-                    )
-
-                    if is_transient and consecutive_poll_errors < max_poll_errors:
-                        consecutive_poll_errors += 1
-                        wait_time = 10 * consecutive_poll_errors  # 10s, 20s, 30s, etc.
-                        logger.warning(
-                            f"Transient error during polling (attempt {consecutive_poll_errors}/{max_poll_errors}), "
-                            f"waiting {wait_time}s: {e}"
-                        )
-                        # Only show progress on first retry to reduce noise
-                        if on_progress and consecutive_poll_errors == 1:
-                            on_progress(
-                                ResearchProgress(
-                                    status=ResearchStatus.IN_PROGRESS,
-                                    message="API delays detected, retrying...",
-                                )
-                            )
-                        await asyncio.sleep(wait_time)
-                        continue
-                    else:
-                        # Non-transient or too many failures
-                        raise AIError(
-                            f"Deep research polling failed: {e}", model=self.AGENT_ID
-                        ) from e
-
-                status = str(getattr(interaction, "status", "") or "").lower()
-
-                if status == "completed":
-                    return self._build_completed_result(
-                        interaction, interaction_id, time.time() - start_time
-                    )
-
-                elif status in TERMINAL_STATUSES:
-                    error_msg = extract_interaction_error(interaction)
-                    logger.error(f"Research failed ({status}): {error_msg}")
-                    return ResearchResult(
-                        content="",
-                        interaction_id=interaction_id,
-                        duration_seconds=time.time() - start_time,
-                        status=ResearchStatus.FAILED,
-                        error=error_msg,
-                    )
-
-                # Still in progress - show phase changes and periodic updates
-                if on_progress:
-                    phase = phase_name_for_elapsed(elapsed)
-
-                    mins = int(elapsed // 60)
-                    secs = int(elapsed % 60)
-                    time_str = f"{mins}m {secs}s" if mins > 0 else f"{secs}s"
-
-                    # Show progress on phase change OR every 60 seconds (less frequent)
-                    phase_changed = not hasattr(self, "_last_phase") or self._last_phase != phase
-                    time_for_update = (elapsed - getattr(self, "_last_progress_time", 0)) >= 60
-
-                    if phase_changed or time_for_update:
-                        self._last_phase = phase
-                        self._last_progress_time = elapsed
-
-                        # Only show time on phase changes, not periodic updates
-                        if phase_changed:
-                            message = f"{phase} ({time_str})"
-                        else:
-                            message = f"  {phase}..."  # Minimal update
-
-                        on_progress(
-                            ResearchProgress(status=ResearchStatus.IN_PROGRESS, message=message)
-                        )
-
-                # Use adaptive polling interval
-                current_interval = self._get_poll_interval(elapsed)
-                logger.debug(f"Polling in {current_interval}s (elapsed: {elapsed:.0f}s)")
-                await asyncio.sleep(current_interval)
-
+            return await self._poll_research_until_done(
+                interaction_id, start_time, timeout, on_progress
+            )
         except Exception as e:
             logger.error(f"Deep research error: {e}")
             raise AIError(f"Deep research failed: {e}", model=self.AGENT_ID, cause=e) from e
         finally:
-            # CRITICAL: Always cleanup File Search Store to prevent billing leaks
-            # Raw uploads expire after 48h; imported store data persists until deleted.
             if file_store_name:
                 self._cleanup_file_store(file_store_name)
 
@@ -2379,6 +2290,286 @@ Preserve confidence labels, citations, and epistemic discipline.""",
     SECTION_WRITE_DELAY = 10
     SECTION_WRITE_DELAY_AFTER_ERROR = 30
 
+    def _upload_dossier_context(
+        self,
+        company_name: str,
+        stage1_context: str | None,
+        context_files: list[str] | None,
+        on_progress: Callable[[str], None] | None,
+    ) -> str | None:
+        """Create and populate the temporary File Search Store for dossier grounding."""
+        if not stage1_context and not context_files:
+            return None
+        if on_progress:
+            on_progress("  Uploading context to File Search Store...")
+        store_name = self._store_manager.create_store(f"research_{company_name}")
+        if stage1_context:
+            self._store_manager.upload_context(
+                store_name=store_name,
+                content=stage1_context,
+                filename="stage1_research.txt",
+                mime_type="text/plain",
+            )
+        for context_file in context_files or []:
+            self._store_manager.upload_file(store_name, str(context_file))
+        return store_name
+
+    def _resolve_dossier_content(
+        self,
+        dossier_result: Any,
+        stage1_context: str | None,
+        on_progress: Callable[[str], None] | None,
+    ) -> str | None:
+        """Return dossier text or fall back to Stage 1 context when available."""
+        if dossier_result.success:
+            return dossier_result.content
+        if stage1_context:
+            if on_progress:
+                on_progress(f"  Deep Research failed: {dossier_result.error}")
+                on_progress("  FALLBACK: Using Stage 1 context as research dossier")
+            return stage1_context
+        return None
+
+    async def _write_single_section(
+        self,
+        *,
+        section: dict[str, Any],
+        section_prompt: str,
+        current_delay: int,
+        max_retries: int,
+        section_word_target: int,
+        on_progress: Callable[[str], None] | None,
+    ) -> tuple[dict[str, Any] | None, list[dict[str, str]], int, bool]:
+        """Attempt writing one report section with retries and rate-limit adaptation."""
+        min_words = max(100, section_word_target // 2)
+        for retry in range(max_retries):
+            try:
+                result = await self._execute_direct_generation(
+                    prompt=section_prompt,
+                    on_progress=None,
+                )
+                if result.success and result.content:
+                    words = len(result.content.split())
+                    if words < min_words:
+                        logger.warning(f"Section too short: {words} words (min {min_words})")
+                        if retry < max_retries - 1:
+                            await asyncio.sleep(5)
+                            continue
+                        logger.warning("Preserving evidence-limited section after length retries")
+
+                    section_entry = {
+                        "id": section["id"],
+                        "title": section["title"],
+                        "content": result.content,
+                        "words": words,
+                    }
+                    next_delay = max(8, current_delay - 2)
+                    if on_progress:
+                        on_progress(f"  {section['title']}: {words:,} words")
+                    return section_entry, result.citations, next_delay, True
+
+                error_msg = result.error or "No content"
+                logger.warning(f"Section failed: {error_msg}")
+                if "429" in str(error_msg) or "quota" in str(error_msg).lower():
+                    current_delay = min(60, current_delay + 15)
+                    if on_progress:
+                        on_progress(f"  Rate limited. Delay now {current_delay}s")
+                if retry < max_retries - 1:
+                    wait = self.SECTION_WRITE_DELAY_AFTER_ERROR
+                    if on_progress:
+                        on_progress(f"  Retrying in {wait}s...")
+                    await asyncio.sleep(wait)
+            except Exception as e:
+                logger.warning(f"Section error: {e}")
+                if retry < max_retries - 1:
+                    await asyncio.sleep(self.SECTION_WRITE_DELAY_AFTER_ERROR)
+
+        return None, [], current_delay, False
+
+    async def _write_report_sections(
+        self,
+        *,
+        company_name: str,
+        research_dossier: str,
+        stage1_context: str | None,
+        target_pages: int,
+        written_sections: list[dict[str, Any]],
+        all_citations: list[dict[str, str]],
+        on_progress: Callable[[str], None] | None,
+    ) -> tuple[int, int, int]:
+        """Write sections sequentially, mutating ``written_sections`` and ``all_citations``."""
+        report_sections = self.REPORT_SECTIONS
+        total_sections = len(report_sections)
+        if total_sections == 0:
+            raise ValueError("Accordion report structure contains no sections")
+        required_sections = (total_sections + 1) // 2
+        target_words = target_pages * 500
+        section_word_target = max(100, (target_words + total_sections - 1) // total_sections)
+
+        if on_progress:
+            on_progress(f"Phase 2: Writing {total_sections} sections...")
+            on_progress("  Each section maintains context from previous sections")
+
+        successful_sections = 0
+        failed_sections = 0
+        consecutive_failures = 0
+        current_delay = self.SECTION_WRITE_DELAY
+
+        for i, section in enumerate(report_sections):
+            if consecutive_failures >= 3:
+                if on_progress:
+                    on_progress(f"Stopping: {consecutive_failures} consecutive failures")
+                    on_progress("  API quota may be exhausted. Returning partial report.")
+                break
+
+            if on_progress:
+                on_progress(f"Writing: {section['title']} ({i + 1}/{total_sections})...")
+            if i > 0:
+                await asyncio.sleep(current_delay)
+
+            section_prompt = self._build_section_prompt(
+                section=section,
+                company_name=company_name,
+                research_dossier=research_dossier,
+                previous_sections=written_sections,
+                stage1_context=stage1_context,
+                section_index=i,
+                total_sections=total_sections,
+                section_word_target=section_word_target,
+            )
+            entry, citations, current_delay, section_ok = await self._write_single_section(
+                section=section,
+                section_prompt=section_prompt,
+                current_delay=current_delay,
+                max_retries=3,
+                section_word_target=section_word_target,
+                on_progress=on_progress,
+            )
+            if section_ok and entry is not None:
+                written_sections.append(entry)
+                all_citations.extend(citations)
+                successful_sections += 1
+                consecutive_failures = 0
+            else:
+                failed_sections += 1
+                consecutive_failures += 1
+                current_delay = min(60, current_delay + 10)
+                if on_progress:
+                    on_progress("  Skipped after 3 attempts")
+
+        if on_progress:
+            on_progress(
+                f"Phase 2 complete: {successful_sections} sections written, {failed_sections} skipped"
+            )
+        return successful_sections, total_sections, required_sections
+
+    def _finalize_comprehensive_result(
+        self,
+        *,
+        company_name: str,
+        website_url: str | None,
+        stage1_context: str | None,
+        written_sections: list[dict[str, Any]],
+        all_citations: list[dict[str, str]],
+        successful_sections: int,
+        total_sections: int,
+        required_sections: int,
+        target_pages: int,
+        start_time: float,
+        base_interaction_id: str,
+        total_search_queries: int,
+        on_progress: Callable[[str], None] | None,
+    ) -> DeepResearchOrchestratorResult:
+        """Assemble final report and compute completion telemetry."""
+        if on_progress:
+            on_progress("Phase 3: Assembling final report...")
+        industry = self._extract_industry_from_context(stage1_context)
+        full_company_name = self._extract_full_company_name(stage1_context)
+        final_content = self._assemble_report(
+            company_name=company_name,
+            website_url=website_url,
+            sections=written_sections,
+            industry=industry,
+            full_company_name=full_company_name,
+        )
+        final_words = len(final_content.split())
+        final_pages, target_attained, success, error = compute_report_completion_metrics(
+            final_words, target_pages, successful_sections, total_sections, required_sections
+        )
+        if on_progress:
+            on_progress(
+                f"Report complete: ~{final_pages} pages "
+                f"({final_words:,} words; target ~{target_pages} pages)"
+            )
+            on_progress(
+                f"API calls: {self._api_call_count} (1 research + {successful_sections} sections)"
+            )
+        if not target_attained:
+            length_message = (
+                f"Length target not attained: approximately {final_pages}/{target_pages} "
+                "target pages produced"
+            )
+            logger.warning(length_message)
+            if on_progress:
+                on_progress(length_message)
+        return DeepResearchOrchestratorResult(
+            company_name=company_name,
+            content=final_content,
+            citations=all_citations,
+            duration_seconds=time.time() - start_time,
+            success=success,
+            error=error,
+            interaction_id=base_interaction_id,
+            api_calls=self._api_call_count,
+            sections_written=successful_sections,
+            search_queries_count=total_search_queries,
+            target_pages=target_pages,
+            actual_pages=final_pages,
+            target_attained=target_attained,
+        )
+
+    def _build_error_orchestrator_result(
+        self,
+        *,
+        company_name: str,
+        website_url: str | None,
+        stage1_context: str | None,
+        written_sections: list[dict[str, Any]],
+        all_citations: list[dict[str, str]],
+        target_pages: int,
+        start_time: float,
+        base_interaction_id: str,
+        total_search_queries: int,
+        error: Exception,
+    ) -> DeepResearchOrchestratorResult:
+        """Assemble a partial report result when report generation aborts unexpectedly."""
+        logger.error(f"Report generation error: {error}")
+        industry = self._extract_industry_from_context(stage1_context) if stage1_context else None
+        full_name = self._extract_full_company_name(stage1_context) if stage1_context else None
+        partial = (
+            self._assemble_report(company_name, website_url, written_sections, industry, full_name)
+            if written_sections
+            else ""
+        )
+        partial_pages, partial_target_attained = compute_partial_report_metrics(
+            partial, target_pages
+        )
+        return DeepResearchOrchestratorResult(
+            company_name=company_name,
+            content=partial,
+            citations=all_citations,
+            duration_seconds=time.time() - start_time,
+            success=False,
+            error=str(error),
+            interaction_id=base_interaction_id,
+            api_calls=self._api_call_count,
+            sections_written=len(written_sections),
+            search_queries_count=total_search_queries,
+            target_pages=target_pages,
+            actual_pages=partial_pages,
+            target_attained=partial_target_attained,
+        )
+
     async def generate_comprehensive_report(
         self,
         company_name: str,
@@ -2388,53 +2579,29 @@ Preserve confidence labels, citations, and epistemic discipline.""",
         target_pages: int = 30,
         context_files: list[str] | None = None,
     ) -> DeepResearchOrchestratorResult:
-        """Generate a dossier, serial sections, and an assembled long report.
-
-        Section prompts share the dossier and recent-section context. The page
-        target sizes section requests and is reported as attained only when the
-        assembled word count reaches its documented tolerance.
-
-        ``target_pages`` sizes section requests; optional context augments the dossier.
-        """
+        """Generate a dossier, serial sections, and an assembled long report."""
         start_time = time.time()
         store_name: str | None = None
         store_may_be_in_use = False
         self._api_call_count = 0
-        current_delay = self.SECTION_WRITE_DELAY
         target_pages = max(1, target_pages)
 
         written_sections: list[dict[str, Any]] = []
         all_citations: list[dict[str, str]] = []
         total_search_queries = 0
         base_interaction_id = ""
-        required_sections: int | None = None
 
         try:
             if on_progress:
                 on_progress("Phase 1: Gathering research dossier...")
                 on_progress("  Deep Research will compile facts, NOT write the final report")
 
-            # Build research dossier prompt - asking for RAW FACTS, not polished prose
             dossier_prompt = self._build_research_dossier_prompt(
                 company_name, website_url, target_pages=target_pages
             )
-
-            # perform_deep_research validates context paths before provider spend.
-            if stage1_context or context_files:
-                if on_progress:
-                    on_progress("  Uploading context to File Search Store...")
-                store_name = self._store_manager.create_store(f"research_{company_name}")
-                if stage1_context:
-                    self._store_manager.upload_context(
-                        store_name=store_name,
-                        content=stage1_context,
-                        filename="stage1_research.txt",
-                        mime_type="text/plain",
-                    )
-                for context_file in context_files or []:
-                    self._store_manager.upload_file(store_name, str(context_file))
-
-            # Execute Deep Research for dossier
+            store_name = self._upload_dossier_context(
+                company_name, stage1_context, context_files, on_progress
+            )
             dossier_result = await self._execute_with_retry(
                 prompt=dossier_prompt,
                 store_name=store_name,
@@ -2456,260 +2623,75 @@ Preserve confidence labels, citations, and epistemic discipline.""",
                     target_pages=target_pages,
                 )
 
-            # FALLBACK: If Deep Research fails but we have Stage 1 context, use that
-            if not dossier_result.success:
-                if stage1_context:
-                    if on_progress:
-                        on_progress(f"  Deep Research failed: {dossier_result.error}")
-                        on_progress("  FALLBACK: Using Stage 1 context as research dossier")
-                    research_dossier = stage1_context
-                else:
-                    # No fallback available
-                    return DeepResearchOrchestratorResult(
-                        company_name=company_name,
-                        content="",
-                        citations=[],
-                        duration_seconds=time.time() - start_time,
-                        success=False,
-                        error=f"Research dossier failed and no Stage 1 context available: {dossier_result.error}",
-                        interaction_id=base_interaction_id,
-                        api_calls=self._api_call_count,
-                        target_pages=target_pages,
-                    )
-            else:
-                research_dossier = dossier_result.content
+            research_dossier = self._resolve_dossier_content(
+                dossier_result, stage1_context, on_progress
+            )
+            if research_dossier is None:
+                return DeepResearchOrchestratorResult(
+                    company_name=company_name,
+                    content="",
+                    citations=[],
+                    duration_seconds=time.time() - start_time,
+                    success=False,
+                    error=f"Research dossier failed and no Stage 1 context available: {dossier_result.error}",
+                    interaction_id=base_interaction_id,
+                    api_calls=self._api_call_count,
+                    target_pages=target_pages,
+                )
+            if dossier_result.success:
                 all_citations.extend(dossier_result.citations)
                 total_search_queries += dossier_result.search_queries_count
 
-            dossier_words = len(research_dossier.split())
             if on_progress:
+                dossier_words = len(research_dossier.split())
                 on_progress(
                     f"Phase 1 complete: Research dossier gathered ({dossier_words:,} words)"
                 )
 
-            # Phase 2: Section-by-Section Writing
-            report_sections = self.REPORT_SECTIONS
-            total_sections = len(report_sections)
-            if total_sections == 0:
-                raise ValueError("Accordion report structure contains no sections")
-            required_sections = (total_sections + 1) // 2
-            target_words = target_pages * 500
-            section_word_target = max(100, (target_words + total_sections - 1) // total_sections)
-            if on_progress:
-                on_progress(f"Phase 2: Writing {total_sections} sections...")
-                on_progress("  Each section maintains context from previous sections")
+            (
+                successful_sections,
+                total_sections,
+                required_sections,
+            ) = await self._write_report_sections(
+                company_name=company_name,
+                research_dossier=research_dossier,
+                stage1_context=stage1_context,
+                target_pages=target_pages,
+                written_sections=written_sections,
+                all_citations=all_citations,
+                on_progress=on_progress,
+            )
 
-            successful_sections = 0
-            failed_sections = 0
-            consecutive_failures = 0
-
-            for i, section in enumerate(report_sections):
-                # Stop if too many consecutive failures
-                if consecutive_failures >= 3:
-                    if on_progress:
-                        on_progress(f"Stopping: {consecutive_failures} consecutive failures")
-                        on_progress("  API quota may be exhausted. Returning partial report.")
-                    break
-
-                section_num = i + 1
-                if on_progress:
-                    on_progress(f"Writing: {section['title']} ({section_num}/{total_sections})...")
-
-                # Add delay between sections (except first)
-                if i > 0:
-                    # Brief delay between sections (no verbose output)
-                    await asyncio.sleep(current_delay)
-
-                # Build section prompt with full context (Stage 1 + dossier + previous sections)
-                section_prompt = self._build_section_prompt(
-                    section=section,
-                    company_name=company_name,
-                    research_dossier=research_dossier,
-                    previous_sections=written_sections,
-                    stage1_context=stage1_context,
-                    section_index=i,
-                    total_sections=total_sections,
-                    section_word_target=section_word_target,
-                )
-
-                # Write section using direct Gemini Flash generation
-                # This is the proven approach from AccordionTestRunner:
-                # - Pass dossier + previous sections in the prompt
-                # - Use generate_content() directly (not interactions API)
-                max_retries = 3
-                section_success = False
-
-                for retry in range(max_retries):
-                    try:
-                        result = await self._execute_direct_generation(
-                            prompt=section_prompt,
-                            on_progress=None,  # Don't spam progress for retries
-                        )
-
-                        if result.success and result.content:
-                            words = len(result.content.split())
-                            # The page target is an approximate output contract,
-                            # not permission to pad weak evidence. Retry only when
-                            # the response misses at least half its section share.
-                            min_words = max(100, section_word_target // 2)
-
-                            if words < min_words:
-                                logger.warning(
-                                    f"Section too short: {words} words (min {min_words})"
-                                )
-                                if retry < max_retries - 1:
-                                    await asyncio.sleep(5)
-                                    continue
-                                logger.warning(
-                                    "Preserving evidence-limited section after length retries"
-                                )
-
-                            written_sections.append(
-                                {
-                                    "id": section["id"],
-                                    "title": section["title"],
-                                    "content": result.content,
-                                    "words": words,
-                                }
-                            )
-                            all_citations.extend(result.citations)
-                            successful_sections += 1
-                            consecutive_failures = 0
-                            section_success = True
-                            current_delay = max(8, current_delay - 2)
-                            if on_progress:
-                                on_progress(f"  {section['title']}: {words:,} words")
-                            break
-                        else:
-                            error_msg = result.error or "No content"
-                            logger.warning(f"Section failed: {error_msg}")
-
-                            # Check for rate limiting
-                            if "429" in str(error_msg) or "quota" in str(error_msg).lower():
-                                current_delay = min(60, current_delay + 15)
-                                if on_progress:
-                                    on_progress(f"  Rate limited. Delay now {current_delay}s")
-
-                            if retry < max_retries - 1:
-                                wait = self.SECTION_WRITE_DELAY_AFTER_ERROR
-                                if on_progress:
-                                    on_progress(f"  Retrying in {wait}s...")
-                                await asyncio.sleep(wait)
-                                continue
-
-                    except Exception as e:
-                        logger.warning(f"Section error: {e}")
-                        if retry < max_retries - 1:
-                            await asyncio.sleep(self.SECTION_WRITE_DELAY_AFTER_ERROR)
-                            continue
-
-                if not section_success:
-                    failed_sections += 1
-                    consecutive_failures += 1
-                    current_delay = min(60, current_delay + 10)
-                    if on_progress:
-                        on_progress(f"  Skipped after {max_retries} attempts")
-
-            if on_progress:
-                on_progress(
-                    f"Phase 2 complete: {successful_sections} sections written, {failed_sections} skipped"
-                )
-
-            # Phase 3: Assemble Final Report
-            if on_progress:
-                on_progress("Phase 3: Assembling final report...")
-
-            # Extract metadata from Stage 1 context (if available)
-            industry = self._extract_industry_from_context(stage1_context)
-            full_company_name = self._extract_full_company_name(stage1_context)
-
-            final_content = self._assemble_report(
+            return self._finalize_comprehensive_result(
                 company_name=company_name,
                 website_url=website_url,
-                sections=written_sections,
-                industry=industry,
-                full_company_name=full_company_name,
-            )
-
-            final_words = len(final_content.split())
-            final_pages = max(1, round(final_words / 500)) if final_words else 0
-
-            if on_progress:
-                on_progress(
-                    f"Report complete: ~{final_pages} pages "
-                    f"({final_words:,} words; target ~{target_pages} pages)"
-                )
-                on_progress(
-                    f"API calls: {self._api_call_count} (1 research + {successful_sections} sections)"
-                )
-
-            target_floor_words = max(1, round(target_words * 0.8))
-            target_attained = final_words >= target_floor_words
-            success = successful_sections >= required_sections
-            incomplete_reasons: list[str] = []
-            if successful_sections < required_sections:
-                incomplete_reasons.append(
-                    f"only {successful_sections}/{total_sections} sections completed"
-                )
-            if not target_attained:
-                length_message = (
-                    f"Length target not attained: approximately {final_pages}/{target_pages} "
-                    "target pages produced"
-                )
-                logger.warning(length_message)
-                if on_progress:
-                    on_progress(length_message)
-
-            return DeepResearchOrchestratorResult(
-                company_name=company_name,
-                content=final_content,
-                citations=all_citations,
-                duration_seconds=time.time() - start_time,
-                success=success,
-                error=None if success else "; ".join(incomplete_reasons),
-                interaction_id=base_interaction_id,
-                api_calls=self._api_call_count,
-                sections_written=successful_sections,
-                search_queries_count=total_search_queries,
+                stage1_context=stage1_context,
+                written_sections=written_sections,
+                all_citations=all_citations,
+                successful_sections=successful_sections,
+                total_sections=total_sections,
+                required_sections=required_sections,
                 target_pages=target_pages,
-                actual_pages=final_pages,
-                target_attained=target_attained,
+                start_time=start_time,
+                base_interaction_id=base_interaction_id,
+                total_search_queries=total_search_queries,
+                on_progress=on_progress,
             )
-
         except asyncio.CancelledError as error:
             store_may_be_in_use = bool(getattr(error, "interaction_id", None))
             raise
         except Exception as e:
-            logger.error(f"Report generation error: {e}")
-            # Return partial report if we have sections
-            industry = (
-                self._extract_industry_from_context(stage1_context) if stage1_context else None
-            )
-            full_name = self._extract_full_company_name(stage1_context) if stage1_context else None
-            partial = (
-                self._assemble_report(
-                    company_name, website_url, written_sections, industry, full_name
-                )
-                if written_sections
-                else ""
-            )
-            partial_words = len(partial.split())
-            partial_pages = max(1, round(partial_words / 500)) if partial_words else 0
-            partial_target_attained = partial_words >= max(1, round(target_pages * 500 * 0.8))
-            return DeepResearchOrchestratorResult(
+            return self._build_error_orchestrator_result(
                 company_name=company_name,
-                content=partial,
-                citations=all_citations,
-                duration_seconds=time.time() - start_time,
-                success=False,
-                error=str(e),
-                interaction_id=base_interaction_id,
-                api_calls=self._api_call_count,
-                sections_written=len(written_sections),
-                search_queries_count=total_search_queries,
+                website_url=website_url,
+                stage1_context=stage1_context,
+                written_sections=written_sections,
+                all_citations=all_citations,
                 target_pages=target_pages,
-                actual_pages=partial_pages,
-                target_attained=partial_target_attained,
+                start_time=start_time,
+                base_interaction_id=base_interaction_id,
+                total_search_queries=total_search_queries,
+                error=e,
             )
         finally:
             if store_name and not store_may_be_in_use:
