@@ -57,13 +57,13 @@ NEW_FILE_MAX_LINES = 1000
 FILE_LINE_CEILINGS: dict[str, int] = {
     # research_agent.py and cli.py remain below their committed-main baselines.
     # These ceilings track the current measured sizes and may only shrink.
-    "core/research_agent.py": 3965,
+    "core/research_agent.py": 3799,
     "core/cli.py": 2004,
     "ai/deep_research.py": 3776,
     "data/scraping/browsers.py": 1824,
     "data/hiring_signals.py": 1571,
     "core/model_eval.py": 1587,
-    "data/scrape.py": 1775,
+    "data/scrape.py": 1314,
     "data/fallback_sources.py": 1026,
     # cli_batch_runtime.py received extracted batch-runtime code during the
     # cli.py decomposition; pinned here now that it exceeds the new-file cap.
@@ -475,12 +475,7 @@ def test_ci_mypy_has_no_package_exclusions():
     assert not offenders, f"CI mypy command must not exclude packages: {offenders}"
 
 
-GRANDFATHERED_C901_FILES: frozenset[str] = frozenset(
-    {
-        "src/primr/core/research_agent.py",
-        "src/primr/data/scrape.py",
-    }
-)
+GRANDFATHERED_C901_FILES: frozenset[str] = frozenset()
 
 
 def test_ruff_c901_grandfather_list_matches_burndown_baseline():

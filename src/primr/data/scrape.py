@@ -1,25 +1,35 @@
 """High-level API over Primr's modular scraping architecture."""
 
-import hashlib
 import os
-import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlparse
 
 from primr.config.config import PROJECT_ROOT, SCRAPE_PILOT_COUNT
+from primr.data.scrape_corpus import (
+    ScrapePageProcessor,
+    append_scrape_trace,
+    apply_page_limit_and_announce,
+    evaluate_homepage_access,
+    extract_final_corpus,
+    load_existing_raw_texts,
+    load_resume_selected_links,
+    persist_organization_profile,
+    persist_selected_links_manifest,
+    resolve_homepage_html,
+    seed_homepage_content,
+)
 from primr.data.scrape_pilot import evaluate_scrape_pilot, pilot_validation_abort_hint
 
 # Import from new modular scraping system
 from primr.data.scraping import (
     COMMON_PAGE_PATTERNS,
     DiscoveredLink,
-    ErrorType,
     RateLimitConfig,
     RateLimiter,
     ScrapeCache,
     ScrapeOrchestrator,
-    ScrapeResult,
 )
 from primr.data.scraping import (
     extract_links_from_html as _extract_links_from_html_new,
@@ -32,7 +42,6 @@ from primr.data.scraping.org_profile import classify_organization_type
 from primr.data.scraping.tier_registry import get_available_tiers
 from primr.utils import url_helpers as url_tools
 from primr.utils.console import console
-from primr.utils.files import get_safe_path, sanitize_filename
 from primr.utils.logging_config import get_logger
 
 logger = get_logger("scrape")
@@ -404,6 +413,154 @@ def scrape_page(
         return None, result.error
 
 
+def _is_recoverable_selected_url(url: str, website: str) -> bool:
+    """Allow high-value first-party recovery URLs, including PDFs."""
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return False
+
+    normalized = normalize_url(url)
+    if normalized == normalize_url(website):
+        return False
+    if _looks_like_low_signal_wrapper_url(url, website):
+        return False
+
+    path_lower = (parsed.path or "").lower()
+    if path_lower.endswith(".pdf"):
+        return True
+
+    return is_probably_content_url(url)
+
+
+def _discover_first_party_recovery_urls(
+    base_url: str,
+    organization_type: str,
+    limit: int,
+) -> list[str]:
+    """Probe first-party deep paths when the homepage is blocked."""
+    from .scraping.discovery import discover_links
+    from .scraping.net import is_in_scope
+
+    recovery_links = discover_links(
+        base_url=base_url,
+        homepage_html=None,
+        verify_guessed=True,
+        min_links_before_sitemap=20,
+        organization_type=organization_type,
+    )
+
+    # First-party recovery legitimately includes subdomains (investor.*, ir.*, newsroom.*).
+    filtered_links = [
+        link
+        for link in recovery_links
+        if is_in_scope(link.url, base_url) and _is_recoverable_selected_url(link.url, base_url)
+    ]
+    return [link.url for link in filtered_links[:limit]]
+
+
+def _select_pages_for_crawl(
+    *,
+    website: str,
+    company_name: str,
+    homepage_html: bytes,
+    homepage_access_ok: bool,
+    homepage_recovery_reason: str | None,
+    organization_type: str,
+    max_pages: int | None,
+    resume_selected_urls: list[str],
+    append_trace,
+) -> tuple[list[str], int]:
+    """Discover and filter candidate pages to crawl, returning ``(selected_urls, in_scope_count)``."""
+    if resume_selected_urls:
+        selected_urls = _filter_selected_urls(resume_selected_urls, website)
+        append_trace("RESUME", website, f"loaded {len(selected_urls)} selected links from manifest")
+        return selected_urls, len(selected_urls)
+
+    if homepage_access_ok:
+        from primr.data.link_selection import select_links_with_llm
+
+        from .scraping.discovery import discover_links
+        from .scraping.net import is_in_scope
+
+        all_links = discover_links(
+            base_url=website,
+            homepage_html=homepage_html,
+            verify_guessed=True,
+            min_links_before_sitemap=20,
+            organization_type=organization_type,
+        )
+        in_scope_links = [link for link in all_links if is_in_scope(link.url, website)]
+        in_scope_count = len(in_scope_links)
+
+        console.status(f"Selecting from {in_scope_count} pages...")
+        selected_urls = select_links_with_llm(
+            in_scope_links,
+            company_name=company_name,
+            website=website,
+            max_links=max_pages or 100,
+            organization_type=organization_type,
+        )
+        selected_urls = _filter_selected_urls(selected_urls, website)
+        console.clear_line()
+        return selected_urls, in_scope_count
+
+    console.status("Homepage content insufficient - probing first-party fallback paths...")
+    selected_urls = _discover_first_party_recovery_urls(
+        website,
+        organization_type=organization_type,
+        limit=max_pages or 100,
+    )
+    console.clear_line()
+    append_trace(
+        "RECOVER",
+        website,
+        f"first-party recovery candidates={len(selected_urls)} "
+        f"reason={homepage_recovery_reason or 'no usable homepage'}",
+    )
+    return selected_urls, len(selected_urls)
+
+
+def _handle_rate_limited_host(
+    *,
+    domain: str,
+    website: str,
+    company_name: str,
+    raw_folder: str | None,
+    allow_model_fallbacks: bool,
+    append_trace,
+) -> dict[str, str] | None:
+    """Short-circuit live scraping with public fallbacks when the host is in 429 cooldown."""
+    from primr.data.scraping.rate_limit_state import get_rate_limit
+
+    rl_entry = get_rate_limit(domain)
+    if rl_entry is None:
+        return None
+
+    mins = rl_entry.remaining_seconds() // 60
+    secs = rl_entry.remaining_seconds() % 60
+    time_str = f"{mins}m {secs}s" if mins else f"{secs}s"
+    console.warn(
+        f"{domain} rate-limited for {time_str} ({rl_entry.reason}) - "
+        "skipping live scrape, using public fallbacks"
+    )
+    append_trace(
+        "RATE_LIMIT_SKIP",
+        website,
+        f"remaining={rl_entry.remaining_seconds()}s reason={rl_entry.reason}",
+    )
+    fallback_content = _collect_fallback_content(
+        company_name=company_name,
+        website=website,
+        raw_folder=raw_folder,
+        append_trace=append_trace,
+        allow_grok_surrogate=allow_model_fallbacks,
+    )
+    if fallback_content:
+        console.done(f"Recovered {len(fallback_content)} page(s) from public fallbacks")
+    return fallback_content
+
+
 def fetch_web_content(
     website: str,
     company_name: str | None,
@@ -419,480 +576,110 @@ def fetch_web_content(
 
     This is THE ONLY function that performs site-level scraping.
     All modes that need a corpus call this function.
-
-    Uses structured content extraction with:
-    - Aggressive DOM pruning (removes nav/footer/CTA before extraction)
-    - Boilerplate fingerprinting (learns and removes repeated lines across pages)
-    - Structured blocks (preserves headings, lists, quotes)
-
-    Scope Policy (enforced during discovery):
-    - IN-SCOPE: same domain + subdomains (scraped)
-    - OUT-OF-SCOPE: external domains (recorded to _external_links.txt, not scraped)
-
-    Args:
-        website: Base URL of the website
-        company_name: Company name (for logging)
-        max_pages: Maximum pages to scrape (default: no limit)
-        use_vision: Enable vision tier for hard-to-scrape pages
-        working_folder: If provided, save raw scrapes incrementally to this folder
-        allow_model_fallbacks: Allow billable model-backed recovery sources
-        suggest_skip_validation: Mention ``--skip-scrape-validation`` when the
-            pilot aborts. Prep passes False because that flag is not on its parser.
-
-    Returns:
-        Dict mapping URL -> extracted text (cleaned, boilerplate removed)
     """
-    import os
-    from concurrent.futures import ThreadPoolExecutor, as_completed
+    import sys
 
-    from primr.utils.model_policy import submit_with_model_policy
-
-    from .scraping import (
-        BoilerplateFilter,
-        PageAccessState,
-        classify_page_access,
-        extract_main_content,
-        extract_structured_content,
-        host_markers,
-    )
+    from .scraping import extract_main_content
     from .scraping.blocked_summary import emit_blocked_site_summary
 
-    company_name = company_name or ""
+    company_label = company_name or ""
+    enable_scrape_tracing(company_label or "run", use_vision)
 
-    # Enable production scrape tracing for diagnostics and health summaries.
-    enable_scrape_tracing(company_name or "run", use_vision)
-
-    def _write_raw_file(file_path, url, tier, structured):
-        """Write raw scrape file to disk (may run in background thread)."""
-        try:
-            with open(file_path, "w", encoding="utf-8") as f:
-                f.write(f"URL: {url}\n")
-                f.write(f"Tier: {tier}\n")
-                f.write(f"Title: {structured.title or 'N/A'}\n")
-                f.write(f"Quality: {structured.quality.score:.2f} {structured.quality.flags}\n")
-                f.write(f"Metrics: {structured.metrics.char_count} chars, ")
-                f.write(f"{structured.metrics.heading_count} headings, ")
-                f.write(f"{structured.metrics.paragraph_count} paragraphs, ")
-                f.write(f"link_density={structured.metrics.link_density:.2f}, ")
-                f.write(f"boilerplate_ratio={structured.metrics.boilerplate_ratio:.2f}\n")
-                f.write("-" * 60 + "\n\n")
-                f.write(structured.raw_text)
-        except Exception as e:
-            logger.warning(f"Failed to save raw scrape: {e}")
-
-    # Create raw scrapes folder if working_folder provided
-    raw_folder = None
-    trace_file = None
-    if working_folder:
-        raw_folder = os.path.join(working_folder, "_raw_scrapes")
+    raw_folder = os.path.join(working_folder, "_raw_scrapes") if working_folder else None
+    trace_file: str | None = None
+    if raw_folder:
         os.makedirs(raw_folder, exist_ok=True)
         trace_file = os.path.join(raw_folder, "_scrape_trace.log")
 
-    def _load_resume_selected_links() -> list[str]:
-        """Load previously selected links from _selected_links.txt if present."""
-        if not raw_folder:
-            return []
-        selected_links_file = os.path.join(raw_folder, "_selected_links.txt")
-        if not os.path.exists(selected_links_file):
-            return []
-        links: list[str] = []
-        try:
-            with open(selected_links_file, encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
-                    if not line or line.startswith("#"):
-                        continue
-                    if ". http" in line:
-                        links.append(line.split(". ", 1)[1].strip())
-                    elif line.startswith(("http://", "https://")):
-                        links.append(line)
-        except Exception as e:
-            logger.debug(f"Failed loading selected links resume manifest: {e}")
-            return []
-        return links
-
-    def _load_existing_raw_texts() -> dict[str, str]:
-        """Load previously saved raw scrape text outputs for resume behavior."""
-        if not raw_folder:
-            return {}
-        existing: dict[str, str] = {}
-        try:
-            for name in os.listdir(raw_folder):
-                if not name.endswith(".txt"):
-                    continue
-                if name.startswith("_"):
-                    continue
-                file_path = os.path.join(raw_folder, name)
-                try:
-                    with open(file_path, encoding="utf-8") as f:
-                        text = f.read()
-                    url = ""
-                    url_marker = "URL:"
-                    sep_marker = "-" * 60
-                    for line in text.splitlines()[:6]:
-                        if line.startswith(url_marker):
-                            url = line.replace(url_marker, "", 1).strip()
-                            break
-                    if not url:
-                        continue
-                    if sep_marker in text:
-                        body = text.split(sep_marker, 1)[1].strip()
-                    else:
-                        body = text.strip()
-                    if body:
-                        existing[normalize_url(url)] = body
-                except Exception as e:
-                    logger.debug("Failed parsing raw scrape file %s: %s", name, e)
-                    continue
-        except Exception as e:
-            logger.debug(f"Failed loading existing raw scrapes: {e}")
-        return existing
-
     def _append_trace(status: str, url: str, detail: str = "") -> None:
-        """Write a compact per-page scrape outcome trace for debugging."""
-        if not trace_file:
-            return
-        try:
-            with open(trace_file, "a", encoding="utf-8") as f:
-                line = f"{status} | {url}"
-                if detail:
-                    line += f" | {detail}"
-                f.write(line + "\n")
-        except Exception as e:
-            logger.warning(f"Failed to write scrape trace: {e}")
-
-    def _failure_detail(result: ScrapeResult) -> str:
-        """Extract a useful failure reason even when result.error is empty."""
-        if result.error:
-            return result.error
-        if result.attempts:
-            last = result.attempts[-1]
-            if last.error:
-                return last.error
-            if last.error_type:
-                return str(last.error_type)
-            if last.http_status:
-                return f"http_status={last.http_status}"
-        if result.error_type:
-            return str(result.error_type)
-        return "unknown"
-
-    def _structured_to_clean_text(structured, raw_html: bytes) -> str:
-        """Recover usable page text even when block rendering yields nothing."""
-        plain_text = structured.to_plain_text(include_cta=False).strip()
-        if plain_text:
-            return plain_text
-
-        cleaned_text = (structured.text or "").strip()
-        if cleaned_text:
-            return cleaned_text
-
-        raw_text = (structured.raw_text or "").strip()
-        if raw_text:
-            return raw_text
-
-        return extract_main_content(raw_html).strip()
-
-    def _is_recoverable_selected_url(url: str, website: str) -> bool:
-        """Allow high-value first-party recovery URLs, including PDFs."""
-        try:
-            parsed = urlparse(url)
-        except ValueError:
-            return False
-
-        normalized = normalize_url(url)
-        if normalized == normalize_url(website):
-            return False
-        if _looks_like_low_signal_wrapper_url(url, website):
-            return False
-
-        path_lower = (parsed.path or "").lower()
-        if path_lower.endswith(".pdf"):
-            return True
-
-        return is_probably_content_url(url)
-
-    def _discover_first_party_recovery_urls(
-        base_url: str,
-        organization_type: str,
-        limit: int,
-    ) -> list[str]:
-        """Probe first-party deep paths when the homepage is blocked."""
-        from .scraping.discovery import discover_links
-        from .scraping.net import is_in_scope
-
-        recovery_links = discover_links(
-            base_url=base_url,
-            homepage_html=None,
-            verify_guessed=True,
-            min_links_before_sitemap=20,
-            organization_type=organization_type,
-        )
-
-        # First-party recovery legitimately includes subdomains (investor.*,
-        # ir.*, newsroom.*), so scope with is_in_scope rather than the
-        # exact-host is_same_domain.
-        filtered_links = [
-            link
-            for link in recovery_links
-            if is_in_scope(link.url, base_url) and _is_recoverable_selected_url(link.url, base_url)
-        ]
-        return [link.url for link in filtered_links[:limit]]
+        append_scrape_trace(trace_file, status, url, detail)
 
     domain = url_tools.normalized_hostname(website, strip_www=True) or "website"
     orchestrator = get_orchestrator(enable_vision=use_vision)
-    resume_selected_urls_prefetch = _load_resume_selected_links()
-    resumed_text_pages_prefetch = _load_existing_raw_texts()
+    resume_selected_urls_prefetch = load_resume_selected_links(raw_folder)
+    resumed_text_pages_prefetch = load_existing_raw_texts(
+        raw_folder, normalize_url_fn=normalize_url
+    )
 
-    # Step 1: Get homepage with browser (modern sites need JS rendering)
     console.status(f"Scanning {domain}...")
-    homepage_recovery_reason: str | None = None
-    homepage_access_ok = False
+    rate_limited_fallback = _handle_rate_limited_host(
+        domain=domain,
+        website=website,
+        company_name=company_label,
+        raw_folder=raw_folder,
+        allow_model_fallbacks=allow_model_fallbacks,
+        append_trace=_append_trace,
+    )
+    if rate_limited_fallback is not None:
+        return rate_limited_fallback
 
-    # Check if this host has a remembered rate-limit cooldown. If so, skip
-    # live scraping entirely and go straight to public fallbacks — no point
-    # burning 60+ seconds on a host we know is 429'ing us.
-    from primr.data.scraping.rate_limit_state import get_rate_limit
-
-    rl_entry = get_rate_limit(domain)
-    if rl_entry is not None:
-        mins = rl_entry.remaining_seconds() // 60
-        secs = rl_entry.remaining_seconds() % 60
-        time_str = f"{mins}m {secs}s" if mins else f"{secs}s"
-        console.warn(
-            f"{domain} rate-limited for {time_str} ({rl_entry.reason}) — "
-            "skipping live scrape, using public fallbacks"
-        )
-        _append_trace(
-            "RATE_LIMIT_SKIP",
-            website,
-            f"remaining={rl_entry.remaining_seconds()}s reason={rl_entry.reason}",
-        )
-        fallback_content = _collect_fallback_content(
-            company_name=company_name,
-            website=website,
-            raw_folder=raw_folder,
-            append_trace=_append_trace,
-            allow_grok_surrogate=allow_model_fallbacks,
-        )
-        if fallback_content:
-            console.done(f"Recovered {len(fallback_content)} page(s) from public fallbacks")
-        return fallback_content
-
-    # Route homepage through the orchestrator so it gets the same adaptive
-    # browser retry/escalation behavior as every subsequent page.
     result = orchestrator.scrape_url(website)
-    homepage_tier = result.tier if result.success else None
-
-    if result.success and result.raw_content:
-        expected_markers: list[str] = []
-        if company_name:
-            expected_markers.extend(
-                token.lower()
-                for token in re.split(r"[^a-zA-Z0-9]+", company_name)
-                if len(token) >= 4
-            )
-        host = (urlparse(website).hostname or "").lower().removeprefix("www.")
-        host_tokens = [token for token in host.split(".") if len(token) >= 4]
-        expected_markers.extend([*host_tokens[:2], *host_markers.get_positive_markers(host)])
-
-        homepage_assessment = classify_page_access(
-            result.raw_content,
-            url=website,
-            final_url=getattr(result, "final_url", website),
-            http_status=getattr(result, "http_status", None),
-            content_type=getattr(result, "content_type", None),
-            expected_markers=expected_markers,
+    result, homepage_access_ok, homepage_tier, homepage_recovery_reason = evaluate_homepage_access(
+        result,
+        website=website,
+        company_name=company_label,
+        append_trace=_append_trace,
+    )
+    homepage_html, homepage_access_ok, homepage_tier, homepage_recovery_reason = (
+        resolve_homepage_html(
+            result,
+            homepage_access_ok,
+            homepage_tier,
+            homepage_recovery_reason,
+            website=website,
+            resume_selected_urls_prefetch=resume_selected_urls_prefetch,
+            resumed_text_pages_prefetch=resumed_text_pages_prefetch,
+            normalize_url_fn=normalize_url,
+            append_trace=_append_trace,
         )
-        if homepage_assessment.state != PageAccessState.SUCCESS:
-            homepage_recovery_reason = homepage_assessment.reason or "Homepage blocked"
-            _append_trace(
-                "BLOCK",
-                website,
-                "homepage via orchestrator rejected: "
-                f"{homepage_assessment.state.value} ({homepage_assessment.reason or 'inconclusive'})",
-            )
-            result = ScrapeResult(
-                url=website,
-                success=False,
-                error=homepage_assessment.reason or "Homepage blocked",
-                error_type=(
-                    ErrorType.SOFT_BLOCK
-                    if homepage_assessment.state == PageAccessState.SOFT_BLOCK
-                    else ErrorType.SUCCESS_SIGNAL_FAILED
-                ),
-                tier=result.tier,
-                access_assessment=homepage_assessment,
-            )
-            homepage_tier = None
-        else:
-            homepage_access_ok = True
-            host_markers.learn_positive_markers(host, homepage_assessment, expected_markers)
-    else:
-        access_assessment = getattr(result, "access_assessment", None)
-        if access_assessment and getattr(access_assessment, "reason", None):
-            homepage_recovery_reason = access_assessment.reason
-
-    if not result.success or not result.raw_content:
-        homepage_norm = normalize_url(website)
-        if resume_selected_urls_prefetch and homepage_norm in resumed_text_pages_prefetch:
-            homepage_html = b""
-            homepage_tier = "resume-local"
-            homepage_access_ok = False
-            _append_trace(
-                "RESUME", website, "using local homepage content after live fetch failure"
-            )
-        else:
-            homepage_html = b""
-            homepage_tier = None
-            homepage_access_ok = False
-            homepage_recovery_reason = (
-                homepage_recovery_reason or result.error or "Homepage blocked"
-            )
-            _append_trace(
-                "RECOVER",
-                website,
-                f"homepage unavailable, trying first-party fallback: {homepage_recovery_reason}",
-            )
-    else:
-        homepage_html = result.raw_content
-        _append_trace("OK", website, f"homepage via {homepage_tier or result.tier}")
-        homepage_access_ok = True
+    )
 
     homepage_text = extract_main_content(homepage_html) if homepage_html else ""
     organization_profile = classify_organization_type(
         website,
         homepage_text=homepage_text,
-        company_name=company_name,
+        company_name=company_label,
     )
     organization_type = organization_profile.organization_type
+    persist_organization_profile(working_folder, organization_profile)
 
-    if working_folder:
-        run_state_path = os.path.join(working_folder, "_run_state.json")
-        state = {}
-        if os.path.exists(run_state_path):
-            try:
-                import json
-
-                with open(run_state_path, encoding="utf-8") as f:
-                    loaded = json.load(f)
-                if isinstance(loaded, dict):
-                    state = loaded
-            except Exception as e:
-                logger.debug("Failed to load run state for org type persistence: %s", e)
-                state = {}
-        state["organization_type"] = organization_type
-        state["organization_type_confidence"] = organization_profile.confidence
-        state["organization_type_signals"] = list(organization_profile.signals)
-        try:
-            import json
-
-            with open(run_state_path, "w", encoding="utf-8") as f:
-                json.dump(state, f, indent=2)
-        except Exception as e:
-            logger.warning(f"Failed to persist organization type: {e}")
-
-    # Tell orchestrator what tier worked for this host (sticky tier)
-    # This prevents wasteful tier escalation on subsequent pages
     if homepage_access_ok and homepage_tier and homepage_tier != "resume-local":
         from .scraping.net import extract_host
 
         host = extract_host(website)
-        host_state = orchestrator._get_host_state(host)
-        host_state.best_tier = homepage_tier
+        orchestrator._get_host_state(host).best_tier = homepage_tier
         logger.debug(f"Set best_tier={homepage_tier} for {host} based on homepage success")
 
-    resume_selected_urls = resume_selected_urls_prefetch
-    if resume_selected_urls:
-        selected_urls = _filter_selected_urls(resume_selected_urls, website)
-        total_found = len(selected_urls)
-        in_scope_count = len(selected_urls)
-        _append_trace(
-            "RESUME", website, f"loaded {len(selected_urls)} selected links from manifest"
-        )
-    else:
-        if homepage_access_ok:
-            # Step 2: Discover ALL links using full discovery pipeline
-            # This includes: homepage links, common URL guessing, sitemap fallback
-            from .scraping.discovery import discover_links
-            from .scraping.net import is_in_scope
-
-            all_links = discover_links(
-                base_url=website,
-                homepage_html=homepage_html,
-                verify_guessed=True,  # Verify guessed URLs exist
-                min_links_before_sitemap=20,  # Check sitemap if < 20 links
-                organization_type=organization_type,
-            )
-
-            # Filter to in-scope links (same domain + subdomains). Use
-            # is_in_scope, not is_same_domain: the latter was narrowed to
-            # exact-host equality, which silently dropped docs./investors./
-            # careers. subdomains and shrank report coverage.
-            in_scope_links = [link for link in all_links if is_in_scope(link.url, website)]
-            in_scope_count = len(in_scope_links)
-
-            # Use LLM to intelligently select the most valuable pages for company research
-            # The LLM decides how many pages are worth scraping - no artificial limits
-            # Falls back to heuristic scoring if LLM fails
-            from primr.data.link_selection import select_links_with_llm
-
-            console.status(f"Selecting from {len(in_scope_links)} pages...")
-            selected_urls = select_links_with_llm(
-                in_scope_links,
-                company_name=company_name,
-                website=website,
-                max_links=max_pages or 100,  # Let LLM decide, but cap at 100 for sanity
-                organization_type=organization_type,
-            )
-            selected_urls = _filter_selected_urls(selected_urls, website)
-            console.clear_line()
-            total_found = len(selected_urls)
-        else:
-            console.status("Homepage content insufficient - probing first-party fallback paths...")
-            selected_urls = _discover_first_party_recovery_urls(
-                website,
-                organization_type=organization_type,
-                limit=max_pages or 100,
-            )
-            console.clear_line()
-            total_found = len(selected_urls)
-            in_scope_count = total_found
-            _append_trace(
-                "RECOVER",
-                website,
-                f"first-party recovery candidates={total_found} reason={homepage_recovery_reason or 'no usable homepage'}",
-            )
-
-    homepage_slot = 1 if homepage_access_ok else 0
-    # Apply max_pages limit (reserve slot for homepage only when we have it)
-    if max_pages and max_pages < total_found + homepage_slot:
-        allowed_pages = max_pages - homepage_slot
-        pages_to_scrape = selected_urls[:allowed_pages]
-        console.found(f"{in_scope_count} links {console._arrow} {max_pages} selected")
-    elif total_found == 0:
-        pages_to_scrape = []
-        if homepage_access_ok:
-            console.found("1 page (homepage only)")
-        else:
-            console.found("0 recovery pages found")
-    else:
-        pages_to_scrape = selected_urls
-        if homepage_access_ok:
-            console.found(f"{in_scope_count} links {console._arrow} {total_found} selected")
-        else:
-            console.found(f"{in_scope_count} recovery links selected")
+    selected_urls, in_scope_count = _select_pages_for_crawl(
+        website=website,
+        company_name=company_label,
+        homepage_html=homepage_html,
+        homepage_access_ok=homepage_access_ok,
+        homepage_recovery_reason=homepage_recovery_reason,
+        organization_type=organization_type,
+        max_pages=max_pages,
+        resume_selected_urls=resume_selected_urls_prefetch,
+        append_trace=_append_trace,
+    )
+    pages_to_scrape = apply_page_limit_and_announce(
+        selected_urls,
+        in_scope_count=in_scope_count,
+        max_pages=max_pages,
+        homepage_access_ok=homepage_access_ok,
+        console_obj=console,
+    )
 
     if not homepage_access_ok and not pages_to_scrape:
-        emit_blocked_site_summary(console, domain, result, homepage_recovery_reason, total_found)
+        emit_blocked_site_summary(
+            console, domain, result, homepage_recovery_reason, len(selected_urls)
+        )
         _append_trace(
             "FALLBACK",
             website,
             f"no usable homepage ({homepage_recovery_reason or 'unknown'}) - collecting public-data fallbacks",
         )
-
         fallback_content = _collect_fallback_content(
-            company_name=company_name,
+            company_name=company_label,
             website=website,
             raw_folder=raw_folder,
             append_trace=_append_trace,
@@ -901,354 +688,106 @@ def fetch_web_content(
         if fallback_content:
             console.done(f"Recovered {len(fallback_content)} page(s) from public fallbacks")
             return fallback_content
-
         console.muted("  No public fallbacks returned content either")
         return {}
 
-    # Persist selected URL set for reproducibility and debugging.
-    if raw_folder:
-        selected_links_file = os.path.join(raw_folder, "_selected_links.txt")
-        try:
-            with open(selected_links_file, "w", encoding="utf-8") as f:
-                f.write(f"# Selected links for {company_name}\n")
-                f.write(f"# Website: {website}\n")
-                f.write(f"# Organization type: {organization_type}\n")
-                homepage_note = "excluding homepage" if homepage_access_ok else "recovery mode only"
-                f.write(f"# Selected count: {len(pages_to_scrape)} ({homepage_note})\n\n")
-                for idx, link in enumerate(pages_to_scrape, start=1):
-                    f.write(f"{idx:03d}. {link}\n")
-        except Exception as e:
-            logger.warning(f"Failed to save selected links manifest: {e}")
-
-    # Flush stdout to ensure progress shows immediately
-    import sys
-
+    persist_selected_links_manifest(
+        raw_folder,
+        company_name=company_label,
+        website=website,
+        organization_type=organization_type,
+        homepage_access_ok=homepage_access_ok,
+        pages_to_scrape=pages_to_scrape,
+    )
     sys.stdout.flush()
 
-    # Step 3: Scrape pages (homepage first, then discovered links)
     scrape_start = time.time()
-    raw_pages: list[tuple[str, bytes]] = []  # List of (url, raw_html_bytes)
-    structured_cache = {}  # normalized_url -> StructuredContent (reused in Phase 2)
-    scraped_results = {}  # url -> ScrapeResult
-    success_count = 0
     write_executor = ThreadPoolExecutor(max_workers=1) if raw_folder else None
-    resumed_text_pages = resumed_text_pages_prefetch
-    if resumed_text_pages:
-        _append_trace("RESUME", website, f"loaded {len(resumed_text_pages)} existing local pages")
-
-    # Add homepage as first result when we have live HTML.
-    homepage_normalized = normalize_url(website)
-    if homepage_access_ok and homepage_html:
-        homepage_result = ScrapeResult(
-            url=website,
-            success=True,
-            raw_content=homepage_html,
-            tier=result.tier,
-        )
-        scraped_results[homepage_normalized] = homepage_result
-        raw_pages.append((homepage_normalized, homepage_html))
-        success_count = 1
-
-        # Save homepage raw scrape (and cache extraction for Phase 2)
-        if raw_folder and write_executor is not None:
-            try:
-                structured = extract_structured_content(homepage_html, website)
-                structured_cache[homepage_normalized] = structured
-                raw_file = os.path.join(raw_folder, "homepage.txt")
-                write_executor.submit(_write_raw_file, raw_file, website, result.tier, structured)
-            except Exception as e:
-                logger.warning(f"Failed to save homepage raw scrape: {e}")
-
-    resumed_non_home = [u for u in resumed_text_pages if u != homepage_normalized]
-    if homepage_access_ok and homepage_normalized in resumed_text_pages:
-        success_count = max(success_count, 1)
-    if resumed_non_home:
-        success_count += len(resumed_non_home)
-    total = len(pages_to_scrape) + (1 if homepage_access_ok else 0)
-    page_times = []  # Track per-page durations for ETA
-    dup_count = 0  # Pages rejected as duplicate content
-    attempted_urls: set[str] = {homepage_normalized} if homepage_access_ok else set()
-    attempted_urls.update(resumed_text_pages.keys())
-
-    pilot_count = min(max(0, SCRAPE_PILOT_COUNT), len(pages_to_scrape))
-    pilot_attempts = 0
-    pilot_success = 0
-    pilot_chars_total = 0
-
-    # Track content hashes to detect duplicate/wrong-page content
-    # (e.g. every page returning the same sidebar widget text)
-    _seen_content_hashes: set[str] = set()
-    # Seed with homepage content so later pages that return the same
-    # text (e.g. a global sidebar widget) are caught as duplicates.
-    # Uses extract_main_content (same pipeline as the orchestrator's
-    # result.extracted_text) to ensure hashes are comparable.
-    if homepage_access_ok and homepage_html:
-        try:
-            _hp_text = extract_main_content(homepage_html)
-            if _hp_text and _hp_text.strip():
-                _seen_content_hashes.add(
-                    hashlib.md5(_hp_text.encode(), usedforsecurity=False).hexdigest()
-                )
-        except Exception as e:
-            logger.warning("Homepage content hash failed: %s", e)
-
-    # Show initial progress immediately
-    initial_completed = 1 if homepage_access_ok else 0
-    if pages_to_scrape:
-        initial_label = "homepage" if homepage_access_ok else "recovery"
-        console.scrape_progress(
-            initial_completed, total, initial_label, scrape_start, ok_count=success_count
-        )
-        logger.info(
-            "Starting to scrape %s pages (%s)",
-            total,
-            (
-                f"homepage + {len(pages_to_scrape)} discovered"
-                if homepage_access_ok
-                else f"{len(pages_to_scrape)} recovery candidates"
-            ),
-        )
-
-    def _scrape_one_page(page_url, orchestrator):
-        """Scrape a single page in a worker thread. Returns (result, elapsed)."""
-        page_start = time.time()
-        result = orchestrator.scrape_url(page_url)
-        page_elapsed = time.time() - page_start
-        return result, page_elapsed
-
-    def _process_result(page_url, normalized, result, page_elapsed, page_index):
-        """Process a scrape result, updating shared state. Returns True if pilot abort needed."""
-        nonlocal success_count, dup_count, pilot_attempts, pilot_success, pilot_chars_total
-
-        path = urlparse(page_url).path or "/"
-        path_display = path[:30] + "..." if len(path) > 30 else path
-
-        page_times.append(page_elapsed)
-
-        if not result.success:
-            logger.debug(f"Failed {page_url}: {result.error}")
-            _append_trace("FAIL", page_url, _failure_detail(result))
-        elif result.success and result.raw_content:
-            _text_for_hash = result.extracted_text or ""
-            _content_hash = (
-                hashlib.md5(_text_for_hash.encode(), usedforsecurity=False).hexdigest()
-                if _text_for_hash
-                else ""
-            )
-            if _content_hash and _content_hash in _seen_content_hashes:
-                dup_count += 1
-                logger.info(f"Duplicate content for {page_url} - skipping")
-                _append_trace("DUP", page_url, f"tier={result.tier}")
-            else:
-                if _content_hash:
-                    _seen_content_hashes.add(_content_hash)
-
-                scraped_results[normalized] = result
-                raw_pages.append((normalized, result.raw_content))
-                success_count += 1
-                logger.debug(f"Scraped {page_url} via {result.tier}")
-                _append_trace("OK", page_url, f"tier={result.tier}")
-                if pilot_attempts < pilot_count:
-                    pilot_success += 1
-                    pilot_chars_total += len(result.extracted_text or "")
-
-                if raw_folder and write_executor is not None:
-                    try:
-                        structured = extract_structured_content(result.raw_content, page_url)
-                        structured_cache[normalized] = structured
-                        url_tag = hashlib.md5(
-                            normalized.encode(), usedforsecurity=False
-                        ).hexdigest()[:8]
-                        raw_file = get_safe_path(
-                            Path(raw_folder),
-                            f"page_{sanitize_filename(path, max_length=42)}_{url_tag}.txt",
-                        )
-                        write_executor.submit(
-                            _write_raw_file, raw_file, page_url, result.tier, structured
-                        )
-                    except Exception as e:
-                        logger.warning(f"Failed to save raw scrape: {e}")
-        else:
-            logger.warning(f"Failed to scrape {page_url}: {result.error}")
-            _append_trace("FAIL", page_url, _failure_detail(result))
-
-        if pilot_attempts < pilot_count:
-            pilot_attempts += 1
-            if pilot_attempts == pilot_count:
-                pilot_eval = evaluate_scrape_pilot(
-                    pilot_success=pilot_success,
-                    pilot_attempts=pilot_attempts,
-                    pilot_chars_total=pilot_chars_total,
-                )
-                success_rate = float(pilot_eval["success_rate"])
-                avg_chars = int(pilot_eval["avg_chars"])
-                _append_trace(
-                    "PILOT",
-                    website,
-                    (
-                        f"attempts={pilot_attempts}, success={pilot_success}, "
-                        f"success_rate={success_rate:.2f}, avg_chars={avg_chars}"
-                    ),
-                )
-                if pilot_eval["rich_content_relief"]:
-                    logger.info(
-                        f"Pilot success rate low ({success_rate:.0%}) but content "
-                        f"is rich ({avg_chars} avg chars from {pilot_success} pages) "
-                        f"— proceeding"
-                    )
-                elif pilot_eval["should_abort"]:
-                    console.clear_line()
-                    console.fail(
-                        "Pilot scrape validation failed "
-                        f"({pilot_success}/{pilot_attempts} ok, avg {avg_chars} chars)"
-                    )
-                    console.muted(
-                        "  Defensive stop: initial sample quality too low to trust full crawl"
-                    )
-                    console.muted(
-                        "  "
-                        + pilot_validation_abort_hint(
-                            suggest_skip_validation=suggest_skip_validation
-                        )
-                    )
-                    console.muted(
-                        "  Or tune SCRAPE_PILOT_* env vars (ex: SCRAPE_PILOT_MIN_CHARS=700)"
-                    )
-                    return True  # signal pilot abort
-
-        # Update progress
-        completed = len(scraped_results)
-        avg_time = sum(page_times) / len(page_times) if page_times else 0
-        remaining_pages = total - completed
-        eta_seconds = avg_time * remaining_pages if remaining_pages > 0 else 0
-        console.scrape_progress(
-            completed,
-            total,
-            path_display,
-            scrape_start,
-            eta_seconds=eta_seconds,
-            ok_count=success_count,
-        )
-        return False
-
     try:
-        # Phase A: Pilot — scrape first N pages sequentially for quality gate
-        pilot_pages = pages_to_scrape[:pilot_count]
-        post_pilot_pages = pages_to_scrape[pilot_count:]
-        pilot_abort = False
-
-        for i, page_url in enumerate(pilot_pages):
-            normalized = normalize_url(page_url)
-            if normalized in scraped_results or normalized in attempted_urls:
-                continue
-            attempted_urls.add(normalized)
-
-            display_index = i + 2 if homepage_access_ok else i + 1
-            logger.debug(f"Scraping page {display_index}/{total}: {page_url}")
-            _append_trace("TRY", page_url, f"attempt {display_index}/{total}")
-            path = urlparse(page_url).path or "/"
-            path_display = path[:30] + "..." if len(path) > 30 else path
-            console.scrape_progress(
-                display_index, total, path_display, scrape_start, ok_count=success_count
+        resumed_text_pages = resumed_text_pages_prefetch
+        if resumed_text_pages:
+            _append_trace(
+                "RESUME", website, f"loaded {len(resumed_text_pages)} existing local pages"
             )
 
-            result, page_elapsed = _scrape_one_page(page_url, orchestrator)
-            if _process_result(page_url, normalized, result, page_elapsed, i):
-                pilot_abort = True
-                break
+        scraped_results, raw_pages, structured_cache, seen_content_hashes, success_count = (
+            seed_homepage_content(
+                homepage_html,
+                website=website,
+                result=result,
+                homepage_access_ok=homepage_access_ok,
+                raw_folder=raw_folder,
+                write_executor=write_executor,
+                normalize_url_fn=normalize_url,
+            )
+        )
+        homepage_normalized = normalize_url(website)
+        resumed_non_home = [u for u in resumed_text_pages if u != homepage_normalized]
+        if homepage_access_ok and homepage_normalized in resumed_text_pages:
+            success_count = max(success_count, 1)
+        if resumed_non_home:
+            success_count += len(resumed_non_home)
 
-        if pilot_abort:
+        total = len(pages_to_scrape) + (1 if homepage_access_ok else 0)
+        attempted_urls: set[str] = {homepage_normalized} if homepage_access_ok else set()
+        attempted_urls.update(resumed_text_pages.keys())
+
+        pilot_count = min(max(0, SCRAPE_PILOT_COUNT), len(pages_to_scrape))
+        if pages_to_scrape:
+            initial_completed = 1 if homepage_access_ok else 0
+            initial_label = "homepage" if homepage_access_ok else "recovery"
+            console.scrape_progress(
+                initial_completed, total, initial_label, scrape_start, ok_count=success_count
+            )
+            logger.info(
+                "Starting to scrape %s pages (%s)",
+                total,
+                (
+                    f"homepage + {len(pages_to_scrape)} discovered"
+                    if homepage_access_ok
+                    else f"{len(pages_to_scrape)} recovery candidates"
+                ),
+            )
+
+        processor = ScrapePageProcessor(
+            website=website,
+            total=total,
+            pilot_count=pilot_count,
+            scrape_start=scrape_start,
+            suggest_skip_validation=suggest_skip_validation,
+            homepage_access_ok=homepage_access_ok,
+            raw_folder=raw_folder,
+            trace_file=trace_file,
+            normalize_url_fn=normalize_url,
+            evaluate_pilot_fn=evaluate_scrape_pilot,
+            abort_hint_fn=pilot_validation_abort_hint,
+            console_obj=console,
+            scraped_results=scraped_results,
+            raw_pages=raw_pages,
+            structured_cache=structured_cache,
+            seen_content_hashes=seen_content_hashes,
+            success_count=success_count,
+            write_executor=write_executor,
+        )
+        if processor.run_pilot_and_concurrent_scrape(pages_to_scrape, orchestrator, attempted_urls):
             return {}
-
-        # Phase B: Concurrent scraping — remaining pages with 3 workers
-        if post_pilot_pages:
-            with ThreadPoolExecutor(max_workers=3) as scrape_pool:
-                futures = {}
-                for i, page_url in enumerate(post_pilot_pages, start=pilot_count):
-                    normalized = normalize_url(page_url)
-                    if normalized in scraped_results or normalized in attempted_urls:
-                        continue
-                    attempted_urls.add(normalized)
-
-                    display_index = i + 2 if homepage_access_ok else i + 1
-                    logger.debug(f"Scraping page {display_index}/{total}: {page_url}")
-                    _append_trace("TRY", page_url, f"attempt {display_index}/{total}")
-
-                    future = submit_with_model_policy(
-                        scrape_pool, _scrape_one_page, page_url, orchestrator
-                    )
-                    futures[future] = (page_url, normalized, i)
-
-                for future in as_completed(futures):
-                    page_url, normalized, i = futures[future]
-                    try:
-                        result, page_elapsed = future.result()
-                    except Exception as e:
-                        logger.warning(f"Scrape worker error for {page_url}: {e}")
-                        _append_trace("FAIL", page_url, f"worker error: {e}")
-                        continue
-                    _process_result(page_url, normalized, result, page_elapsed, i)
-
+        success_count = processor.success_count
+        dup_count = processor.dup_count
     finally:
-        # Ensure executor shutdown even if scraping loop throws
         if write_executor:
             write_executor.shutdown(wait=True)
 
     console.clear_line()
-
-    # Show scrape completion
     scrape_elapsed = time.time() - scrape_start
-    if scrape_elapsed < 60:
-        time_str = f"{int(scrape_elapsed)}s"
-    else:
-        time_str = f"{int(scrape_elapsed // 60)}m {int(scrape_elapsed % 60)}s"
+    time_str = (
+        f"{int(scrape_elapsed)}s"
+        if scrape_elapsed < 60
+        else f"{int(scrape_elapsed // 60)}m {int(scrape_elapsed % 60)}s"
+    )
     dup_note = f", {dup_count} duplicates skipped" if dup_count else ""
     console.done(f"{success_count}/{total} pages scraped ({time_str}{dup_note})")
 
-    # Phase 2: Apply boilerplate learning across all pages
-    if len(raw_pages) >= 3:
-        # Learn boilerplate from scraped pages
-        bp_filter = BoilerplateFilter()
-
-        for url, raw_html in raw_pages:
-            # Use cached extraction if available (avoids duplicate work)
-            structured = structured_cache.get(url) or extract_structured_content(raw_html, url)
-            bp_filter.add_page(structured.raw_text)
-
-        # Compute boilerplate (lines appearing in >30% of pages)
-        bp_filter.compute_boilerplate(threshold=0.3)
-
-        boilerplate_count = len(bp_filter.boilerplate_lines)
-        if boilerplate_count > 0:
-            logger.debug(f"Detected {boilerplate_count} boilerplate patterns")
-
-        # Re-extract with boilerplate removal
-        scraped_content = {}
-        for url, raw_html in raw_pages:
-            structured = extract_structured_content(raw_html, url, bp_filter)
-            # Prefer structured plain text, but recover from empty block output.
-            clean_text = _structured_to_clean_text(structured, raw_html)
-            if clean_text.strip():
-                scraped_content[url] = clean_text
-    else:
-        # Not enough pages for boilerplate learning, use direct extraction
-        scraped_content = {}
-        for url, raw_html in raw_pages:
-            structured = structured_cache.get(url) or extract_structured_content(raw_html, url)
-            clean_text = _structured_to_clean_text(structured, raw_html)
-            if clean_text.strip():
-                scraped_content[url] = clean_text
-
-    # Merge previously saved local pages for reboot/crash resume.
-    # Freshly scraped pages win if both exist.
-    for url, text in resumed_text_pages.items():
-        if url not in scraped_content and text.strip():
-            scraped_content[url] = text
-
-    # Defensive fallback: if the origin produced zero usable pages, fan out
-    # to public fallback sources. Running on "zero pages" is the safe gate:
-    # any successful scrape (even a single thin homepage or one recovery
-    # page) is trusted as-is. Fallbacks only replace nothing.
+    scraped_content = extract_final_corpus(raw_pages, structured_cache, resumed_text_pages)
     if len(scraped_content) == 0:
         logger.info("Origin produced no content — supplementing with public fallbacks")
         _append_trace(
@@ -1257,7 +796,7 @@ def fetch_web_content(
             "origin produced 0 pages — firing public fallbacks",
         )
         supplementary = _collect_fallback_content(
-            company_name=company_name,
+            company_name=company_label,
             website=website,
             raw_folder=raw_folder,
             append_trace=_append_trace,

@@ -76,6 +76,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Burn down the final two grandfathered Ruff `C901` (`<= 25`) files
+  (`src/primr/data/scrape.py` and `src/primr/core/research_agent.py`) to zero
+  remaining complexity exemptions across `src/primr/`: extract strictly typed
+  corpus helpers into `src/primr/data/scrape_corpus.py` (shrinking
+  `data/scrape.py` from 1,775 to 1,314 lines), extract orchestration helpers
+  into `src/primr/core/research_agent_helpers.py` (shrinking
+  `core/research_agent.py` from 3,965 to 3,799 lines), add both modules to
+  `mypy.ini`'s strict allowlist, remove all `[tool.ruff.lint.per-file-ignores]`
+  `C901` entries in `pyproject.toml`, set `GRANDFATHERED_C901_FILES` to empty
+  in `tests/test_architecture.py`, and update `ROADMAP.md`.
 - Burn down two more grandfathered Ruff `C901` (`<= 25`) complexity exemptions
   across `src/primr/data/scraping/orchestrator.py` (`scrape_url`) and
   `src/primr/ai/deep_research.py` (`research` and
