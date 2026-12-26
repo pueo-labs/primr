@@ -1,6 +1,6 @@
 # Primr Roadmap
 
-Current State: v1.39.53
+Current State: v1.39.54
 
 Primr takes a company name and website, researches the company, and produces
 evidence-grounded, long-form strategic reports as polished Word and Markdown
@@ -53,7 +53,7 @@ releases inside a band; only cut the major when its pillars hold together.
 
 | Band | Theme | Why this order |
 |------|--------|----------------|
-| **v1.39.x** (current) | Operator polish, security floors, routing honesty, maintainable stage ownership | Ship safe defaults and truthful CLI/MCP surfaces while quality instrumentation matures. The published tip is v1.39.53. The v1.40 gate is still the unread Overview comparison. |
+| **v1.39.x** (current) | Operator polish, security floors, routing honesty, maintainable stage ownership | Ship safe defaults and truthful CLI/MCP surfaces while quality instrumentation matures. The published tip is v1.39.54. The v1.40 gate is still the unread Overview comparison. |
 | **v1.40** | Strategic Overview depth and quality | The Overview is the primary product: a 50+ page consultant-prep document with clear sections where every section adds depth. Confirm each change by reading outputs side by side. |
 | **v1.41** | Strategy library quality | AI Strategy is the default of a YAML library. Every listed strategy is complete, role-agnostic, and 30+ pages; placeholders are finished or clearly marked. |
 | **v1.42** | Skill packs tied to roles and strategy | From the same research, especially hiring, identify the roles that matter and draft skills that accelerate their work and parts of the strategy. |
@@ -179,7 +179,17 @@ v1.39.35. v1.40 is not cut until step 5 compares before and after reports for
 the same companies. Frozen evidence can skip a new collection. The rewrite
 still needs an approved, capped paid run. The AI Strategy card, the
 skill-pack link record, the v1.39.39 leadership brief, and the v1.39.41
-through v1.39.53 operator patches shipped as patches and do not finish that read.
+through v1.39.54 operator patches shipped as patches and do not finish that read.
+v1.39.54 hardens host-adapter and MCP status contracts (`#458`), qualifies
+post-quantum transport boundaries and closes auxiliary provider HTTP/TLS
+bypasses (`#452`), exposes keyless `prep_company` and chunked evidence-bundle
+resources over MCP and A2A (`#408`), adds host completion manifests and
+`primr render --manifest/--json`, adds GLEIF corporate structure and multi-year
+SEC XBRL disclosed-figure ratios, advances `#287`/`#301`/`#302` zero-spend
+foundations, burns down all 15 Ruff `C901` complexity exemptions across
+`src/primr/`, enables global `disallow_untyped_defs` and
+`disallow_incomplete_defs` across all 545 modules (0 `ignore_errors` modules),
+and refreshes dependencies and container lockfiles.
 v1.39.53 migrates documentation builds from Material for MkDocs to Zensical
 (#421), extends typed search outcomes to gap deepening and cross-validation
 (#407), clarifies MCP/A2A no-key doctor prep copy (#408), documents
@@ -2329,6 +2339,7 @@ live in [the changelog](docs/CHANGELOG.md) and
 
 | Version | Date | Highlights |
 |---------|------|------------|
+| 1.39.54 | Dec 2026 | **Global strict typing, zero C901 exemptions, host/PQ hardening, keyless MCP/A2A prep, and dep refresh.** Eliminates all 7 `ignore_errors` modules and enables global `disallow_untyped_defs = True` + `disallow_incomplete_defs = True` across all 545 modules; burns down all 15 grandfathered Ruff `C901` complexity exemptions to zero; hardens OpenClaw/Claude host-adapter and live `primr://research/status` contracts (`#458`); qualifies post-quantum TLS profiles and closes auxiliary provider bypasses (`#452`); exposes keyless `prep_company` + chunked bundle resources over MCP/A2A (`#408`), GLEIF corporate parent records, multi-year XBRL ratios, `primr render --manifest/--json`, whole-report pairwise judge mode, single-pass `analyze_html_v1`, and `#287`/`#301`/`#302` zero-spend foundations; refreshes compatible deps and container exports. v1.40 still waits on the Overview side-by-side read. |
 | 1.39.53 | Dec 2026 | **Zensical docs, search-outcome completeness, keyless QA, and compatible deps.** Migrates docs from Material for MkDocs to Zensical (#421; net -9 lockfile packages), wires typed search outcomes into gap deepening and cross-validation (#407), qualifies MCP/A2A no-key doctor copy to CLI `primr prep` / `primr recon` (#408), documents `PRIMR_SEC_CONTACT` (#406), refreshes `.env.example` and sets `asyncio_default_fixture_loop_scope`, updates 63 compatible minor/patch dependencies (`mcp 2.4.1`, `a2a-sdk 1.4.1`, `openai 3.76.1`, `recon-tool 2.33.0`, `httpx 0.29.0`, `filelock 4.7.0`, `lxml 6.2.1`; `pymupdf 2.x` tracked in #432), and fixes `primr --analyze-report` to run without API keys (#434). v1.40 still waits on the Overview side-by-side read. |
 | 1.39.52 | Dec 2026 | **Research sweep foundations, January deadlines, and hygiene.** Demotes Google Custom Search ahead of 2027-01-01 retirement, adds typed search outcomes, `model_synthesis` labels, and engine attribution (#407), promotes `DEFAULT_FLASH_MODEL` to `gemini-4-hydrogen` (#410), accounts for and opts out of paid Gemini 4 cache writes (#411), adds domain-anchored SEC XBRL disclosed figures (#406), persists frozen post-gap writer inputs with a cost-gated replay script and written read rule (#409), adds the MCP/A2A keyless prep design doc (#408), switches Dependabot daily on `uv 0.14.0` with reviewed dependency bumps (#412), fixes one-arg dry-run prep hints (#399), replaces emoji status marks with ASCII prefixes and a hygiene test (#400), and hardens replay cost-cap and XBRL validation. v1.40 still waits on the Overview side-by-side read. |
 | 1.39.51 | Dec 2026 | **Local memory, skill-pack links, and leadership-brief honesty.** Tracked companies record a body-free run pointer. `primr memory clear` deletes local memory and profiles. Skill packs accept `--strategy-report` and `--opportunity-links` with no extra model spend. `--execs` reads first-party pages already in the run folder. Help and dry-run say so. Issues 301, 302, and 287 stay open. v1.40 still waits on the Overview side-by-side read. |

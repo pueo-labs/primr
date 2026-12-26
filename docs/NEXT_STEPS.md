@@ -1,6 +1,6 @@
 # Next Steps
 
-Released baseline: **v1.39.53**
+Released baseline: **v1.39.54**
 
 Next implementation candidate: **v1.40.0**
 
@@ -40,6 +40,18 @@ product.
 
 ## Current executable card
 
+v1.39.54 hardens host-adapter and MCP status contracts (`#458`), qualifies
+post-quantum TLS profiles and closes remaining auxiliary provider HTTP/TLS
+bypasses (`#452`), exposes keyless `prep_company` and chunked bundle resources
+over MCP and A2A (`#408`), adds host completion manifests and
+`primr render --manifest/--json`, adds GLEIF corporate structure and multi-year
+SEC XBRL financial ratios, advances `#287`/`#301`/`#302` zero-spend
+foundations, burns down all 15 grandfathered Ruff `C901` complexity
+exemptions across `src/primr/`, enables global `disallow_untyped_defs = True`
+and `disallow_incomplete_defs = True` across all 545 modules with zero
+`ignore_errors` modules, and refreshes compatible dependencies (`cryptography
+51.0.1`, `ruff 0.17.8`, deferred `#432` major bumps except held `pymupdf<2`) and
+container lock exports. That patch does not finish the Overview read.
 v1.39.53 migrates documentation builds from Material for MkDocs to Zensical
 (#421), wires typed search outcomes into gap deepening and cross-validation
 (#407), clarifies the MCP/A2A no-key doctor warning to name CLI `primr prep`
@@ -354,7 +366,7 @@ support. Use the [compatibility review](ROADMAP_REVIEW.md) as a dated evidence
 snapshot, then recheck primary sources when upgrading. Keep transport and
 installed-layout regressions in the normal free release gate.
 
-## Version gates after v1.39.53
+## Version gates after v1.39.54
 
 Later bands advance in dependency order. A version is cut when its exit criteria
 hold, not because a date or effort estimate was written down.
