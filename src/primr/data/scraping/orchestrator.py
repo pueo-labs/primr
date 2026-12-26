@@ -39,15 +39,6 @@ from .models import (
 )
 from .net import extract_host
 from .orchestrator_helpers import (
-    _equivalent_paths as _equivalent_paths,
-)
-from .orchestrator_helpers import (
-    _normalise_path as _normalise_path,
-)
-from .orchestrator_helpers import (
-    _paths_match as _paths_match,
-)
-from .orchestrator_helpers import (
     advance_consecutive_failures,
     build_cached_result,
     compute_effective_timeout,
