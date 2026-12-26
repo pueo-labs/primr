@@ -270,6 +270,7 @@ class AnthropicProvider(Provider):
             return self._client
 
         try:
+            import anthropic
             from anthropic import Anthropic
         except ImportError as exc:
             raise ProviderUnavailableError(
@@ -283,7 +284,26 @@ class AnthropicProvider(Provider):
                 f"{self._api_key_env} is not set. The anthropic provider needs it."
             )
 
-        self._client = Anthropic(api_key=api_key, max_retries=0, timeout=600.0)
+        from primr.utils.pq_transport import (
+            PQTransportPolicy,
+            create_pq_enforcing_transport,
+            get_provider_tls_policy,
+        )
+
+        client_kwargs: dict[str, Any] = {
+            "api_key": api_key,
+            "max_retries": 0,
+            "timeout": 600.0,
+        }
+        policy = get_provider_tls_policy()
+        if policy is PQTransportPolicy.STRICT_PQ:
+            import httpx2
+
+            client_kwargs["http_client"] = anthropic.DefaultHttpxClient(
+                follow_redirects=False,
+                transport=create_pq_enforcing_transport(httpx2.HTTPTransport, policy=policy),
+            )
+        self._client = Anthropic(**client_kwargs)
         return self._client
 
     # -----------------------------------------------------------------

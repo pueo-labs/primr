@@ -214,6 +214,7 @@ Primr implements several security controls:
 - **JWT Authentication**: Signed token verification for MCP HTTP mode
 - **Rate Limiting**: Per-client request limits
 - **Security Headers**: OWASP-recommended headers on all API responses
+- **Post-Quantum Provider TLS Profile (`#452`)**: `PRIMR_PROVIDER_TLS_PROFILE=strict-pq` enforces TLS 1.3+ ML-KEM hybrid key exchange (`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`) and fails closed on classical-only handshakes or unsupported transports across confidential provider clients, while keeping public web scraping, keyless prep, control planes, and release provenance explicitly separated. Hybrid TLS key exchange does not establish PQ certificate authentication, PQ JWT auth, or PQ release attestation; see [design/pq-transport-profile.md](design/pq-transport-profile.md).
 
 See [SECURITY_OPS.md](SECURITY_OPS.md) for operational security guidance.
 

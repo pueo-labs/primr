@@ -59,6 +59,26 @@ def get_doctor_status(*, audit_log: AuditHealthProvider | None = None) -> dict[s
             f"Configuration validation failed ({type(exc).__name__}); inspect the server log."
         )
 
+    from primr.utils.pq_transport import PQTransportPolicy, inspect_runtime_tls_capabilities
+
+    transport_security: dict[str, Any]
+    try:
+        caps = inspect_runtime_tls_capabilities()
+        transport_security = caps.to_dict()
+        if (
+            caps.active_provider_policy is PQTransportPolicy.STRICT_PQ
+            and not caps.pq_enforcement_supported
+        ):
+            config_valid = False
+            warnings.append(
+                "PRIMR_PROVIDER_TLS_PROFILE=strict-pq is not supported by the current "
+                "Python/OpenSSL runtime."
+            )
+    except ValueError as exc:
+        config_valid = False
+        transport_security = {"error": "invalid_provider_tls_profile"}
+        warnings.append(f"Invalid provider TLS profile configuration: {exc}")
+
     output_directory_exists = os.path.isdir(OUTPUT_DIR)
     if not output_directory_exists:
         logger.error("Agent health output directory is unavailable: %s", OUTPUT_DIR)
@@ -108,6 +128,7 @@ def get_doctor_status(*, audit_log: AuditHealthProvider | None = None) -> dict[s
         "config_valid": config_valid,
         "api_keys_configured": api_keys_configured,
         "warnings": warnings,
+        "transport_security": transport_security,
     }
     if audit_health is not None:
         response["audit_log"] = audit_health
