@@ -349,6 +349,46 @@ def curate_community_leads(
     )
 
 
+def _render_community_source_lines(
+    item: CapturedCommunitySource,
+    cite_num: int,
+    *,
+    as_page_block: bool,
+) -> list[str]:
+    """Render one captured community source as markdown section or corpus page block."""
+    label = _EVIDENCE_CLASS_LABELS[item.evidence_class]
+    date_display = item.original_date or "undated"
+    if as_page_block:
+        lines = [
+            f"[Page: Community-Curated [cite: {cite_num}] | {label} | {item.original_url}]",
+            f"- Evidence class: {label}",
+        ]
+    else:
+        lines = [f"### Source [cite: {cite_num}] - {label}"]
+    lines.extend(
+        [
+            f"- Original URL: {item.original_url}",
+            f"- Original date: {date_display}",
+            f"- Underlying source count: {item.underlying_source_count}",
+            f"- Analytical rationale: {item.relevance_rationale}",
+        ]
+    )
+    if item.stance_note:
+        lines.append(f"- Recorded stance: {item.stance_note}")
+    lines.append("- Discovery provenance (not corroboration):")
+    for prov in item.provenance:
+        prov_date = prov.discussion_date or "undated"
+        lines.append(f"  - Discussion: {prov.discussion_url} (date: {prov_date})")
+        if prov.recommendation_excerpt:
+            fenced_excerpt = fence_untrusted(
+                "COMMUNITY_EXCERPT",
+                prov.recommendation_excerpt,
+            )
+            lines.append(fenced_excerpt)
+    lines.append(fence_untrusted("COMMUNITY_ORIGINAL_SOURCE", item.evidence_text))
+    return lines
+
+
 def assemble_community_context(
     result: CommunityCurationResult,
     *,
@@ -385,29 +425,33 @@ def assemble_community_context(
     for offset, item in enumerate(result.captured):
         cite_num = citation_start + offset
         citation_map[cite_num] = item.original_url
-        label = _EVIDENCE_CLASS_LABELS[item.evidence_class]
-        date_display = item.original_date or "undated"
-        lines.append(f"### Source [cite: {cite_num}] - {label}")
-        lines.append(f"- Original URL: {item.original_url}")
-        lines.append(f"- Original date: {date_display}")
-        lines.append(f"- Underlying source count: {item.underlying_source_count}")
-        lines.append(f"- Analytical rationale: {item.relevance_rationale}")
-        if item.stance_note:
-            lines.append(f"- Recorded stance: {item.stance_note}")
-        lines.append("- Discovery provenance (not corroboration):")
-        for prov in item.provenance:
-            prov_date = prov.discussion_date or "undated"
-            lines.append(f"  - Discussion: {prov.discussion_url} (date: {prov_date})")
-            if prov.recommendation_excerpt:
-                fenced_excerpt = fence_untrusted(
-                    "COMMUNITY_EXCERPT",
-                    prov.recommendation_excerpt,
-                )
-                lines.append(fenced_excerpt)
-        lines.append(fence_untrusted("COMMUNITY_ORIGINAL_SOURCE", item.evidence_text))
+        lines.extend(_render_community_source_lines(item, cite_num, as_page_block=False))
         lines.append("")
 
     return "\n".join(lines).rstrip() + "\n", citation_map
+
+
+def format_community_corpus_blocks(
+    result: CommunityCurationResult,
+    *,
+    citation_start: int = 1,
+) -> tuple[str, dict[int, str]]:
+    """Render captured community leads as ``[Page: ...]`` corpus blocks for curation.
+
+    Each block preserves provenance separation, fenced evidence, and resolved
+    original-source citation identity so BM25 corpus selection cannot collapse
+    community threads into primary company facts.
+    """
+    citation_map: dict[int, str] = {}
+    if not result.captured:
+        return "", citation_map
+
+    blocks: list[str] = []
+    for offset, item in enumerate(result.captured):
+        cite_num = citation_start + offset
+        citation_map[cite_num] = item.original_url
+        blocks.append("\n".join(_render_community_source_lines(item, cite_num, as_page_block=True)))
+    return "\n\n".join(blocks), citation_map
 
 
 def _unavailable_reason(lead: CommunityLead) -> str | None:
