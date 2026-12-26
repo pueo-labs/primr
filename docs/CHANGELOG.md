@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.39.54] - 2026-12-26
+
 ### Security
 
 - Harden host-adapter and MCP status contracts (`#458`): align
@@ -24,7 +26,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default. OpenClaw research guidance now stops at policy refusals, separates
   paid approval from credentials and reports uncertain costs on cancellation.
   Completed jobs direct readers to job-specific artifacts (#458).
-
 - Close remaining auxiliary confidential-provider HTTP/TLS bypasses (`#452`):
   add `create_provider_httpx_client` and `provider_aux_egress` in
   `src/primr/utils/pq_transport.py`, and route `primr init` key probes
@@ -60,19 +61,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and paginated `primr://bundle/sources/by_job/{job_id}` (`READ_SCOPE`),
   fenced chunked `primr://bundle/packet/by_job/{job_id}` (`REPORT_SCOPE`),
   aligned `doctor_status` messaging, and updated MCP host guides.
-
-### Fixed
-
-- Anchor `CitationProcessor._CODE_FENCE_RE` in `src/primr/output/citation_processor.py`
-  to multiline CommonMark fenced code blocks (`re.MULTILINE`) so inline triple
-  backticks do not suppress link extraction.
-- Fix `PipelineRunner._run_qa` in `src/primr/mcp_server/pipeline_runner.py` to
-  call `ReportLoader.load_report_from_path(Path(report_path))` and read actual
-  `QAAnalysis` fields (`completeness_check.score`, `citation_check.score`,
-  `logic_check.score`, `confidence_assessment.overall_confidence`), plus convert
-  `TraceLogger(output_dir=Path(output_dir))` in
-  `src/primr/data/scraping/vertical_slice.py` and avoid shadowing `AuthConfig`
-  with `uvicorn.Config` in `src/primr/mcp_server/server.py`.
+- Add `primr.core.host_completion_manifest` (`primr.host-report-completion` v1.0)
+  and extend `primr render` with `--manifest`, `--no-manifest`, and `--json`
+  (`primr.render.v1` JSON stdout contract). Passing `--evidence-bundle` now
+  writes a sibling `<stem>_completion_manifest.json` carrying artifact SHA-256
+  digests, offline `ReportAnalyzer` discipline metrics, verified collection
+  coverage, and factual bundle citation URL reconciliation at `$0.00` spend.
+- Extend `scripts/eval/grade_pairwise.py` with `--mode whole-report` and
+  `--evidence-dir` (via `load_frozen_writer_inputs` and `fence_untrusted`),
+  explicit per-judge position-flip counts/rates, inter-judge agreement rates,
+  `wilson_lower_bound` confidence reporting, and `"role": "second_opinion_only"`
+  tagging alongside positional or flag CLI inputs.
+- Add keyless CC0 GLEIF corporate structure collector (`primr.data.gleif_entity`)
+  gated strictly on domain-anchored Wikidata `P1278` ISO 17442 LEIs, resolving
+  registered entity metadata plus direct and ultimate parent records into
+  `corporate_structure.json`, `research_packet.md`, `source_index.json`, and
+  run external data.
+- Expand `primr.data.disclosed_figures` to capture up to 3 annual periods across
+  revenue, net income, gross profit, operating income, R&D expense, capital
+  expenditures, operating cash flow, capex-subtracted free cash flow, cash and
+  equivalents, total debt, and stockholders equity, alongside deterministic
+  derived financial ratios (`gross_margin_pct`, `operating_margin_pct`,
+  `fcf_margin_pct`, `rd_intensity_pct`, `capex_intensity_pct`, `cash_to_debt`,
+  `debt_to_equity`).
 
 ### Changed
 
@@ -157,35 +168,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Replace remaining active `https://example.co` documentation and skill-prompt
   placeholders with RFC 2606 `https://example.com` and enforce via repository
   hygiene checks.
-
-### Added
-
-- Add `primr.core.host_completion_manifest` (`primr.host-report-completion` v1.0)
-  and extend `primr render` with `--manifest`, `--no-manifest`, and `--json`
-  (`primr.render.v1` JSON stdout contract). Passing `--evidence-bundle` now
-  writes a sibling `<stem>_completion_manifest.json` carrying artifact SHA-256
-  digests, offline `ReportAnalyzer` discipline metrics, verified collection
-  coverage, and factual bundle citation URL reconciliation at `$0.00` spend.
-- Extend `scripts/eval/grade_pairwise.py` with `--mode whole-report` and
-  `--evidence-dir` (via `load_frozen_writer_inputs` and `fence_untrusted`),
-  explicit per-judge position-flip counts/rates, inter-judge agreement rates,
-  `wilson_lower_bound` confidence reporting, and `"role": "second_opinion_only"`
-  tagging alongside positional or flag CLI inputs.
-- Add keyless CC0 GLEIF corporate structure collector (`primr.data.gleif_entity`)
-  gated strictly on domain-anchored Wikidata `P1278` ISO 17442 LEIs, resolving
-  registered entity metadata plus direct and ultimate parent records into
-  `corporate_structure.json`, `research_packet.md`, `source_index.json`, and
-  run external data.
-- Expand `primr.data.disclosed_figures` to capture up to 3 annual periods across
-  revenue, net income, gross profit, operating income, R&D expense, capital
-  expenditures, operating cash flow, capex-subtracted free cash flow, cash and
-  equivalents, total debt, and stockholders equity, alongside deterministic
-  derived financial ratios (`gross_margin_pct`, `operating_margin_pct`,
-  `fcf_margin_pct`, `rd_intensity_pct`, `capex_intensity_pct`, `cash_to_debt`,
-  `debt_to_equity`).
-
-### Changed
-
 - Reuse one verified `VerifiedCompanyIdentity` lookup across SEC XBRL and GLEIF
   collection in `collect_evidence_bundle` and fast-run external enrichment.
 - Add single-pass bounded HTML analysis (`primr.data.scraping.html_analysis.analyze_html_v1`)
@@ -197,6 +179,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   figures concurrently with website scraping under `submit_with_model_policy`)
   and record body-free `phase_durations_seconds` telemetry in
   `prep_manifest.json`.
+
+### Fixed
+
+- Anchor `CitationProcessor._CODE_FENCE_RE` in `src/primr/output/citation_processor.py`
+  to multiline CommonMark fenced code blocks (`re.MULTILINE`) so inline triple
+  backticks do not suppress link extraction.
+- Fix `PipelineRunner._run_qa` in `src/primr/mcp_server/pipeline_runner.py` to
+  call `ReportLoader.load_report_from_path(Path(report_path))` and read actual
+  `QAAnalysis` fields (`completeness_check.score`, `citation_check.score`,
+  `logic_check.score`, `confidence_assessment.overall_confidence`), plus convert
+  `TraceLogger(output_dir=Path(output_dir))` in
+  `src/primr/data/scraping/vertical_slice.py` and avoid shadowing `AuthConfig`
+  with `uvicorn.Config` in `src/primr/mcp_server/server.py`.
 
 ## [1.39.53] - 2026-12-23
 

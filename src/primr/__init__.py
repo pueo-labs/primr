@@ -11,7 +11,7 @@ This package provides tools for automated company research including:
 
 from typing import Any
 
-__version__ = "1.39.53"
+__version__ = "1.39.54"
 __author__ = "Nick Seal"
 
 # Subpackages are available via direct import:
