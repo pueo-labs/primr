@@ -76,6 +76,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Burn down two more grandfathered Ruff `C901` (`<= 25`) complexity exemptions
+  across `src/primr/data/scraping/orchestrator.py` (`scrape_url`) and
+  `src/primr/ai/deep_research.py` (`research` and
+  `generate_comprehensive_report`), extract strictly typed helpers into
+  `src/primr/data/scraping/orchestrator_helpers.py` and
+  `src/primr/ai/deep_research_execution.py` (added to `mypy.ini`), shrink
+  `orchestrator.py` below the 1,000-line ceiling (dropping it from
+  `FILE_LINE_CEILINGS`), tighten `ai/deep_research.py` ceiling to 3,776 lines,
+  and reduce `GRANDFATHERED_C901_FILES` in `tests/test_architecture.py` from
+  4 to 2 files.
 - Extract versioned evaluation orchestration into `src/primr/core/cli_eval.py`
   (reducing `src/primr/core/cli.py` from 2,406 to 2,004 lines and tightening
   `FILE_LINE_CEILINGS`), add `primr.core.cli_eval` to `mypy.ini`'s strict

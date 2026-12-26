@@ -31,11 +31,13 @@ from primr.data.scraping.models import (
 from primr.data.scraping.orchestrator import (
     ScrapeOrchestrator,
     _detect_wrong_page,
+    _safe_for_log,
+    _score_extracted_text,
+)
+from primr.data.scraping.orchestrator_helpers import (
     _equivalent_paths,
     _normalise_path,
     _paths_match,
-    _safe_for_log,
-    _score_extracted_text,
 )
 from primr.data.scraping.page_snapshots import compare_render_snapshots
 from primr.data.scraping.rate_limiter import NoOpRateLimiter
