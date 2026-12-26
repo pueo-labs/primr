@@ -65,6 +65,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Extract versioned evaluation orchestration into `src/primr/core/cli_eval.py`
+  (reducing `src/primr/core/cli.py` from 2,406 to 2,004 lines and tightening
+  `FILE_LINE_CEILINGS`), add `primr.core.cli_eval` to `mypy.ini`'s strict
+  allowlist, and burn down three more Ruff `C901` (`<= 25`) exemptions across
+  `cli.py`, `fast_run_validation.py`, and `fast_run_strategy.py` (shrinking
+  `GRANDFATHERED_C901_FILES` from 7 to 4 files).
 - Decompose `run_skills_cli` in `src/primr/skill_pack/cli.py` below Ruff `C901`
   complexity 25 (shrinking the grandfathered complexity exemptions from 8 to 7
   files), refresh compatible dependencies in `uv.lock` (`python-dotenv`

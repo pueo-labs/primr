@@ -58,7 +58,7 @@ FILE_LINE_CEILINGS: dict[str, int] = {
     # research_agent.py and cli.py remain below their committed-main baselines.
     # These ceilings track the current measured sizes and may only shrink.
     "core/research_agent.py": 3965,
-    "core/cli.py": 2406,
+    "core/cli.py": 2004,
     "ai/deep_research.py": 3794,
     "data/scraping/browsers.py": 1824,
     "data/hiring_signals.py": 1571,
@@ -479,9 +479,6 @@ def test_ci_mypy_has_no_package_exclusions():
 GRANDFATHERED_C901_FILES: frozenset[str] = frozenset(
     {
         "src/primr/ai/deep_research.py",
-        "src/primr/core/cli.py",
-        "src/primr/core/fast_run_strategy.py",
-        "src/primr/core/fast_run_validation.py",
         "src/primr/core/research_agent.py",
         "src/primr/data/scrape.py",
         "src/primr/data/scraping/orchestrator.py",
