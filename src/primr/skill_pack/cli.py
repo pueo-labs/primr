@@ -13,6 +13,7 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from primr.ai.error_policy import MAX_RETRY_AFTER_SECONDS
 from primr.config.models import PrimrModels
@@ -377,6 +378,223 @@ def _print_estimate(
     print(f"  Estimated time: ~{minutes} min")
 
 
+def _resolve_existing_file_arg(
+    raw_path: str | None,
+    flag_name: str,
+    *,
+    suffix_phrase: str = "does not exist or is not a file",
+) -> tuple[str | None, int]:
+    """Validate and canonicalize an optional CLI file argument."""
+    if not raw_path:
+        return None, 0
+    resolved = Path(raw_path).expanduser().absolute()
+    if not resolved.is_file():
+        print(f"Error: {flag_name} path {suffix_phrase}: {resolved}", file=sys.stderr)
+        return None, 2
+    return str(resolved), 0
+
+
+def _prepare_working_dir(
+    *,
+    company_name: str,
+    company_url: str | None,
+    from_report: str | None,
+    from_plan_path: str | None,
+    config: SkillPackConfig,
+) -> tuple[Path | None, Path | None, int]:
+    """Resolve evidence working_dir and optional temporary directory."""
+    if from_report:
+        working_dir = Path(from_report).expanduser().absolute()
+        if not working_dir.exists():
+            print(
+                f"Error: --from-report path does not exist: {working_dir}",
+                file=sys.stderr,
+            )
+            return None, None, 2
+        print(f"Using existing evidence from {working_dir}")
+        return working_dir, None, 0
+
+    if from_plan_path and not company_url and not config.career_urls:
+        working_dir = Path(from_plan_path).parent
+        print(f"Using existing evidence from {working_dir}")
+        return working_dir, None, 0
+
+    created_temp_dir = Path(tempfile.mkdtemp(prefix="primr-skill-pack-"))
+    if company_url or config.career_urls:
+        print(f"Collecting recon + hiring evidence for {company_name}...")
+        outcome = collect_evidence(
+            company_name=company_name,
+            company_url=company_url,
+            working_dir=created_temp_dir,
+            career_urls=config.career_urls,
+        )
+        recon_path = outcome.get("recon")
+        hiring_path = outcome.get("hiring")
+        if (
+            not recon_path
+            and not hiring_path
+            and not config.from_jd_path
+            and not config.strategy_report_path
+        ):
+            print(
+                "Error: Could not collect any evidence (recon and hiring both "
+                "failed). Try --from-report against an existing primr run, "
+                "supply --from-jd with a job description / role brief, "
+                "or add exact --career-url values for segmented career sites.",
+                file=sys.stderr,
+            )
+            return None, created_temp_dir, 1
+    return created_temp_dir, created_temp_dir, 0
+
+
+def _format_roster_breakdown(
+    plan_roster: int, obs: int, plaus: int, added: int, skipped: int
+) -> str:
+    parts = [f"{obs} observed", f"{plaus} plausible"]
+    if added:
+        parts.append(f"{added} added")
+    if skipped:
+        parts.append(f"{skipped} skipped")
+    return f"{plan_roster} ({', '.join(parts)})"
+
+
+def _authorize_run_if_needed(
+    parsed: argparse.Namespace,
+    config: SkillPackConfig,
+    cost: float,
+) -> int | None:
+    """Enforce budget ceiling and interactive confirmation; return None to proceed."""
+    if parsed.budget is not None and parsed.budget + 1e-9 < cost:
+        print(
+            f"Error: estimate ${cost:.2f} exceeds --budget ${parsed.budget:.2f}.",
+            file=sys.stderr,
+        )
+        return 2
+    if not parsed.skip_confirm:
+        from primr.utils.console import prompt_yes_no
+
+        if not can_prompt_for_input():
+            print(
+                "Error: interactive approval is unavailable. Re-run the approved command "
+                "with --skip-confirm.",
+                file=sys.stderr,
+            )
+            return 2
+        if not prompt_yes_no("Proceed?", default=False):
+            print("Cancelled.")
+            return 0
+    if config.max_total_cost_usd is None:
+        config.max_total_cost_usd = cost
+    return None
+
+
+def _run_pipeline_handled(
+    *,
+    company_name: str,
+    company_url: str | None,
+    working_dir: Path,
+    config: SkillPackConfig,
+    output_dir: Path,
+    prepared_plan: Any,
+) -> tuple[Any, Any, int]:
+    """Run ``run_skill_pack_pipeline`` and map domain errors to CLI exit codes."""
+    try:
+        pack, artifacts = run_skill_pack_pipeline(
+            company_name=company_name,
+            company_url=company_url,
+            working_dir=working_dir,
+            config=config,
+            output_dir=output_dir,
+            prepared_plan=prepared_plan,
+        )
+        return pack, artifacts, 0
+    except FileNotFoundError as exc:
+        print(f"Evidence missing: {exc}", file=sys.stderr)
+        return None, None, 1
+    except ValueError as exc:
+        print(f"Input invalid: {exc}", file=sys.stderr)
+        return None, None, 2
+    except RuntimeError as exc:
+        print(f"Pipeline failed: {exc}", file=sys.stderr)
+        return None, None, 1
+    except OSError as exc:
+        print(f"Evidence IO failed: {exc}", file=sys.stderr)
+        return None, None, 1
+
+
+def _print_plan_only_summary(pack: Any, override_labels: list[str]) -> None:
+    """Print role-plan summary lines for ``--plan-only`` runs."""
+    print(f"Role plan complete for {pack.company_name}")
+    if pack.plan is None:
+        print(
+            "  --roles-override was supplied, so no role plan was produced (planning was bypassed)."
+        )
+        if override_labels:
+            print(f"  Override roster ({len(override_labels)}): " + ", ".join(override_labels))
+        print("  Drop --plan-only or drop --roles-override to choose one of the two flows.")
+        return
+
+    plan = pack.plan
+    print(
+        "  Roster: "
+        + _format_roster_breakdown(
+            plan.total_planned,
+            len(plan.observed),
+            len(plan.plausible),
+            len(plan.operator_added),
+            len(plan.operator_skipped),
+        )
+    )
+    if plan.plan_md_path:
+        print(f"  Plan (markdown): {plan.plan_md_path}")
+    if plan.plan_json_path:
+        print(f"  Plan (json): {plan.plan_json_path}")
+        print(
+            "  To author against this plan: "
+            f'primr skills "{pack.company_name}" '
+            f"--from-plan {plan.plan_json_path}"
+        )
+    else:
+        print(
+            "  Plan artifacts could not be persisted; check the "
+            "logger output above for the underlying filesystem error."
+        )
+
+
+def _print_skill_pack_summary(pack: Any, artifacts: Any, config: SkillPackConfig) -> None:
+    """Print completion summary lines for full skill-pack generation."""
+    print(f"Skill pack complete for {pack.company_name}")
+    observed = pack.observed_role_count
+    plausible = pack.plausible_role_count
+    added = pack.operator_added_role_count
+    if observed or plausible or added:
+        target_segment = "" if config.from_plan_path else f"; target {config.roles_count}"
+        print(
+            "  Roles: "
+            + _format_roster_breakdown(
+                len(pack.roles),
+                observed,
+                plausible,
+                added,
+                len(pack.plan.operator_skipped) if pack.plan is not None else 0,
+            ).rstrip(")")
+            + f"{target_segment})"
+        )
+    else:
+        print(f"  Roles: {len(pack.roles)} (target {config.roles_count})")
+    print(f"  Total skills: {pack.total_skills}")
+    if pack.plan is not None and pack.plan.plan_md_path:
+        print(f"  Role plan: {pack.plan.plan_md_path}")
+    if artifacts.claude_tree_root:
+        print(f"  Claude/Cursor tree: {artifacts.claude_tree_root}")
+    if artifacts.cowork_zip_path:
+        print(f"  Cowork sideload zip: {artifacts.cowork_zip_path}")
+    if artifacts.report_md_path:
+        print(f"  Pack report: {artifacts.report_md_path}")
+    if pack.dropped_roles:
+        print(f"  Dropped roles: {len(pack.dropped_roles)} (see report)")
+
+
 def run_skills_cli(args: list[str] | None) -> int:
     """Entry point. Returns a CLI exit code."""
     argv = args if args is not None else sys.argv[1:]
@@ -386,16 +604,13 @@ def run_skills_cli(args: list[str] | None) -> int:
     company_name = parsed.company_name
     company_url = parsed.company_url
     from_report = parsed.from_report
-    from_jd = parsed.from_jd
-    strategy_report = parsed.strategy_report
-    opportunity_links = parsed.opportunity_links
     career_urls = parsed.career_url or []
 
     if (
         not from_report
         and not company_url
-        and not from_jd
-        and not strategy_report
+        and not parsed.from_jd
+        and not parsed.strategy_report
         and not career_urls
         and not parsed.from_plan
     ):
@@ -424,49 +639,24 @@ def run_skills_cli(args: list[str] | None) -> int:
         add_labels = []
         skip_labels = []
 
-    from_plan_path: str | None = parsed.from_plan
-    if from_plan_path:
-        plan_path_obj = Path(from_plan_path).expanduser().absolute()
-        if not plan_path_obj.is_file():
-            print(
-                f"Error: --from-plan path does not exist: {plan_path_obj}",
-                file=sys.stderr,
-            )
-            return 2
-        from_plan_path = str(plan_path_obj)
-
-    from_jd_path: str | None = from_jd
-    if from_jd_path:
-        jd_path_obj = Path(from_jd_path).expanduser().absolute()
-        if not jd_path_obj.is_file():
-            print(
-                f"Error: --from-jd path does not exist or is not a file: {jd_path_obj}",
-                file=sys.stderr,
-            )
-            return 2
-        from_jd_path = str(jd_path_obj)
-
-    strategy_report_path: str | None = strategy_report
-    if strategy_report_path:
-        strat_path_obj = Path(strategy_report_path).expanduser().absolute()
-        if not strat_path_obj.is_file():
-            print(
-                f"Error: --strategy-report path does not exist or is not a file: {strat_path_obj}",
-                file=sys.stderr,
-            )
-            return 2
-        strategy_report_path = str(strat_path_obj)
-
-    opportunity_links_path: str | None = opportunity_links
-    if opportunity_links_path:
-        links_path_obj = Path(opportunity_links_path).expanduser().absolute()
-        if not links_path_obj.is_file():
-            print(
-                f"Error: --opportunity-links path does not exist or is not a file: {links_path_obj}",
-                file=sys.stderr,
-            )
-            return 2
-        opportunity_links_path = str(links_path_obj)
+    from_plan_path, rc = _resolve_existing_file_arg(
+        parsed.from_plan, "--from-plan", suffix_phrase="does not exist"
+    )
+    if rc:
+        return rc
+    from_jd_path, rc = _resolve_existing_file_arg(parsed.from_jd, "--from-jd")
+    if rc:
+        return rc
+    strategy_report_path, rc = _resolve_existing_file_arg(
+        parsed.strategy_report, "--strategy-report"
+    )
+    if rc:
+        return rc
+    opportunity_links_path, rc = _resolve_existing_file_arg(
+        parsed.opportunity_links, "--opportunity-links"
+    )
+    if rc:
+        return rc
 
     try:
         config = SkillPackConfig(
@@ -530,99 +720,36 @@ def run_skills_cli(args: list[str] | None) -> int:
     if parsed.dry_run:
         return 0
 
-    if parsed.budget is not None and parsed.budget + 1e-9 < cost:
-        print(
-            f"Error: estimate ${cost:.2f} exceeds --budget ${parsed.budget:.2f}.",
-            file=sys.stderr,
-        )
-        return 2
-    if not parsed.skip_confirm:
-        from primr.utils.console import prompt_yes_no
-
-        if not can_prompt_for_input():
-            print(
-                "Error: interactive approval is unavailable. Re-run the approved command "
-                "with --skip-confirm.",
-                file=sys.stderr,
-            )
-            return 2
-        if not prompt_yes_no("Proceed?", default=False):
-            print("Cancelled.")
-            return 0
-    if config.max_total_cost_usd is None:
-        config.max_total_cost_usd = cost
+    auth_rc = _authorize_run_if_needed(parsed, config, cost)
+    if auth_rc is not None:
+        return auth_rc
 
     output_dir = Path(parsed.output_dir).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Working directory: either --from-report, the parent directory of
-    # --from-plan when reusing plan-only evidence, or a fresh temp dir.
     created_temp_dir: Path | None = None
     keep_temp_dir = False
     try:
-        if from_report:
-            working_dir = Path(from_report).expanduser().absolute()
-            if not working_dir.exists():
-                print(
-                    f"Error: --from-report path does not exist: {working_dir}",
-                    file=sys.stderr,
-                )
-                return 2
-            print(f"Using existing evidence from {working_dir}")
-        elif from_plan_path and not company_url and not config.career_urls:
-            working_dir = Path(from_plan_path).parent
-            print(f"Using existing evidence from {working_dir}")
-        else:
-            # Standalone: create a temp working dir and collect evidence when a
-            # URL is available. A role brief can also be the sole evidence source.
-            created_temp_dir = Path(tempfile.mkdtemp(prefix="primr-skill-pack-"))
-            working_dir = created_temp_dir
-            if company_url or config.career_urls:
-                print(f"Collecting recon + hiring evidence for {company_name}...")
-                outcome = collect_evidence(
-                    company_name=company_name,
-                    company_url=company_url,
-                    working_dir=working_dir,
-                    career_urls=config.career_urls,
-                )
-                recon_path = outcome.get("recon")
-                hiring_path = outcome.get("hiring")
-                if (
-                    not recon_path
-                    and not hiring_path
-                    and not config.from_jd_path
-                    and not config.strategy_report_path
-                ):
-                    print(
-                        "Error: Could not collect any evidence (recon and hiring both "
-                        "failed). Try --from-report against an existing primr run, "
-                        "supply --from-jd with a job description / role brief, "
-                        "or add exact --career-url values for segmented career sites.",
-                        file=sys.stderr,
-                    )
-                    return 1
+        working_dir, created_temp_dir, prep_rc = _prepare_working_dir(
+            company_name=company_name,
+            company_url=company_url,
+            from_report=from_report,
+            from_plan_path=from_plan_path,
+            config=config,
+        )
+        if prep_rc != 0 or working_dir is None:
+            return prep_rc
 
-        try:
-            pack, artifacts = run_skill_pack_pipeline(
-                company_name=company_name,
-                company_url=company_url,
-                working_dir=working_dir,
-                config=config,
-                output_dir=output_dir,
-                prepared_plan=prepared_plan,
-            )
-        except FileNotFoundError as exc:
-            print(f"Evidence missing: {exc}", file=sys.stderr)
-            return 1
-        except ValueError as exc:
-            print(f"Input invalid: {exc}", file=sys.stderr)
-            return 2
-        except RuntimeError as exc:
-            print(f"Pipeline failed: {exc}", file=sys.stderr)
-            return 1
-        except OSError as exc:
-            print(f"Evidence IO failed: {exc}", file=sys.stderr)
-            return 1
+        pack, artifacts, pipe_rc = _run_pipeline_handled(
+            company_name=company_name,
+            company_url=company_url,
+            working_dir=working_dir,
+            config=config,
+            output_dir=output_dir,
+            prepared_plan=prepared_plan,
+        )
+        if pipe_rc != 0:
+            return pipe_rc
         if config.plan_only:
             keep_temp_dir = True
     finally:
@@ -630,92 +757,11 @@ def run_skills_cli(args: list[str] | None) -> int:
             shutil.rmtree(created_temp_dir, ignore_errors=True)
 
     print()
-
-    def _format_roster_breakdown(
-        plan_roster: int, obs: int, plaus: int, added: int, skipped: int
-    ) -> str:
-        parts = [f"{obs} observed", f"{plaus} plausible"]
-        if added:
-            parts.append(f"{added} added")
-        if skipped:
-            parts.append(f"{skipped} skipped")
-        return f"{plan_roster} ({', '.join(parts)})"
-
     if config.plan_only:
-        print(f"Role plan complete for {pack.company_name}")
-        if pack.plan is not None:
-            plan = pack.plan
-            print(
-                "  Roster: "
-                + _format_roster_breakdown(
-                    plan.total_planned,
-                    len(plan.observed),
-                    len(plan.plausible),
-                    len(plan.operator_added),
-                    len(plan.operator_skipped),
-                )
-            )
-            if plan.plan_md_path:
-                print(f"  Plan (markdown): {plan.plan_md_path}")
-            if plan.plan_json_path:
-                print(f"  Plan (json): {plan.plan_json_path}")
-                print(
-                    "  To author against this plan: "
-                    f'primr skills "{pack.company_name}" '
-                    f"--from-plan {plan.plan_json_path}"
-                )
-            else:
-                # Persistence failed (plan_md_path is also None in this
-                # path) — surface clearly rather than printing
-                # "--from-plan None" or pointing at a phantom file.
-                print(
-                    "  Plan artifacts could not be persisted; check the "
-                    "logger output above for the underlying filesystem error."
-                )
-        else:
-            # --plan-only combined with --roles-override skips planning
-            # entirely, so there's no RolePlan to render. Surface the
-            # would-be roster explicitly and explain why no plan file
-            # was written.
-            print(
-                "  --roles-override was supplied, so no role plan was "
-                "produced (planning was bypassed)."
-            )
-            if override_labels:
-                print(f"  Override roster ({len(override_labels)}): " + ", ".join(override_labels))
-            print("  Drop --plan-only or drop --roles-override to choose one of the two flows.")
+        _print_plan_only_summary(pack, override_labels)
         return 0
 
-    print(f"Skill pack complete for {pack.company_name}")
-    observed = pack.observed_role_count
-    plausible = pack.plausible_role_count
-    added = pack.operator_added_role_count
-    if observed or plausible or added:
-        target_segment = "" if config.from_plan_path else f"; target {config.roles_count}"
-        print(
-            "  Roles: "
-            + _format_roster_breakdown(
-                len(pack.roles),
-                observed,
-                plausible,
-                added,
-                len(pack.plan.operator_skipped) if pack.plan is not None else 0,
-            ).rstrip(")")
-            + f"{target_segment})"
-        )
-    else:
-        print(f"  Roles: {len(pack.roles)} (target {config.roles_count})")
-    print(f"  Total skills: {pack.total_skills}")
-    if pack.plan is not None and pack.plan.plan_md_path:
-        print(f"  Role plan: {pack.plan.plan_md_path}")
-    if artifacts.claude_tree_root:
-        print(f"  Claude/Cursor tree: {artifacts.claude_tree_root}")
-    if artifacts.cowork_zip_path:
-        print(f"  Cowork sideload zip: {artifacts.cowork_zip_path}")
-    if artifacts.report_md_path:
-        print(f"  Pack report: {artifacts.report_md_path}")
-    if pack.dropped_roles:
-        print(f"  Dropped roles: {len(pack.dropped_roles)} (see report)")
+    _print_skill_pack_summary(pack, artifacts, config)
     return 0
 
 
