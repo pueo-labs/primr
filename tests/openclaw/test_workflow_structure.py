@@ -242,6 +242,44 @@ class TestResearchPipelineSpecific:
         assert step_ids.index("approval") < step_ids.index("research")
         assert step_ids.index("research") < step_ids.index("monitor")
 
+    def test_has_cancelled_notification_step(self, research_pipeline: dict) -> None:
+        """Cancelled jobs surface uncertain charges and job-specific usage/artifact resources."""
+        steps = research_pipeline["steps"]
+        cancelled_step = next((s for s in steps if s["id"] == "notify_cancelled"), None)
+        assert cancelled_step is not None
+        assert cancelled_step.get("condition") == "$monitor_result.status == 'cancelled'"
+        content = cancelled_step.get("content", "")
+        assert "guarantee zero charges" in content
+        assert "primr://output/usage_summary/by_job/$research_result.job_id" in content
+        assert "primr://output/artifacts/by_job/$research_result.job_id" in content
+
+    def test_notify_success_uses_job_scoped_resources(self, research_pipeline: dict) -> None:
+        """Completed jobs link directly to job-scoped artifacts and usage summary."""
+        steps = research_pipeline["steps"]
+        success_step = next((s for s in steps if s["id"] == "notify_success"), None)
+        assert success_step is not None
+        content = success_step.get("content", "")
+        assert "primr://output/artifacts/by_job/$research_result.job_id" in content
+        assert "primr://output/usage_summary/by_job/$research_result.job_id" in content
+
+    def test_on_failure_respects_policy_refusals(self, research_pipeline: dict) -> None:
+        """Failure handler stops at policy/SSRF refusals and never suggests switching modes."""
+        handlers = research_pipeline.get("on_failure", [])
+        assert len(handlers) > 0
+        content = handlers[0].get("content", "").lower()
+        assert "stop immediately on policy, network, or ssrf refusals" in content
+        assert "never retry or switch modes" in content
+        assert "retry with a different mode" not in content
+
+    def test_approval_notes_real_charges_and_primr_zero(self, research_pipeline: dict) -> None:
+        """Approval prompt discloses real API charges and mentions keyless Primr Zero."""
+        steps = research_pipeline["steps"]
+        approval_step = next((s for s in steps if s["id"] == "approval"), None)
+        assert approval_step is not None
+        message = approval_step.get("message", "")
+        assert "primr-zero" in message
+        assert "real API charges" in message
+
 
 class TestPropertyBasedWorkflowValidity:
     """Property-based tests for workflow validity."""

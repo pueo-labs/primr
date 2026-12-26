@@ -4,6 +4,7 @@ Property 3: SKILL.md AgentSkills Compliance
 Validates: FR-2.2, FR-2.3
 """
 
+import json
 import re
 from pathlib import Path
 
@@ -176,3 +177,65 @@ def test_claude_metadata(path):
     assert body
     if path.parent.name == "company-brief":
         assert metadata["argument-hint"] == '"Company Name" https://company.url'
+
+
+def _all_shipped_skill_files() -> list[Path]:
+    repo_root = SKILLS_DIR.parents[1]
+    roots = (
+        "skills",
+        "claude-code/skills",
+        "openclaw/skills",
+        "agent-plugin/skills",
+        ".agents/skills",
+        ".claude/skills",
+    )
+    paths: list[Path] = []
+    for root in roots:
+        root_dir = repo_root / root
+        if root_dir.is_dir():
+            paths.extend(sorted(root_dir.glob("*/SKILL.md")))
+    return paths
+
+
+@pytest.mark.parametrize("path", _all_shipped_skill_files(), ids=lambda p: p.as_posix())
+def test_all_shipped_skill_files_have_valid_yaml_and_metadata(path: Path) -> None:
+    """All shipped SKILL.md files parse cleanly and declare valid name and description."""
+    metadata, body = parse_skill_file(path)
+    assert isinstance(metadata, dict)
+    assert metadata.get("name") == path.parent.name
+    description = metadata.get("description")
+    assert isinstance(description, str)
+    assert len(description.strip()) > 0
+    assert len(body.strip()) > 0
+
+
+def test_primr_strategy_skill_declares_estimate_strategy() -> None:
+    """primr-strategy skill frontmatter exposes estimate_strategy before generate_strategy."""
+    metadata, body = parse_skill_file(SKILLS_DIR / "primr-strategy" / "SKILL.md")
+    tools = metadata.get("tools", [])
+    assert "estimate_strategy" in tools
+    assert "generate_strategy" in tools
+    assert tools.index("estimate_strategy") < tools.index("generate_strategy")
+    assert "approval_token" in body
+
+
+def test_shipped_host_metadata_files_parse() -> None:
+    """All shipped host plugin and agent metadata manifests parse cleanly."""
+    repo_root = SKILLS_DIR.parents[1]
+    json_paths = (
+        repo_root / "claude-code" / ".claude-plugin" / "plugin.json",
+        repo_root / "claude-code" / ".mcp.json",
+        repo_root / "agent-plugin" / "plugin.json",
+        repo_root / "agent-plugin" / "mcp.json",
+    )
+    for path in json_paths:
+        parsed = json.loads(path.read_text(encoding="utf-8"))
+        assert isinstance(parsed, dict)
+
+    yaml_paths = (
+        repo_root / "claude-code" / "skills" / "primr-zero" / "agents" / "openai.yaml",
+        repo_root / "agent-plugin" / "skills" / "primr-zero" / "agents" / "openai.yaml",
+    )
+    for path in yaml_paths:
+        parsed = yaml.safe_load(path.read_text(encoding="utf-8"))
+        assert isinstance(parsed, dict)

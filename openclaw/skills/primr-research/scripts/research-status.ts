@@ -10,17 +10,24 @@
 // Type definitions matching Primr MCP types
 interface ResearchStatus {
   status: "idle" | "in_progress" | "completed" | "failed" | "cancelled";
-  job_id?: string;
-  company_name?: string;
-  company_url?: string;
-  mode?: "scrape" | "deep" | "full";
-  progress?: number;
-  current_stage?: string;
-  started_at?: string;
-  completed_at?: string;
-  error_message?: string;
+  job_id?: string | null;
+  company_name?: string | null;
+  company_url?: string | null;
+  mode?: "scrape" | "deep" | "full" | "premium" | null;
+  progress?: number | null;
+  stage_progress_percent?: number | null;
+  percent?: number | null;
+  current_stage?: string | null;
+  started_at?: string | null;
+  start_time?: string | null;
+  completed_at?: string | null;
+  completion_time?: string | null;
+  error_message?: string | null;
+  error_type?: string | null;
+  error_code?: string | null;
   possibly_stuck?: boolean;
-  artifacts?: string[];
+  artifacts?: string[] | null;
+  output_paths?: string[] | null;
 }
 
 // Output contract per design document
@@ -47,7 +54,12 @@ function buildSummary(status: ResearchStatus): string {
       return "No active research job. Ready to start new research.";
     
     case "in_progress": {
-      const progress = status.progress !== undefined ? `${status.progress}%` : "unknown";
+      const resolvedProgress =
+        status.stage_progress_percent ?? status.percent ?? status.progress;
+      const progress =
+        resolvedProgress !== undefined && resolvedProgress !== null
+          ? `${resolvedProgress}%`
+          : "unknown";
       const stage = status.current_stage || "processing";
       const company = status.company_name || "unknown company";
       return `Researching ${company}: ${progress} complete (${stage})`;
@@ -55,7 +67,7 @@ function buildSummary(status: ResearchStatus): string {
     
     case "completed": {
       const company = status.company_name || "unknown company";
-      const artifacts = status.artifacts?.length || 0;
+      const artifacts = status.output_paths?.length ?? status.artifacts?.length ?? 0;
       return `Research complete for ${company}. ${artifacts} artifact(s) generated.`;
     }
     
@@ -66,7 +78,7 @@ function buildSummary(status: ResearchStatus): string {
     }
     
     case "cancelled":
-      return status.started_at
+      return status.started_at || status.start_time
         ? "Research cancelled after starting. Charges may have accrued. Check job usage and retained artifacts."
         : "Research cancelled. Start and billing are unconfirmed. Check job usage and retained artifacts.";
     
@@ -84,12 +96,15 @@ function detectPossiblyStuck(status: ResearchStatus): string | undefined {
   }
   
   // Additional heuristic: in_progress for >60 minutes without progress update
-  if (status.status === "in_progress" && status.started_at) {
-    const startTime = new Date(status.started_at).getTime();
+  const startedAt = status.started_at || status.start_time;
+  const progressVal =
+    status.stage_progress_percent ?? status.percent ?? status.progress;
+  if (status.status === "in_progress" && startedAt) {
+    const startTime = new Date(startedAt).getTime();
     const now = Date.now();
     const elapsedMinutes = (now - startTime) / (1000 * 60);
     
-    if (elapsedMinutes > 60 && (status.progress === undefined || status.progress < 10)) {
+    if (elapsedMinutes > 60 && (progressVal === undefined || progressVal === null || progressVal < 10)) {
       return "Job has been running for over 60 minutes with minimal progress. Consider checking logs or cancelling.";
     }
   }
@@ -103,7 +118,10 @@ function detectPossiblyStuck(status: ResearchStatus): string | undefined {
 function getFailureAction(status: ResearchStatus): string | undefined {
   if (status.status !== "failed") return undefined;
   
-  const error = status.error_message?.toLowerCase() || "";
+  const error = [status.error_type, status.error_code, status.error_message]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
   
   if (/ssrf|blocked|invalid[_ ]url|denied|refus|policy|forbidden/.test(error)) {
     return "Stop. Respect the policy refusal. Do not retry or switch routes.";
@@ -150,7 +168,10 @@ function processStatus(input: string): void {
     } else if (failureAction) {
       output.action_required = failureAction;
     } else if (status.status === "completed") {
-      output.action_required = "Use primr://output/artifacts/by_job/{job_id} for this job only. Confirm the ID first if missing.";
+      const jobId = typeof status.job_id === "string" ? status.job_id.trim() : "";
+      output.action_required = jobId
+        ? `Use primr://output/artifacts/by_job/${jobId} and primr://output/usage_summary/by_job/${jobId} for this job only.`
+        : "Use primr://output/artifacts/by_job/{job_id} for this job only. Confirm the ID first if missing.";
     }
     
     // Output to stdout (valid JSON only)
