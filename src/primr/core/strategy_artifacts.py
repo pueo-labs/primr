@@ -192,18 +192,25 @@ def _compute_strategy_qa_metrics(strategy_content: str) -> dict[str, int | float
     }
 
 
-def _normalize_fast_citations(report_content: str, source_urls: list[str] | None = None) -> str:
-    """Normalize fast-mode citations to the deterministic analyzer format."""
-    report_content = _rewrite_cite_from_url_tags(report_content)
-    report_content = _normalize_informal_cite_brackets(report_content)
+_EXISTING_CITE_DEF_RE = re.compile(r"\[cite:\s*(\d+)\]\s*(https?://\S+)", re.IGNORECASE)
+_SOURCE_URL_PATTERN_RE = re.compile(r"\[Source:\s*((?:https?://)?[^\]\s]+)\s*\]", re.IGNORECASE)
+_MULTIWORD_SOURCE_RE = re.compile(r"\[Source:\s*[^\]]+\]", re.IGNORECASE)
+_BARE_CITE_RE = re.compile(r"\[cite:\s*(\d+(?:\s*,\s*\d+)*)\]", re.IGNORECASE)
+_SOURCES_HEADING_RE = re.compile(
+    r"^##\s+(Sources|Citations|References)\s*$", re.IGNORECASE | re.MULTILINE
+)
+_CITE_REF_RE = re.compile(r"\[cite:\s*([0-9,\s]+)\]", re.IGNORECASE)
 
-    existing_cite_def = re.compile(r"\[cite:\s*(\d+)\]\s*(https?://\S+)", re.IGNORECASE)
+
+def _collect_fast_citation_maps(
+    report_content: str,
+    source_urls: list[str] | None,
+) -> tuple[dict[int, str], dict[str, int], list[str], int]:
+    """Collect explicit, inline, and fallback citation mappings."""
     num_to_url: dict[int, str] = {}
-    for m in existing_cite_def.finditer(report_content):
+    for m in _EXISTING_CITE_DEF_RE.finditer(report_content):
         num_to_url[int(m.group(1))] = m.group(2).strip()
 
-    source_pattern = re.compile(r"\[Source:\s*((?:https?://)?[^\]\s]+)\s*\]", re.IGNORECASE)
-    multiword_source_pattern = re.compile(r"\[Source:\s*[^\]]+\]", re.IGNORECASE)
     urls_in_order: list[str] = []
     url_to_num: dict[str, int] = {}
     next_num = max(num_to_url.keys(), default=0) + 1
@@ -212,7 +219,7 @@ def _normalize_fast_citations(report_content: str, source_urls: list[str] | None
         url_to_num[url] = num
         urls_in_order.append(url)
 
-    for match in source_pattern.finditer(report_content):
+    for match in _SOURCE_URL_PATTERN_RE.finditer(report_content):
         raw_url = match.group(1).strip()
         url = raw_url if raw_url.startswith(("http://", "https://")) else f"https://{raw_url}"
         if url not in url_to_num:
@@ -220,69 +227,38 @@ def _normalize_fast_citations(report_content: str, source_urls: list[str] | None
             next_num += 1
             urls_in_order.append(url)
 
-    if not url_to_num and not num_to_url:
-        bare_cite_pattern = re.compile(r"\[cite:\s*(\d+(?:\s*,\s*\d+)*)\]", re.IGNORECASE)
-        if source_urls:
-            cited_nums: set[int] = set()
-            for m in bare_cite_pattern.finditer(report_content):
-                for n in re.findall(r"\d+", m.group(1)):
-                    cited_nums.add(int(n))
-            valid_nums = {n for n in cited_nums if 1 <= n <= len(source_urls)}
-            if valid_nums:
-                num_to_url = {n: source_urls[n - 1] for n in valid_nums}
-                for n in sorted(num_to_url):
-                    url_to_num[num_to_url[n]] = n
-                    urls_in_order.append(num_to_url[n])
-                next_num = max(num_to_url.keys()) + 1
-        if not url_to_num and not num_to_url:
-            bare_strip = re.compile(r"\s*\[cite:\s*\d+(?:\s*,\s*\d+)*\]", re.IGNORECASE)
-            if bare_strip.search(report_content):
-                logger.info("Stripping orphan [cite: N] refs with no backing URLs")
-                return bare_strip.sub("", report_content)
-            return report_content
+    if not url_to_num and not num_to_url and source_urls:
+        cited_nums: set[int] = set()
+        for m in _BARE_CITE_RE.finditer(report_content):
+            for n in re.findall(r"\d+", m.group(1)):
+                cited_nums.add(int(n))
+        valid_nums = {n for n in cited_nums if 1 <= n <= len(source_urls)}
+        if valid_nums:
+            num_to_url = {n: source_urls[n - 1] for n in valid_nums}
+            for n in sorted(num_to_url):
+                url_to_num[num_to_url[n]] = n
+                urls_in_order.append(num_to_url[n])
+            next_num = max(num_to_url.keys()) + 1
 
-    def _replace_source(match: re.Match[str]) -> str:
-        raw_url = match.group(1).strip()
-        url = raw_url if raw_url.startswith(("http://", "https://")) else f"https://{raw_url}"
-        num = url_to_num.get(url)
-        if num is None:
-            nonlocal next_num
-            num = next_num
-            next_num += 1
-            url_to_num[url] = num
-            urls_in_order.append(url)
-        return f"[cite: {num}]"
+    return num_to_url, url_to_num, urls_in_order, next_num
 
-    normalized = source_pattern.sub(_replace_source, report_content)
 
-    normalized = multiword_source_pattern.sub("", normalized)
-
-    sources_heading = re.compile(
-        r"^##\s+(Sources|Citations|References)\s*$", re.IGNORECASE | re.MULTILINE
-    )
+def _strip_trailing_sources_appendix(normalized: str) -> str:
+    """Drop an existing trailing Sources/Citations/References section before rebuilding it."""
     lines = normalized.splitlines()
-    heading_lines = [i for i, line in enumerate(lines) if sources_heading.match(line.strip())]
-    if heading_lines:
-        # Strip the existing sources appendix so the rebuilt one (below) replaces
-        # it, but ONLY at a sources-style heading whose tail runs to the END of
-        # the document (no later "## " section heading). That tail IS the
-        # appendix we are rebuilding. A heading with a real body section after it
-        # (e.g. a mid-document "## References") keeps everything that follows, so
-        # content past the appendix is never deleted -- while a real appendix
-        # that happens to carry a stray non-citation line (an access-date note, a
-        # titled entry) is still stripped instead of leaving a DUPLICATE
-        # "## Sources" behind the rebuilt one.
-        for idx in reversed(heading_lines):
-            tail = lines[idx + 1 :]
-            if not any(re.match(r"##\s", ln.strip()) for ln in tail):
-                normalized = "\n".join(lines[:idx]).rstrip()
-                break
+    heading_lines = [i for i, line in enumerate(lines) if _SOURCES_HEADING_RE.match(line.strip())]
+    for idx in reversed(heading_lines):
+        tail = lines[idx + 1 :]
+        if not any(re.match(r"##\s", ln.strip()) for ln in tail):
+            return "\n".join(lines[:idx]).rstrip()
+    return normalized
 
-    known = dict(num_to_url)
-    for url, num in url_to_num.items():
-        known[num] = url
 
-    cite_ref = re.compile(r"\[cite:\s*([0-9,\s]+)\]", re.IGNORECASE)
+def _clean_and_renumber_fast_citations(
+    normalized: str,
+    known: dict[int, str],
+) -> tuple[str, list[int], dict[int, int]]:
+    """Filter unknown citation IDs, track usage order, and renumber sequentially."""
     used_old_nums: list[int] = []
 
     def _clean_refs(match: re.Match[str]) -> str:
@@ -301,8 +277,7 @@ def _normalize_fast_citations(report_content: str, source_urls: list[str] | None
                 used_old_nums.append(n)
         return "[cite: " + ", ".join(str(n) for n in nums) + "]"
 
-    normalized = cite_ref.sub(_clean_refs, normalized)
-
+    cleaned = _CITE_REF_RE.sub(_clean_refs, normalized)
     remap = {old: idx + 1 for idx, old in enumerate(used_old_nums)}
 
     def _renumber_refs(match: re.Match[str]) -> str:
@@ -318,7 +293,46 @@ def _normalize_fast_citations(report_content: str, source_urls: list[str] | None
                     nums.append(new_num)
         return f"[cite: {', '.join(nums)}]" if nums else ""
 
-    normalized = cite_ref.sub(_renumber_refs, normalized)
+    renumbered = _CITE_REF_RE.sub(_renumber_refs, cleaned)
+    return renumbered, used_old_nums, remap
+
+
+def _normalize_fast_citations(report_content: str, source_urls: list[str] | None = None) -> str:
+    """Normalize fast-mode citations to the deterministic analyzer format."""
+    report_content = _rewrite_cite_from_url_tags(report_content)
+    report_content = _normalize_informal_cite_brackets(report_content)
+
+    num_to_url, url_to_num, urls_in_order, next_num = _collect_fast_citation_maps(
+        report_content, source_urls
+    )
+    if not url_to_num and not num_to_url:
+        bare_strip = re.compile(r"\s*\[cite:\s*\d+(?:\s*,\s*\d+)*\]", re.IGNORECASE)
+        if bare_strip.search(report_content):
+            logger.info("Stripping orphan [cite: N] refs with no backing URLs")
+            return bare_strip.sub("", report_content)
+        return report_content
+
+    def _replace_source(match: re.Match[str]) -> str:
+        raw_url = match.group(1).strip()
+        url = raw_url if raw_url.startswith(("http://", "https://")) else f"https://{raw_url}"
+        num = url_to_num.get(url)
+        if num is None:
+            nonlocal next_num
+            num = next_num
+            next_num += 1
+            url_to_num[url] = num
+            urls_in_order.append(url)
+        return f"[cite: {num}]"
+
+    normalized = _SOURCE_URL_PATTERN_RE.sub(_replace_source, report_content)
+    normalized = _MULTIWORD_SOURCE_RE.sub("", normalized)
+    normalized = _strip_trailing_sources_appendix(normalized)
+
+    known = dict(num_to_url)
+    for url, num in url_to_num.items():
+        known[num] = url
+
+    normalized, used_old_nums, remap = _clean_and_renumber_fast_citations(normalized, known)
 
     sources_lines = ["## Sources", ""]
     for old in used_old_nums:

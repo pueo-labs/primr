@@ -10,6 +10,7 @@ Provides multiple strategies for discovering URLs on a website:
 
 import logging
 import re
+from collections.abc import Callable
 from urllib.parse import urljoin, urlparse
 
 from .config import COMMON_PAGE_PATTERNS, SitemapConfig
@@ -252,6 +253,100 @@ PATH_LIKE_PATTERNS = [
 ]
 
 
+def _extract_traditional_anchor_links(
+    text: str,
+    add_link: Callable[[str, str, str], None],
+) -> int:
+    """Extract traditional <a href="..."> links and anchor text."""
+    href_pattern = r'<a\s[^>]*href=["\']([^"\']+)["\']'
+    full_pattern = r'<a\s[^>]*href=["\']([^"\']+)["\'][^>]*>(.*?)</a>'
+
+    hrefs_found = {
+        match.group(1).strip()
+        for match in re.finditer(href_pattern, text, re.IGNORECASE | re.DOTALL)
+    }
+
+    href_to_text: dict[str, str] = {}
+    for match in re.finditer(full_pattern, text, re.IGNORECASE | re.DOTALL):
+        href = match.group(1).strip()
+        anchor_text = re.sub(r"<[^>]+>", " ", match.group(2)).strip()
+        anchor_text = re.sub(r"\s+", " ", anchor_text)
+        if anchor_text and len(anchor_text) < 200:
+            href_to_text[href] = anchor_text
+
+    for href in hrefs_found:
+        add_link(href, href_to_text.get(href, ""), "html")
+    return len(hrefs_found)
+
+
+def _extract_spa_and_script_links(
+    text: str,
+    add_link: Callable[[str, str, str], None],
+) -> None:
+    """Extract Angular, Vue, React, data-attribute, JS path, onclick, and non-anchor links."""
+    angular_patterns = (
+        r'ng-href=["\']([^"\']+)["\']',
+        r'routerLink=["\']([^"\']+)["\']',
+        r'\[routerLink\]=["\']([^"\']+)["\']',
+        r'\[routerLink\]=["\']\[([^\]]+)\]["\']',
+    )
+    for pattern in angular_patterns:
+        for match in re.finditer(pattern, text, re.IGNORECASE):
+            href = match.group(1).strip()
+            if href.startswith(("'", "/")):
+                add_link(href.strip("'\""), "", "angular")
+
+    vue_patterns = (
+        r':href=["\']([^"\']+)["\']',
+        r':to=["\']([^"\']+)["\']',
+        r'<router-link[^>]*to=["\']([^"\']+)["\']',
+        r'<nuxt-link[^>]*to=["\']([^"\']+)["\']',
+    )
+    for pattern in vue_patterns:
+        for match in re.finditer(pattern, text, re.IGNORECASE):
+            href = match.group(1).strip()
+            if not href.startswith("{"):
+                add_link(href, "", "vue")
+
+    react_patterns = (
+        r'<Link[^>]*to=["\']([^"\']+)["\']',
+        r'<NavLink[^>]*to=["\']([^"\']+)["\']',
+    )
+    for pattern in react_patterns:
+        for match in re.finditer(pattern, text, re.IGNORECASE):
+            add_link(match.group(1).strip(), "", "react")
+
+    data_patterns = (
+        r'data-href=["\']([^"\']+)["\']',
+        r'data-url=["\']([^"\']+)["\']',
+        r'data-link=["\']([^"\']+)["\']',
+        r'data-path=["\']([^"\']+)["\']',
+        r'data-navigate=["\']([^"\']+)["\']',
+    )
+    for pattern in data_patterns:
+        for match in re.finditer(pattern, text, re.IGNORECASE):
+            add_link(match.group(1).strip(), "", "data-attr")
+
+    js_path_pattern = r'["\'](/[a-zA-Z][a-zA-Z0-9-]*(?:/[a-zA-Z0-9-]+)*/?)["\']'
+    skip_markers = (".js", ".css", ".json", ".xml", ".svg", ".ico", "/api/", "/_", "/static/")
+    for match in re.finditer(js_path_pattern, text):
+        path = match.group(1).strip()
+        if len(path) >= 3 and not any(ext in path.lower() for ext in skip_markers):
+            add_link(path, "", "js-path")
+
+    onclick_patterns = (
+        r'onclick=["\'][^"\']*(?:location\.href|window\.location|navigate)\s*[=\(]\s*["\']([^"\']+)["\']',
+        r'ng-click=["\'][^"\']*(?:go|navigate|route)\s*\(\s*["\']([^"\']+)["\']',
+    )
+    for pattern in onclick_patterns:
+        for match in re.finditer(pattern, text, re.IGNORECASE):
+            add_link(match.group(1).strip(), "", "onclick")
+
+    non_anchor_href = r'<(?!a\s)[^>]+href=["\']([^"\']+)["\']'
+    for match in re.finditer(non_anchor_href, text, re.IGNORECASE):
+        add_link(match.group(1).strip(), "", "non-anchor")
+
+
 def extract_links_from_html(
     html_content: bytes,
     base_url: str,
@@ -284,7 +379,7 @@ def extract_links_from_html(
         logger.warning("HTML decode failed in extract_links_from_html: %s", e)
         return []
 
-    links = []
+    links: list[DiscoveredLink] = []
     seen_urls: set[str] = set()
 
     def add_link(href: str, anchor_text: str = "", source_type: str = "html") -> None:
@@ -337,127 +432,11 @@ def extract_links_from_html(
             )
         )
 
-    # ==========================================================================
-    # 1. Traditional <a href="..."> links
-    # ==========================================================================
-    href_pattern = r'<a\s[^>]*href=["\']([^"\']+)["\']'
-    full_pattern = r'<a\s[^>]*href=["\']([^"\']+)["\'][^>]*>(.*?)</a>'
-
-    # Extract hrefs
-    hrefs_found = set()
-    for match in re.finditer(href_pattern, text, re.IGNORECASE | re.DOTALL):
-        hrefs_found.add(match.group(1).strip())
-
-    # Try to get anchor text
-    href_to_text = {}
-    for match in re.finditer(full_pattern, text, re.IGNORECASE | re.DOTALL):
-        href = match.group(1).strip()
-        anchor_text = re.sub(r"<[^>]+>", " ", match.group(2)).strip()
-        anchor_text = re.sub(r"\s+", " ", anchor_text)
-        if anchor_text and len(anchor_text) < 200:
-            href_to_text[href] = anchor_text
-
-    for href in hrefs_found:
-        add_link(href, href_to_text.get(href, ""), "html")
-
-    # ==========================================================================
-    # 2. Angular links: ng-href, routerLink, [routerLink]
-    # ==========================================================================
-    angular_patterns = [
-        r'ng-href=["\']([^"\']+)["\']',
-        r'routerLink=["\']([^"\']+)["\']',
-        r'\[routerLink\]=["\']([^"\']+)["\']',
-        r'\[routerLink\]=["\']\[([^\]]+)\]["\']',  # [routerLink]="['/path']"
-    ]
-    for pattern in angular_patterns:
-        for match in re.finditer(pattern, text, re.IGNORECASE):
-            href = match.group(1).strip()
-            # Handle array syntax: ['/path', 'subpath'] -> /path/subpath
-            if href.startswith(("'", "/")):
-                href = href.strip("'\"")
-                add_link(href, "", "angular")
-
-    # ==========================================================================
-    # 3. Vue links: :href, :to, router-link, nuxt-link
-    # ==========================================================================
-    vue_patterns = [
-        r':href=["\']([^"\']+)["\']',
-        r':to=["\']([^"\']+)["\']',
-        r'<router-link[^>]*to=["\']([^"\']+)["\']',
-        r'<nuxt-link[^>]*to=["\']([^"\']+)["\']',
-    ]
-    for pattern in vue_patterns:
-        for match in re.finditer(pattern, text, re.IGNORECASE):
-            href = match.group(1).strip()
-            if not href.startswith("{"):  # Skip object bindings
-                add_link(href, "", "vue")
-
-    # ==========================================================================
-    # 4. React Router: to= attribute (on Link components)
-    # ==========================================================================
-    react_patterns = [
-        r'<Link[^>]*to=["\']([^"\']+)["\']',
-        r'<NavLink[^>]*to=["\']([^"\']+)["\']',
-    ]
-    for pattern in react_patterns:
-        for match in re.finditer(pattern, text, re.IGNORECASE):
-            add_link(match.group(1).strip(), "", "react")
-
-    # ==========================================================================
-    # 5. Generic data attributes: data-href, data-url, data-link, data-path
-    # ==========================================================================
-    data_patterns = [
-        r'data-href=["\']([^"\']+)["\']',
-        r'data-url=["\']([^"\']+)["\']',
-        r'data-link=["\']([^"\']+)["\']',
-        r'data-path=["\']([^"\']+)["\']',
-        r'data-navigate=["\']([^"\']+)["\']',
-    ]
-    for pattern in data_patterns:
-        for match in re.finditer(pattern, text, re.IGNORECASE):
-            add_link(match.group(1).strip(), "", "data-attr")
-
-    # ==========================================================================
-    # 6. JavaScript path strings (common in SPAs)
-    # Look for quoted strings that look like internal paths
-    # ==========================================================================
-    # Match strings like '/about', '/products/cloud', '/company/leadership'
-    # Be conservative - only match clean path patterns
-    js_path_pattern = r'["\'](/[a-zA-Z][a-zA-Z0-9-]*(?:/[a-zA-Z0-9-]+)*/?)["\']'
-
-    for match in re.finditer(js_path_pattern, text):
-        path = match.group(1).strip()
-        # Skip if it looks like a file path or API endpoint
-        if any(
-            ext in path.lower()
-            for ext in [".js", ".css", ".json", ".xml", ".svg", ".ico", "/api/", "/_", "/static/"]
-        ):
-            continue
-        # Skip very short paths (likely not navigation)
-        if len(path) < 3:
-            continue
-        add_link(path, "", "js-path")
-
-    # ==========================================================================
-    # 7. onclick/ng-click handlers with navigation (best effort)
-    # ==========================================================================
-    onclick_patterns = [
-        r'onclick=["\'][^"\']*(?:location\.href|window\.location|navigate)\s*[=\(]\s*["\']([^"\']+)["\']',
-        r'ng-click=["\'][^"\']*(?:go|navigate|route)\s*\(\s*["\']([^"\']+)["\']',
-    ]
-    for pattern in onclick_patterns:
-        for match in re.finditer(pattern, text, re.IGNORECASE):
-            add_link(match.group(1).strip(), "", "onclick")
-
-    # ==========================================================================
-    # 8. href on non-anchor elements (buttons, divs with href)
-    # ==========================================================================
-    non_anchor_href = r'<(?!a\s)[^>]+href=["\']([^"\']+)["\']'
-    for match in re.finditer(non_anchor_href, text, re.IGNORECASE):
-        add_link(match.group(1).strip(), "", "non-anchor")
+    traditional_count = _extract_traditional_anchor_links(text, add_link)
+    _extract_spa_and_script_links(text, add_link)
 
     logger.debug(
-        f"Extracted {len(links)} links from HTML ({len(hrefs_found)} traditional, {len(links) - len(hrefs_found)} from JS/SPA patterns)"
+        f"Extracted {len(links)} links from HTML ({traditional_count} traditional, {len(links) - traditional_count} from JS/SPA patterns)"
     )
 
     return links

@@ -7,6 +7,7 @@ Pure function module with no side effects or I/O.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import TYPE_CHECKING
 
 from primr.utils.url_helpers import normalized_hostname
@@ -214,6 +215,102 @@ def _stack_coverage_lines(info: TenantInfo) -> list[str]:
     return lines
 
 
+def _format_ai_productivity_section(slugs: Collection[str]) -> list[str]:
+    """Format AI and productivity posture section lines when signals are present."""
+    detected_ai = [s for s in slugs if s in AI_PROVIDER_SLUGS]
+    m365_detected = "microsoft365" in slugs
+    gws_detected = "google-workspace" in slugs
+    if not (detected_ai or m365_detected or gws_detected):
+        return []
+
+    lines = ["--- AI & Productivity Posture ---"]
+    if m365_detected:
+        lines.append(
+            "  Microsoft 365 domain configuration detected. Treat Microsoft as a likely "
+            "productivity ecosystem to validate. Evaluate Microsoft 365 Copilot and "
+            "adjacent Microsoft services for integration fit, while comparing credible "
+            "alternatives and avoiding assumptions about licenses or active use."
+        )
+    if gws_detected:
+        lines.append(
+            "  Google Workspace domain configuration detected. Treat Google as a likely "
+            "productivity ecosystem to validate. Evaluate Gemini for Workspace and "
+            "adjacent Google services for integration fit, while comparing credible "
+            "alternatives and avoiding assumptions about licenses or active use."
+        )
+    if detected_ai:
+        ai_list = [AI_PROVIDER_SLUGS[s] for s in detected_ai]
+        lines.append(
+            f"  AI provider or product indicators detected: {', '.join(ai_list)}. "
+            "These may reflect domain verification, evaluation, integration, or active use. "
+            "Validate scope and ownership before treating them as deployed capabilities. "
+            "The strategy must address the AI providers the company already touches, "
+            "including how they coexist with any recommended platform."
+        )
+    lines.append("")
+    return lines
+
+
+def _format_infrastructure_section(info: TenantInfo) -> list[str]:
+    """Format cloud infrastructure detection and insight lines."""
+    infra_insights = [
+        i
+        for i in info.insights
+        if i.startswith("Infrastructure:") or "cloud" in i.lower() or "DNS:" in i
+    ]
+    if not (infra_insights or info.slugs):
+        return []
+
+    lines = [f"--- {SECTION_INFRASTRUCTURE} ---"]
+    detected_azure = [s for s in info.slugs if s in AZURE_SLUGS]
+    detected_aws = [s for s in info.slugs if s in AWS_SLUGS]
+    detected_gcp = [s for s in info.slugs if s in GCP_SLUGS]
+    if detected_azure:
+        lines.append(f"  Azure infrastructure detected: {', '.join(detected_azure)}")
+    if detected_aws:
+        lines.append(f"  AWS infrastructure detected: {', '.join(detected_aws)}")
+    if detected_gcp:
+        lines.append(f"  GCP infrastructure detected: {', '.join(detected_gcp)}")
+    multi_cloud = [
+        name
+        for name, present in (
+            ("Azure", detected_azure),
+            ("AWS", detected_aws),
+            ("GCP", detected_gcp),
+        )
+        if present
+    ]
+    if len(multi_cloud) > 1:
+        lines.append(
+            f"  Multiple public-cloud infrastructure signals observed: {', '.join(multi_cloud)}. "
+            "Evaluate an integrated multicloud or hybrid posture, but do not infer that "
+            "all workloads or control planes actively use every one."
+        )
+    for insight in infra_insights:
+        lines.append(f"  - {insight}")
+    lines.append("")
+    return lines
+
+
+def _append_slug_stack_section(
+    sections: list[str],
+    *,
+    heading: str,
+    preamble: str,
+    slugs: Collection[str],
+    allowed: set[str] | frozenset[str],
+) -> None:
+    """Append a domain stack section when any slug matches ``allowed``."""
+    detected = [s for s in slugs if s in allowed]
+    if not detected:
+        return
+    sections.append(f"--- {heading} ---")
+    sections.append(preamble)
+    for slug in sorted(detected):
+        sections.append(f"  - {slug}")
+    sections.append("")
+
+
 def format_recon_context(info: TenantInfo) -> str:
     """Format TenantInfo into a structured text block for strategy prompts.
 
@@ -264,36 +361,7 @@ def format_recon_context(info: TenantInfo) -> str:
         sections.append("")
 
     # AI and productivity intelligence is the key strategic signal.
-    detected_ai = [s for s in info.slugs if s in AI_PROVIDER_SLUGS]
-    m365_detected = "microsoft365" in info.slugs
-    gws_detected = "google-workspace" in info.slugs
-
-    if detected_ai or m365_detected or gws_detected:
-        sections.append("--- AI & Productivity Posture ---")
-        if m365_detected:
-            sections.append(
-                "  Microsoft 365 domain configuration detected. Treat Microsoft as a likely "
-                "productivity ecosystem to validate. Evaluate Microsoft 365 Copilot and "
-                "adjacent Microsoft services for integration fit, while comparing credible "
-                "alternatives and avoiding assumptions about licenses or active use."
-            )
-        if gws_detected:
-            sections.append(
-                "  Google Workspace domain configuration detected. Treat Google as a likely "
-                "productivity ecosystem to validate. Evaluate Gemini for Workspace and "
-                "adjacent Google services for integration fit, while comparing credible "
-                "alternatives and avoiding assumptions about licenses or active use."
-            )
-        if detected_ai:
-            ai_list = [AI_PROVIDER_SLUGS[s] for s in detected_ai]
-            sections.append(
-                f"  AI provider or product indicators detected: {', '.join(ai_list)}. "
-                "These may reflect domain verification, evaluation, integration, or active use. "
-                "Validate scope and ownership before treating them as deployed capabilities. "
-                "The strategy must address the AI providers the company already touches, "
-                "including how they coexist with any recommended platform."
-            )
-        sections.append("")
+    sections.extend(_format_ai_productivity_section(info.slugs))
 
     # Signal intelligence for strategic patterns.
     signal_insights = [i for i in info.insights if ":" in i and not i.startswith("Email security")]
@@ -338,101 +406,67 @@ def format_recon_context(info: TenantInfo) -> str:
         sections.append("")
 
     # Infrastructure with strategic interpretation.
-    infra_insights = [
-        i
-        for i in info.insights
-        if i.startswith("Infrastructure:") or "cloud" in i.lower() or "DNS:" in i
-    ]
-    if infra_insights or info.slugs:
-        sections.append(f"--- {SECTION_INFRASTRUCTURE} ---")
-        # Interpret cloud platform from slugs
-        detected_azure = [s for s in info.slugs if s in AZURE_SLUGS]
-        detected_aws = [s for s in info.slugs if s in AWS_SLUGS]
-        detected_gcp = [s for s in info.slugs if s in GCP_SLUGS]
-        if detected_azure:
-            sections.append(f"  Azure infrastructure detected: {', '.join(detected_azure)}")
-        if detected_aws:
-            sections.append(f"  AWS infrastructure detected: {', '.join(detected_aws)}")
-        if detected_gcp:
-            sections.append(f"  GCP infrastructure detected: {', '.join(detected_gcp)}")
-        multi_cloud = [
-            name
-            for name, present in (
-                ("Azure", detected_azure),
-                ("AWS", detected_aws),
-                ("GCP", detected_gcp),
-            )
-            if present
-        ]
-        if len(multi_cloud) > 1:
-            sections.append(
-                f"  Multiple public-cloud infrastructure signals observed: {', '.join(multi_cloud)}. "
-                "Evaluate an integrated multicloud or hybrid posture, but do not infer that "
-                "all workloads or control planes actively use every one."
-            )
-        for insight in infra_insights:
-            sections.append(f"  - {insight}")
-        sections.append("")
+    sections.extend(_format_infrastructure_section(info))
 
     # Security stack summary for security strategy
-    detected_security = [s for s in info.slugs if s in SECURITY_SLUGS]
-    if detected_security:
-        sections.append("--- Security Stack ---")
-        sections.append(
+    _append_slug_stack_section(
+        sections,
+        heading="Security Stack",
+        preamble=(
             "These security service indicators were detected via DNS. Use them as "
             "integration clues, not as a standalone measure of security maturity."
-        )
-        for slug in sorted(detected_security):
-            sections.append(f"  - {slug}")
-        sections.append("")
+        ),
+        slugs=info.slugs,
+        allowed=SECURITY_SLUGS,
+    )
 
     # Data & analytics for data fabric strategy
-    detected_data = [s for s in info.slugs if s in DATA_SLUGS]
-    if detected_data:
-        sections.append("--- Data & Analytics Stack ---")
-        sections.append(
+    _append_slug_stack_section(
+        sections,
+        heading="Data & Analytics Stack",
+        preamble=(
             "These data and observability service indicators were detected. Validate "
             "their scope before using them to assess data maturity or architecture."
-        )
-        for slug in sorted(detected_data):
-            sections.append(f"  - {slug}")
-        sections.append("")
+        ),
+        slugs=info.slugs,
+        allowed=DATA_SLUGS,
+    )
 
     # CRM & GTM for CX strategy
-    detected_crm = [s for s in info.slugs if s in CRM_SLUGS]
-    if detected_crm:
-        sections.append("--- CRM & Go-to-Market Stack ---")
-        sections.append(
+    _append_slug_stack_section(
+        sections,
+        heading="CRM & Go-to-Market Stack",
+        preamble=(
             "These CRM and sales or marketing service indicators were detected. Validate "
             "their active scope before drawing conclusions about the go-to-market model."
-        )
-        for slug in sorted(detected_crm):
-            sections.append(f"  - {slug}")
-        sections.append("")
+        ),
+        slugs=info.slugs,
+        allowed=CRM_SLUGS,
+    )
 
     # HR & Operations
-    detected_hr = [s for s in info.slugs if s in HR_SLUGS]
-    if detected_hr:
-        sections.append("--- HR & Operations Stack ---")
-        sections.append(
+    _append_slug_stack_section(
+        sections,
+        heading="HR & Operations Stack",
+        preamble=(
             "These HR and operations service indicators were detected. Validate active "
             "use and ownership before drawing workforce-management conclusions."
-        )
-        for slug in sorted(detected_hr):
-            sections.append(f"  - {slug}")
-        sections.append("")
+        ),
+        slugs=info.slugs,
+        allowed=HR_SLUGS,
+    )
 
     # File Sharing & Collaboration
-    detected_file = [s for s in info.slugs if s in FILE_SLUGS]
-    if detected_file:
-        sections.append("--- File Sharing & Collaboration ---")
-        sections.append(
+    _append_slug_stack_section(
+        sections,
+        heading="File Sharing & Collaboration",
+        preamble=(
             "These file sharing platforms were detected. Multiple platforms may "
             "reflect intentional segmentation, migration, overlap, or dormant configuration. "
             "Treat the explanation as a question to validate."
-        )
-        for slug in sorted(detected_file):
-            sections.append(f"  - {slug}")
-        sections.append("")
+        ),
+        slugs=info.slugs,
+        allowed=FILE_SLUGS,
+    )
 
     return "\n".join(sections)
