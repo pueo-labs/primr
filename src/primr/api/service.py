@@ -15,6 +15,7 @@ import hmac
 import secrets
 import threading
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
@@ -51,7 +52,11 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     - Permissions-Policy: Restricts browser features
     """
 
-    async def dispatch(self, request: Request, call_next):
+    async def dispatch(
+        self,
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
         response = await call_next(request)
 
         # Prevent MIME type sniffing
@@ -91,7 +96,11 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
     - Request state (for logging)
     """
 
-    async def dispatch(self, request: Request, call_next):
+    async def dispatch(
+        self,
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
         import re
 
         # Accept safe caller-supplied request IDs only; reject CR/LF or
@@ -232,7 +241,7 @@ class JobManager:
         status = manager.get_status(job_id)
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the job manager."""
         self._jobs: dict[str, ResearchJob] = {}
         self._lock = threading.Lock()
@@ -445,7 +454,7 @@ def create_app(
 
         return x_api_key
 
-    def _require_scope(required_scope: str):
+    def _require_scope(required_scope: str) -> Callable[..., Awaitable[str]]:
         async def _check_scope(api_key: str = Depends(verify_key)) -> str:
             if not get_auth().has_scope(api_key, required_scope):
                 raise HTTPException(
@@ -460,7 +469,7 @@ def create_app(
     require_write = _require_scope("write")
 
     @app.get("/health", response_model=HealthResponse)
-    async def health_check():
+    async def health_check() -> HealthResponse:
         """Health check endpoint."""
         stats = app.state.job_manager.get_stats()
         return HealthResponse(

@@ -62,7 +62,7 @@ uv run --no-sync primr --version
 uv run --no-sync pytest tests/test_architecture.py -q
 uv run --no-sync ruff check src/primr/
 uv run --no-sync ruff format --check src/ tests/
-uv run --no-sync mypy src/primr/ --ignore-missing-imports --disable-error-code=import-untyped --exclude 'src/primr/api/'
+uv run --no-sync mypy src/primr/ --ignore-missing-imports --disable-error-code=import-untyped
 uv run --no-sync zensical build --strict
 uv run --no-sync bandit -r src/primr -c .bandit --severity-level medium --confidence-level medium -q
 uv run --no-sync pip-audit

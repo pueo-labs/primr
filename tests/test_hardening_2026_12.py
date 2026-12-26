@@ -420,12 +420,12 @@ class TestSecurityHardening:
     def test_tenancy_workspace_rejects_traversal(self, tmp_path):
         from primr.api.tenancy import TenantManager
 
-        mgr = TenantManager(db_path=str(tmp_path / "tenants.db"))
-        for bad_id in ("../escape", "a/b", "..", ".hidden", "tenant;rm"):
-            with pytest.raises(ValueError, match="Invalid tenant_id"):
-                mgr.get_workspace_path(bad_id, base_path=str(tmp_path / "workspaces"))
-        ok = mgr.get_workspace_path("acme_tenant-1", base_path=str(tmp_path / "workspaces"))
-        assert ok.resolve().is_relative_to((tmp_path / "workspaces").resolve())
+        with TenantManager(db_path=str(tmp_path / "tenants.db")) as mgr:
+            for bad_id in ("../escape", "a/b", "..", ".hidden", "tenant;rm"):
+                with pytest.raises(ValueError, match="Invalid tenant_id"):
+                    mgr.get_workspace_path(bad_id, base_path=str(tmp_path / "workspaces"))
+            ok = mgr.get_workspace_path("acme_tenant-1", base_path=str(tmp_path / "workspaces"))
+            assert ok.resolve().is_relative_to((tmp_path / "workspaces").resolve())
 
     def test_api_service_enforces_scopes_and_hashes_owner_key(self):
         from fastapi.testclient import TestClient

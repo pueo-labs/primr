@@ -71,7 +71,7 @@ class APIKeyAuth:
         new_key = auth.rotate_key(key, grace_hours=24)
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the auth manager."""
         self._keys: dict[str, APIKeyInfo] = {}
         self._lock = threading.Lock()

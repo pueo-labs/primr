@@ -144,11 +144,11 @@ jobs:
 
       - name: Type check
         if: matrix.python-version == '3.15'
-        run: uv run --no-sync mypy src/primr/ --ignore-missing-imports --disable-error-code=import-untyped --exclude 'src/primr/api/'
+        run: uv run --no-sync mypy src/primr/ --ignore-missing-imports --disable-error-code=import-untyped
 
       - name: Type check maintained Python floor
         if: matrix.python-version == '3.11'
-        run: uv run --no-sync mypy src/primr/ --python-version 3.11 --ignore-missing-imports --disable-error-code=import-untyped --exclude 'src/primr/api/'
+        run: uv run --no-sync mypy src/primr/ --python-version 3.11 --ignore-missing-imports --disable-error-code=import-untyped
 
       - name: Build documentation strictly
         if: matrix.python-version == '3.15'

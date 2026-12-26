@@ -198,7 +198,7 @@ uv run --no-sync ruff check src/primr/
 uv run --no-sync ruff format --check src/primr/ tests/
 
 # Type checking
-uv run --no-sync mypy src/primr/ --ignore-missing-imports --disable-error-code=import-untyped --exclude "src/primr/api/"
+uv run --no-sync mypy src/primr/ --ignore-missing-imports --disable-error-code=import-untyped
 
 # Tests and branch coverage
 uv run --no-sync pytest tests/ --ignore=tests/manual -x --tb=short -q -k "not test_wait_times_out_when_no_change" -m "not integration" --cov=src/primr --cov-branch --cov-fail-under=81

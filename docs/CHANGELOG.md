@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Close remaining auxiliary confidential-provider HTTP/TLS bypasses (`#452`):
+  add `create_provider_httpx_client` and `provider_aux_egress` in
+  `src/primr/utils/pq_transport.py`, and route `primr init` key probes
+  (`src/primr/core/cli_init.py`), `OpenRouterProvider.validate_credentials`
+  (`src/primr/ai/providers/openrouter.py`), and remote icon generation
+  (`src/primr/skill_pack/image_generation.py`) through the PQ-enforcing and
+  redirect-disabled (`follow_redirects=False`) provider transport helpers.
+
 ### Added
 
 - Advance `#287`, `#301`, and `#302` zero-spend foundations: add
@@ -50,6 +60,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Remove `--exclude 'src/primr/api/'` from CI and developer `mypy` checks so all
+  541 `src/primr/` modules are type-checked on Python 3.11 and 3.15, enforce
+  zero CI `mypy --exclude` regressions in `tests/test_architecture.py`, grow
+  `mypy.ini`'s strict annotation allowlist to include `primr.api.*`,
+  `primr.utils.pq_transport`, and recent MCP/core/data modules, and add context
+  manager cleanup (`__enter__`/`__exit__`) to `TenantManager` to eliminate the
+  unclosed SQLite `ResourceWarning` during tests.
 - Upgrade `fastapi` (`0.168.4` to `0.168.5`) in `uv.lock`, regenerate
   `deploy/runtime-requirements.lock`, and exclude pipe-table syntax (`|...|`)
   from the plain-text generator precondition in

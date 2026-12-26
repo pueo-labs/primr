@@ -225,6 +225,14 @@ class TenantManager:
         """Get a database connection."""
         return self._persistent_conn
 
+    def __enter__(self) -> TenantManager:
+        """Enter context manager and return this TenantManager."""
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        """Close the persistent database connection on context exit."""
+        self.close()
+
     def close(self) -> None:
         """Close the database connection."""
         if self._persistent_conn is not None:

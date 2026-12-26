@@ -8,13 +8,15 @@ This module provides:
 - Cost tracking
 """
 
+from __future__ import annotations
+
 import threading
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 from primr.utils.logging_config import get_logger
 
@@ -59,7 +61,7 @@ class Histogram:
     count: int = 0
     labels: dict[str, str] = field(default_factory=dict)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if not self.buckets:
             # Default buckets for response times (seconds)
             self.buckets = [
@@ -104,7 +106,7 @@ class MetricsCollector:
         output = metrics.export_prometheus()
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the metrics collector."""
         self._counters: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
         self._gauges: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
@@ -336,7 +338,7 @@ class RequestMetrics:
         method: str,
         path: str,
         status_code: int = 200,
-    ) -> "_RequestTracker":
+    ) -> _RequestTracker:
         """
         Context manager for tracking request metrics.
 
@@ -387,18 +389,18 @@ class _RequestTracker:
         method: str,
         path: str,
         status_code: int,
-    ):
+    ) -> None:
         self._collector = collector
         self._method = method
         self._path = path
         self._status_code = status_code
         self._start_time: float = 0
 
-    def __enter__(self):
+    def __enter__(self) -> _RequestTracker:
         self._start_time = time.perf_counter()
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb):
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> Literal[False]:
         duration = time.perf_counter() - self._start_time
 
         labels = {
