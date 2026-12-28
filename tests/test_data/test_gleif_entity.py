@@ -244,3 +244,44 @@ def test_gleif_http_error_and_injection_sanitization() -> None:
     assert "|" not in (sanitized.legal_name or "")
     assert "\n" not in (sanitized.legal_name or "")
     assert render_corporate_structure_block(CorporateStructureResult(status="not_applicable")) == ""
+
+
+def test_wikidata_maxlag_retries_once_without_maxlag() -> None:
+    wikidata_calls: list[dict[str, Any]] = []
+
+    def _laggy_wikidata(url: str, **kwargs: Any) -> tuple[int | None, bytes | None, str | None]:
+        params = dict(kwargs.get("params") or {})
+        if url == WIKIDATA_API and params.get("action") == "wbgetentities":
+            wikidata_calls.append(params)
+            if "maxlag" in params:
+                err = {"error": {"code": "maxlag", "info": "Waiting for wdqs: 5.5s lagged"}}
+                return 200, json.dumps(err).encode(), url
+        return _gleif_http_get(url, **kwargs)
+
+    result = collect_corporate_structure(
+        "Acme Corp", "https://acme.example", http_get=_laggy_wikidata
+    )
+    assert result.status == "captured"
+    assert result.lei == TEST_LEI
+    assert len(wikidata_calls) == 2
+    assert wikidata_calls[0].get("maxlag") == 5
+    assert "maxlag" not in wikidata_calls[1]
+
+
+def test_wikidata_maxlag_fails_closed_after_single_retry() -> None:
+    wikidata_calls = 0
+
+    def _always_laggy(url: str, **kwargs: Any) -> tuple[int | None, bytes | None, str | None]:
+        nonlocal wikidata_calls
+        params = dict(kwargs.get("params") or {})
+        if url == WIKIDATA_API and params.get("action") == "wbgetentities":
+            wikidata_calls += 1
+            err = {"error": {"code": "maxlag", "info": "Still lagged"}}
+            return 200, json.dumps(err).encode(), url
+        return _gleif_http_get(url, **kwargs)
+
+    result = collect_corporate_structure(
+        "Acme Corp", "https://acme.example", http_get=_always_laggy
+    )
+    assert result.status == "not_applicable"
+    assert wikidata_calls == 2
