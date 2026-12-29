@@ -34,6 +34,10 @@ STRICT_PQ_HYBRID_GROUPS: tuple[str, ...] = (
     "SecP384r1MLKEM1024",
 )
 
+# NSA CNSA 2.0 hybrid TLS 1.3 group (ML-KEM-1024 + P-384). Kept distinct from
+# commercial internet RFC 10024 X25519MLKEM768 so diagnostics never conflate tiers.
+CNSA2_HYBRID_GROUPS: tuple[str, ...] = ("SecP384r1MLKEM1024",)
+
 _PQ_HYBRID_GROUP_CANONICAL: frozenset[str] = frozenset(
     {
         "x25519mlkem768",
@@ -41,6 +45,13 @@ _PQ_HYBRID_GROUP_CANONICAL: frozenset[str] = frozenset(
         "secp384r1mlkem1024",
         "x25519_mlkem768",
         "p256_mlkem768",
+        "p384_mlkem1024",
+    }
+)
+
+_CNSA2_HYBRID_GROUP_CANONICAL: frozenset[str] = frozenset(
+    {
+        "secp384r1mlkem1024",
         "p384_mlkem1024",
     }
 )
@@ -80,9 +91,11 @@ class RuntimeTLSCapabilities:
     default_pq_hybrid_groups: tuple[str, ...]
     pq_enforcement_supported: bool
     active_provider_policy: PQTransportPolicy
+    cnsa2_hybrid_group_available: bool = False
     tls_hybrid_establishes_pq_cert_auth: bool = False
     hmac_jwt_is_pq_auth: bool = False
     release_attestation_is_pq_auth: bool = False
+    fips_validated: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serializable, secret-free transport posture summary."""
@@ -97,9 +110,11 @@ class RuntimeTLSCapabilities:
             "default_pq_hybrid_groups": list(self.default_pq_hybrid_groups),
             "pq_enforcement_supported": self.pq_enforcement_supported,
             "active_provider_policy": self.active_provider_policy.value,
+            "cnsa2_hybrid_group_available": self.cnsa2_hybrid_group_available,
             "tls_hybrid_establishes_pq_cert_auth": self.tls_hybrid_establishes_pq_cert_auth,
             "hmac_jwt_is_pq_auth": self.hmac_jwt_is_pq_auth,
             "release_attestation_is_pq_auth": self.release_attestation_is_pq_auth,
+            "fips_validated": self.fips_validated,
         }
 
 
@@ -111,6 +126,7 @@ class TLSHandshakeObservation:
     negotiated_group: str | None
     is_pq_hybrid: bool
     policy: PQTransportPolicy
+    is_cnsa2_hybrid: bool = False
 
 
 @dataclass(frozen=True)
@@ -304,6 +320,13 @@ def is_pq_hybrid_group(group_name: str | None) -> bool:
     return _normalize_group_token(group_name) in _PQ_HYBRID_GROUP_CANONICAL
 
 
+def is_cnsa2_hybrid_group(group_name: str | None) -> bool:
+    """Return True when ``group_name`` identifies CNSA 2.0 SecP384r1MLKEM1024."""
+    if not group_name or not isinstance(group_name, str):
+        return False
+    return _normalize_group_token(group_name) in _CNSA2_HYBRID_GROUP_CANONICAL
+
+
 def get_provider_tls_policy() -> PQTransportPolicy:
     """Parse ``PRIMR_PROVIDER_TLS_PROFILE`` (defaults to ``default``)."""
     raw = os.environ.get(PROVIDER_TLS_PROFILE_ENV, "").strip().lower()
@@ -380,6 +403,7 @@ def inspect_runtime_tls_capabilities(
         default_pq_hybrid_groups=pq_groups,
         pq_enforcement_supported=enforcement_supported,
         active_provider_policy=active_policy,
+        cnsa2_hybrid_group_available=any(is_cnsa2_hybrid_group(g) for g in pq_groups),
     )
 
 
@@ -469,8 +493,13 @@ def verify_negotiated_tls_group(
     group_fn = getattr(ssl_object, "group", None)
     negotiated_group = group_fn() if callable(group_fn) else None
     pq_hybrid = is_pq_hybrid_group(negotiated_group)
+    cnsa2_hybrid = is_cnsa2_hybrid_group(negotiated_group)
 
     if policy is PQTransportPolicy.STRICT_PQ:
+        if tls_version != "TLSv1.3":
+            raise PQTransportPolicyError(
+                f"strict-pq provider TLS requires TLSv1.3, got {tls_version or 'unknown'}"
+            )
         if not negotiated_group:
             raise PQTransportPolicyError(
                 "strict-pq provider TLS failed closed: runtime did not report "
@@ -487,6 +516,7 @@ def verify_negotiated_tls_group(
         negotiated_group=str(negotiated_group) if negotiated_group else None,
         is_pq_hybrid=pq_hybrid,
         policy=policy,
+        is_cnsa2_hybrid=cnsa2_hybrid,
     )
 
 
