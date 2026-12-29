@@ -4,8 +4,8 @@ description: "Assess and improve Primr output quality. Use when the user asks to
 metadata:
   version: "1.1.0"
   mcp-server: primr
-  tools: "run_qa generate_strategy"
-  resources: "primr://output/latest primr://strategies/available"
+  tools: "run_qa estimate_strategy generate_strategy"
+  resources: "primr://output/qa_summary/by_job/{job_id} primr://output/latest primr://strategies/available"
 ---
 
 
@@ -26,13 +26,13 @@ Use this skill after research or strategy generation to evaluate output quality 
 
 
 
-1. Read `primr://output/latest` when the user does not specify a path.
+1. Read `primr://output/qa_summary/by_job/{job_id}` first when a job ID is known, or `primr://output/latest` when the user does not specify a path.
 
-2. Run `run_qa` on the concrete report path.
+2. Note that `run_qa` may incur real API cost depending on the configured QA path; obtain explicit user approval before running `run_qa` on the concrete report path.
 
 3. Summarize the weakest sections first.
 
-4. If the user wants a different deliverable rather than a rewrite, read `primr://strategies/available`, call `estimate_strategy`, and get approval before `generate_strategy`.
+4. If the user wants a different deliverable rather than a rewrite, read `primr://strategies/available`, call `estimate_strategy`, get explicit user approval, and pass both `max_estimated_cost_usd` and `approval_token` to `generate_strategy`. A configured key or estimate never grants permission.
 
 
 

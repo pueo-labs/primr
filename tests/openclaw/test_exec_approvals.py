@@ -59,6 +59,17 @@ class TestApprovalRules:
         assert strategy_rule["approval"] == "required"
         assert "timeout_seconds" in strategy_rule
 
+    def test_generate_skill_pack_requires_approval(self, exec_approvals: dict) -> None:
+        """SR-1.6: generate_skill_pack requires approval."""
+        approvals = exec_approvals["approvals"]
+        skill_pack_rule = next(
+            (a for a in approvals if a["pattern"] == "generate_skill_pack"), None
+        )
+
+        assert skill_pack_rule is not None
+        assert skill_pack_rule["approval"] == "required"
+        assert "timeout_seconds" in skill_pack_rule
+
     def test_clear_jobs_requires_approval(self, exec_approvals: dict) -> None:
         """SR-1.6: clear_jobs requires approval."""
         approvals = exec_approvals["approvals"]
@@ -106,6 +117,12 @@ class TestAllowWithoutApproval:
         """SR-1.7: cancel_job does NOT require approval."""
         allowed = exec_approvals["allow_without_approval"]
         assert "cancel_job" in allowed
+
+    def test_keyless_prep_and_read_only_tools_no_approval(self, exec_approvals: dict) -> None:
+        """Keyless prep_company, wait_for_status_change, show_usage, and estimate_skill_pack need no approval."""
+        allowed = exec_approvals["allow_without_approval"]
+        for tool in ("prep_company", "wait_for_status_change", "show_usage", "estimate_skill_pack"):
+            assert tool in allowed
 
 
 class TestNoOverlap:

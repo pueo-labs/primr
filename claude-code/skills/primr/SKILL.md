@@ -114,11 +114,13 @@ provider-backed research, but they do not block `primr prep` or `primr recon`.
 ## Detecting MCP vs CLI
 
 Choose Primr Zero versus provider-backed execution before choosing transport.
-Primr Zero collection uses `primr prep`; never call a billable MCP research
-tool as a substitute. For an explicitly provider-backed request, look at your
+Primr Zero collection uses CLI `primr prep` when a shell is available, or
+keyless `prep_company` over MCP/A2A (`$0.00`, no approval token required) on
+hosts without a local shell; never call a billable MCP research tool as a
+substitute. For an explicitly provider-backed request, look at your
 available-tools list:
 
-- If you see `mcp__primr__*` tools (`mcp__primr__estimate_run`, `mcp__primr__research_company`, etc.) → **prefer MCP**. It returns structured objects, exposes job state via resources, and the cost gate is enforced server-side.
+- If you see `mcp__primr__*` tools (`mcp__primr__prep_company`, `mcp__primr__estimate_run`, `mcp__primr__research_company`, etc.) → **prefer MCP**. It returns structured objects, exposes job and bundle state via resources, and the cost gate is enforced server-side.
 - Otherwise → fall back to the `primr` CLI. Same workflow, file-based artifacts.
 
 Do not call an MCP tool speculatively to test connectivity. To get from CLI-only to MCP, the user adds primr to their host's MCP config (the snippet is `{ "command": "primr", "args": ["mcp"] }`; see the `clients/` directory in the primr repo for per-host paths).
@@ -206,7 +208,7 @@ specific run.
 
 1. **Estimate.** `estimate_run` (MCP) or `primr "Name" url --dry-run [flags]` (CLI). Capture the cost, time, page count, planned strategy.
 2. **Approve.** Quote the estimate, ask for go-ahead. Stop. Do not proceed without an explicit "yes."
-3. **Launch.** MCP: `research_company(company_name=..., company_url=..., mode=..., platform=..., destination=...)` returns `job_id`. CLI: after approval, replace `--dry-run` with `--skip-confirm` in the exact quoted command. Use a prompt only for a foreground human terminal run. Note the `job_id` or output directory.
+3. **Launch.** MCP: `research_company(company_name=..., company_url=..., mode=..., platform=..., max_estimated_cost_usd=..., approval_token=..., destination=...)` returns `job_id`. CLI: after approval, replace `--dry-run` with `--skip-confirm` in the exact quoted command. Use a prompt only for a foreground human terminal run. Note the `job_id` or output directory.
 4. **Don't block.** Runs take 35-120 minutes. Tell the user the job is running and what file path will hold the report. Do not poll synchronously in a loop.
 5. **Resume on next turn.** When the user comes back ("is the Acme report done?"), check `primr://research/status` or `check_jobs` (MCP), or look for the markdown file at `output/<company>/<Company>_Strategic_Overview_<MM-DD-YYYY>.md` (CLI). If still running, report the stage and `stage_progress_percent`.
 6. **Confirm completion, then hand off.** If using MCP, read `primr://output/artifacts/by_job/{job_id}` first to list the owned job's artifacts without loading report body content. If QA ran, read `primr://output/qa_summary/by_job/{job_id}` for compact score/status/count metadata. Read `primr://output/usage_summary/by_job/{job_id}` when you need cost, timing, approval, or artifact-count metadata without loading the full manifest. Its `actual_cost_usd` can be null until the actual-cost audit closes; never present an estimate or approved ceiling as actual spend. Read `primr://output/source_summary/by_job/{job_id}` when you need citation/source appendix counts, domains, missing citations, or duplicate URL metadata without loading report body content. Read `primr://output/trace_summary/by_job/{job_id}` when you need scrape trace health, tier attempts, latency, block, HTTP status, or validation metadata without loading URLs, raw trace entries, or page content. Read `primr://output/verification_summary/by_job/{job_id}` when you need claim verification trust score, claim counts, status counts, first-party downgrade counts, or source-reference counts without loading raw claims, source URLs, search queries, explanations, or report body content. Read `primr://output/calibration_summary/by_job/{job_id}` when you need label-calibration counts, evidence-review count buckets, judge provenance, or judge-agreement metadata without loading raw claims, source URLs, evidence reviews, rationales, or report body content. MCP resource reads and A2A skill calls are audit-logged without raw URI query values, raw resource bodies, raw message text, raw results, or caller ids. Then read the report path or preview needed for the handoff. Do NOT dump the full report into the conversation. It is about 25,500 words. Summarize the executive summary, list the section count, and offer downstream actions (see [references/downstream-handoff.md](references/downstream-handoff.md)).
@@ -297,7 +299,8 @@ Update references/gotchas.md from real failures when using the skill. Load it on
 
 - **Cost gate.** Never launch a billable run without a fresh estimate and explicit approval in the same conversation turn.
 - **No synchronous waits.** Long runs are async; check state on the next turn.
-- **No silent retries.** A failed run gets reported back to the user with the manifest's error context - they decide whether to re-run.
+- **No silent retries.** A failed run gets reported back to the user with the manifest's error context - they decide whether to re-run. Treat safety, network-policy, and SSRF refusals as terminal; never route around a refused destination.
+- **Honest cancellation.** Cancelling a running job does not undo provider work or guarantee zero charges. Report unknown usage as unknown and inspect `primr://output/usage_summary/by_job/{job_id}` and `primr://output/artifacts/by_job/{job_id}` for retained artifacts.
 - **No re-estimating against an active job.** If `check_jobs` shows the company already running, surface that and ask if they want to monitor it instead of starting a parallel run.
 - **Defer behaviorally, not by skill name.** For vague "research X" requests with no budget, use the host's web search and reasoning. For DNS-only work, use `primr recon` when Primr is installed and a host-native passive lookup otherwise. For quality checks on an existing report, use `run_qa` directly without a new estimate.
 - **Never edit built-in strategy YAMLs.** Custom strategies live in the user's override path; built-ins ship with the package.

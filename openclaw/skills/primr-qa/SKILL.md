@@ -40,6 +40,10 @@ tools:
 
 resources:
 
+  - primr://output/artifacts/by_job/{job_id}
+
+  - primr://output/qa_summary/by_job/{job_id}
+
   - primr://output/latest
 
   - primr://config
@@ -60,6 +64,10 @@ Use QA to judge research usefulness and trustworthiness, not just formatting. Us
 
 
 
+`doctor` and `primr://config` are read-only and keyless. `run_qa` may incur real API cost depending on the configured QA path; check `primr://output/qa_summary/by_job/{job_id}` first for attached QA metadata at $0, state that `run_qa` may incur API charges, and confirm user approval before running it. A configured key never grants permission.
+
+
+
 This skill should stay close to MCP outputs. Avoid embedding fixed provider assumptions in the skill body.
 
 
@@ -72,7 +80,7 @@ This skill should stay close to MCP outputs. Avoid embedding fixed provider assu
 
 
 
-Read `primr://output/latest` when no path is specified, then call `run_qa` on the concrete report file.
+Read `primr://output/artifacts/by_job/{job_id}` and `primr://output/qa_summary/by_job/{job_id}` first when a job ID is known, or `primr://output/latest` when no path is specified, then confirm approval before calling `run_qa` on the concrete report file.
 
 
 
@@ -103,6 +111,10 @@ Focus on factual gaps, weak evidence, and thin strategic interpretation before c
 ## Error Handling
 
 
+
+- `path_traversal_blocked` or policy refusal: stop. Do not retry with alternate paths or bypass workspace boundaries.
+
+- `report_not_found`: confirm the exact path via `primr://output/artifacts/by_job/{job_id}` or `primr://output/latest`.
 
 - QA failures: run `doctor` and confirm the report path.
 

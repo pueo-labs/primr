@@ -322,15 +322,17 @@ class TestStrategyPipelineSpecific:
         assert inputs["strategy_type"]["required"] is True
 
     def test_strategy_type_input_has_enum(self, strategy_pipeline: dict) -> None:
+        from primr.mcp_server.types import StrategyType
+
         strategy_type = strategy_pipeline.get("inputs", {}).get("strategy_type", {})
-        assert set(strategy_type.get("enum", [])) == {
-            "ai_strategy",
-            "customer_experience",
-            "modern_security_compliance",
-            "data_fabric_strategy",
-            "cloud_migration",
-            "data_strategy",
-        }
+        assert set(strategy_type.get("enum", [])) == {s.value for s in StrategyType}
+
+    def test_strategy_on_failure_respects_policy_refusals(self, strategy_pipeline: dict) -> None:
+        handlers = strategy_pipeline.get("on_failure", [])
+        assert len(handlers) > 0
+        content = handlers[0].get("content", "").lower()
+        assert "stop immediately on policy, path-traversal, or ssrf refusals" in content
+        assert "never assume zero charges" in content
 
     def test_has_estimate_step(self, strategy_pipeline: dict) -> None:
         steps = strategy_pipeline["steps"]

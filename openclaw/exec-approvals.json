@@ -1,33 +1,43 @@
-{
-  "$schema": "https://openclaw.dev/schemas/exec-approvals.json",
-  "version": "1.0",
-  "description": "Execution governance rules for Primr MCP tools. Cost-incurring tools require explicit user approval.",
-  "approvals": [
-    {
-      "pattern": "research_company",
-      "approval": "required",
-      "message": "This will start company research which incurs API costs. Review the current estimate before approving.",
-      "timeout_seconds": 600
-    },
-    {
-      "pattern": "generate_strategy",
-      "approval": "required",
-      "message": "This will generate a strategy document which incurs API costs. Run estimate_strategy and review the estimate before approving.",
-      "timeout_seconds": 600
-    },
-    {
-      "pattern": "clear_jobs",
-      "approval": "required",
-      "message": "This will clear all pending jobs. Any in-progress work may be lost.",
-      "timeout_seconds": 300
-    }
-  ],
-  "allow_without_approval": [
-    "estimate_run",
-    "estimate_strategy",
-    "check_jobs",
-    "doctor",
-    "run_qa",
-    "cancel_job"
-  ]
-}
+{
+  "$schema": "https://openclaw.dev/schemas/exec-approvals.json",
+  "version": "1.0",
+  "description": "Execution governance rules for Primr MCP tools. Cost-incurring tools require explicit user approval.",
+  "approvals": [
+    {
+      "pattern": "research_company",
+      "approval": "required",
+      "message": "This will start company research which incurs API costs. Review the current estimate before approving.",
+      "timeout_seconds": 600
+    },
+    {
+      "pattern": "generate_strategy",
+      "approval": "required",
+      "message": "This will generate a strategy document which incurs API costs. Run estimate_strategy and review the estimate before approving.",
+      "timeout_seconds": 600
+    },
+    {
+      "pattern": "generate_skill_pack",
+      "approval": "required",
+      "message": "This will generate a skill pack which incurs API costs. Run estimate_skill_pack and review the estimate before approving.",
+      "timeout_seconds": 600
+    },
+    {
+      "pattern": "clear_jobs",
+      "approval": "required",
+      "message": "This will clear all pending jobs. Any in-progress work may be lost.",
+      "timeout_seconds": 300
+    }
+  ],
+  "allow_without_approval": [
+    "prep_company",
+    "estimate_run",
+    "estimate_strategy",
+    "estimate_skill_pack",
+    "check_jobs",
+    "wait_for_status_change",
+    "show_usage",
+    "doctor",
+    "run_qa",
+    "cancel_job"
+  ]
+}

@@ -28,6 +28,8 @@ mcp_server: primr
 
 tools:
 
+  - prep_company
+
   - estimate_run
 
   - research_company
@@ -38,11 +40,23 @@ tools:
 
   - wait_for_status_change
 
+  - show_usage
+
 resources:
+
+  - primr://agent/governance
 
   - primr://research/modes
 
   - primr://research/status
+
+  - primr://research/next-actions
+
+  - primr://bundle/manifest/by_job/{job_id}
+
+  - primr://bundle/sources/by_job/{job_id}
+
+  - primr://bundle/packet/by_job/{job_id}
 
   - primr://output/latest
 
@@ -92,11 +106,27 @@ Research runs are async jobs. Start the run, then monitor status until terminal.
 
 
 
-### 1. Select a mode
+### 0. Default keyless Primr Zero path (bare requests)
 
 
 
-- Read `primr://research/modes` before advising on mode selection.
+For a bare company-and-URL request without explicit paid intent, call keyless `prep_company` ($0.00 Primr model API spend, no approval token required), monitor via `primr://research/status`, `primr://research/next-actions`, or `check_jobs`, and inspect the completed evidence bundle through `primr://bundle/manifest/by_job/{job_id}`, `primr://bundle/sources/by_job/{job_id}`, `primr://bundle/packet/by_job/{job_id}?chunk=0`, and `skill://primr-zero/SKILL.md`. Never substitute billable `research_company`.
+
+
+
+```text
+
+prep_company(company_name="ExampleCo", company_url="https://example.com")
+
+```
+
+
+
+### 1. Select a mode (explicit paid runs)
+
+
+
+- Read `primr://agent/governance` and `primr://research/modes` before advising on mode selection.
 
 - Use `scrape` for first-party reconnaissance.
 
@@ -112,7 +142,7 @@ Research runs are async jobs. Start the run, then monitor status until terminal.
 
 
 
-Always call `estimate_run` before `research_company`, then state that the run incurs real API cost and wait for explicit user approval.
+Always call `estimate_run` before `research_company`, then state that the run incurs real API cost and wait for explicit user approval. Call `show_usage` when cumulative spend or remaining budget context is needed.
 
 
 
@@ -128,15 +158,27 @@ estimate_run(company_url="https://example.com", mode="full")
 
 
 
-After user approval, call `research_company` and pass the approved `max_estimated_cost_usd` and stop if unavailable, then monitor with `wait_for_status_change`, `check_jobs`, or `primr://research/status`. Do not assume the client session will stay attached for the entire run.
+After user approval, call `research_company` and pass both the approved `max_estimated_cost_usd` and the `approval_token` returned by `estimate_run`. Stop if either is unavailable or rejected, then monitor with `wait_for_status_change`, `check_jobs`, `primr://research/next-actions`, or `primr://research/status`. Do not assume the client session will stay attached for the entire run.
 
 
 
 ```text
 
-research_company(company_name="ExampleCo", company_url="https://example.com", mode="full")
+research_company(company_name="ExampleCo", company_url="https://example.com", mode="full", max_estimated_cost_usd=1.33, approval_token="<token>")
 
 ```
+
+
+
+### 3a. Cancellation
+
+
+
+- Before start (approval denied or worker never started): no provider work starts; confirm `termination_method` in the `cancel_job` response.
+
+- While running: `cancel_job(job_id=...)` returns `status: "cancelled"` only after the supervised worker exits (`worker_exit_confirmed: true`). Remote provider work may remain unknown when the provider has no cancellation API, so never claim zero charges after launch. Partial artifacts are preserved; check `primr://output/usage_summary/by_job/{job_id}` and `primr://output/artifacts/by_job/{job_id}`.
+
+- If `cancel_job` returns `job_already_terminal` or `cancellation_failed`, report that state directly instead of assuming cancellation succeeded.
 
 
 
@@ -176,9 +218,11 @@ Read `primr://output/latest` only when the next step needs a report preview.
 
 - `job_in_progress`: report the existing run and monitor it instead of starting another.
 
+- `cost_cap_required`, `cost_cap_exceeded`, `approval_token_required`, or `invalid_approval_token`: stop, re-run `estimate_run`, and obtain explicit user approval for the updated ceiling; never bypass spend controls.
+
 - `invalid_url` or `ssrf_blocked`: stop. Do not retry, switch modes or use another provider to reach a refused destination.
 
 - `rate_limit_exceeded`: wait for the retry window.
 
-- `api_error`: surface the provider error clearly and recommend retry or diagnostics.
+- `api_error`: surface the provider error clearly and recommend diagnostics or user-approved retry.
 
