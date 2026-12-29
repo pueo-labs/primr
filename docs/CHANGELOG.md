@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Enforce `TLSv1.3` post-handshake inside `verify_negotiated_tls_group` under `strict-pq` (preventing TLS 1.2 downgrade bypass on custom SSL contexts) and expose CNSA 2.0 `SecP384r1MLKEM1024` group visibility (`is_cnsa2_hybrid_group`, `cnsa2_hybrid_group_available`, `fips_validated=False`) with synthetic loopback TLS 1.2 rejection and `SecP384r1MLKEM1024` tests in `tests/security/test_pq_transport.py`.
+
 ### Fixed
 
 - Retry Wikidata identity queries once without `maxlag` when MediaWiki returns a transient `maxlag` JSON error so domain-anchored CIK (`P5531`) and LEI (`P1278`) lookups for SEC XBRL and GLEIF collection do not silently drop during brief replication lag (`#406`).

@@ -32,6 +32,7 @@ from primr.data.pinned_requests import PinnedHTTPAdapter
 from primr.data.safe_http import safe_http_get
 from primr.mcp_server.doctor_status import get_doctor_status
 from primr.utils.pq_transport import (
+    CNSA2_HYBRID_GROUPS,
     PROVIDER_TLS_PROFILE_ENV,
     STRICT_PQ_HYBRID_GROUPS,
     TRANSPORT_BOUNDARY_INVENTORY,
@@ -44,6 +45,7 @@ from primr.utils.pq_transport import (
     extract_ssl_object_from_response,
     get_provider_tls_policy,
     inspect_runtime_tls_capabilities,
+    is_cnsa2_hybrid_group,
     is_local_http_endpoint,
     is_pq_hybrid_group,
     verify_negotiated_tls_group,
@@ -107,12 +109,16 @@ def _start_loopback_tls_server(
     key_path: Path,
     *,
     server_groups: str | None = None,
+    minimum_version: ssl.TLSVersion = ssl.TLSVersion.TLSv1_3,
+    maximum_version: ssl.TLSVersion | None = None,
 ) -> tuple[HTTPServer, threading.Thread, int]:
-    """Start an ephemeral localhost TLS 1.3 HTTP server with optional group restriction."""
+    """Start an ephemeral localhost TLS HTTP server with optional version/group bounds."""
     httpd = HTTPServer(("127.0.0.1", 0), _OkHandler)
     server_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     server_ctx.load_cert_chain(certfile=str(cert_path), keyfile=str(key_path))
-    server_ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+    server_ctx.minimum_version = minimum_version
+    if maximum_version is not None:
+        server_ctx.maximum_version = maximum_version
     if server_groups is not None:
         set_groups = getattr(server_ctx, "set_groups", None)
         if not callable(set_groups):
@@ -164,6 +170,22 @@ class TestPolicyAndInventory:
         assert is_pq_hybrid_group(group_name) is expected
 
     @pytest.mark.parametrize(
+        ("group_name", "expected"),
+        [
+            ("SecP384r1MLKEM1024", True),
+            ("p384_mlkem1024", True),
+            ("X25519MLKEM768", False),
+            ("SecP256r1MLKEM768", False),
+            ("X25519", False),
+            ("", False),
+            (None, False),
+        ],
+    )
+    def test_is_cnsa2_hybrid_group(self, group_name: str | None, expected: bool) -> None:
+        assert CNSA2_HYBRID_GROUPS == ("SecP384r1MLKEM1024",)
+        assert is_cnsa2_hybrid_group(group_name) is expected
+
+    @pytest.mark.parametrize(
         ("url", "expected"),
         [
             ("http://127.0.0.1:11434/v1", True),
@@ -210,12 +232,17 @@ class TestPolicyAndInventory:
 
         caps = inspect_runtime_tls_capabilities()
         payload = caps.to_dict()
+        expected_cnsa2 = "SecP384r1MLKEM1024" in caps.default_pq_hybrid_groups
+        assert caps.cnsa2_hybrid_group_available is expected_cnsa2
+        assert payload["cnsa2_hybrid_group_available"] is expected_cnsa2
         assert caps.tls_hybrid_establishes_pq_cert_auth is False
         assert caps.hmac_jwt_is_pq_auth is False
         assert caps.release_attestation_is_pq_auth is False
+        assert caps.fips_validated is False
         assert payload["tls_hybrid_establishes_pq_cert_auth"] is False
         assert payload["hmac_jwt_is_pq_auth"] is False
         assert payload["release_attestation_is_pq_auth"] is False
+        assert payload["fips_validated"] is False
 
 
 class TestPostHandshakeVerification:
@@ -227,6 +254,15 @@ class TestPostHandshakeVerification:
             obs = verify_negotiated_tls_group(ssl_obj, policy=PQTransportPolicy.STRICT_PQ)
             assert obs.is_pq_hybrid is True
             assert obs.negotiated_group == group
+            assert obs.is_cnsa2_hybrid is (group == "SecP384r1MLKEM1024")
+
+        for downgraded_version in ("TLSv1.2", None):
+            downgraded = SimpleNamespace(
+                version=lambda v=downgraded_version: v,
+                group=lambda: "X25519MLKEM768",
+            )
+            with pytest.raises(PQTransportPolicyError, match="requires TLSv1.3"):
+                verify_negotiated_tls_group(downgraded, policy=PQTransportPolicy.STRICT_PQ)
 
         classical = SimpleNamespace(version=lambda: "TLSv1.3", group=lambda: "X25519")
         default_obs = verify_negotiated_tls_group(classical, policy=PQTransportPolicy.DEFAULT)
@@ -259,6 +295,24 @@ class TestPostHandshakeVerification:
         request = SimpleNamespace(url=SimpleNamespace(scheme="https"))
 
         with pytest.raises(PQTransportPolicyError, match="classical-only"):
+            wrapper.handle_request(request)
+        fake_response.close.assert_called_once()
+
+    def test_transport_wrapper_closes_response_on_tls12_downgrade(self) -> None:
+        fake_response = MagicMock()
+        fake_stream = MagicMock()
+        fake_stream.get_extra_info.return_value = SimpleNamespace(
+            version=lambda: "TLSv1.2",
+            group=lambda: "X25519MLKEM768",
+        )
+        fake_response.extensions = {"network_stream": fake_stream}
+
+        inner = MagicMock()
+        inner.handle_request.return_value = fake_response
+        wrapper = PQEnforcingSyncTransport(inner, policy=PQTransportPolicy.STRICT_PQ)
+        request = SimpleNamespace(url=SimpleNamespace(scheme="https"))
+
+        with pytest.raises(PQTransportPolicyError, match="requires TLSv1.3"):
             wrapper.handle_request(request)
         fake_response.close.assert_called_once()
 
@@ -388,6 +442,85 @@ class TestSyntheticLocalhostTLS:
             httpd_cl.shutdown()
             httpd_cl.server_close()
             thread_cl.join(timeout=5)
+
+        # 3. TLS 1.2-only server connects in default mode and fails closed under strict-pq.
+        httpd_t12, thread_t12, port_t12 = _start_loopback_tls_server(
+            cert_path,
+            key_path,
+            minimum_version=ssl.TLSVersion.TLSv1_2,
+            maximum_version=ssl.TLSVersion.TLSv1_2,
+        )
+        try:
+            default_t12_ctx = build_provider_ssl_context(
+                PQTransportPolicy.DEFAULT, cafile=str(cert_path)
+            )
+            default_t12_transport = create_pq_enforcing_transport(
+                transport_cls,
+                policy=PQTransportPolicy.DEFAULT,
+                ssl_context=default_t12_ctx,
+                trust_env=False,
+            )
+            with client_mod.Client(transport=default_t12_transport) as client:
+                with client.stream("GET", f"https://127.0.0.1:{port_t12}/health") as resp:
+                    assert resp.status_code == 200
+                    ssl_obj = extract_ssl_object_from_response(resp)
+                    obs = verify_negotiated_tls_group(ssl_obj, policy=PQTransportPolicy.DEFAULT)
+                    assert obs.tls_version == "TLSv1.2"
+                    assert obs.is_pq_hybrid is False
+
+            strict_t12_ctx = build_provider_ssl_context(
+                PQTransportPolicy.STRICT_PQ, cafile=str(cert_path)
+            )
+            strict_t12_transport = create_pq_enforcing_transport(
+                transport_cls,
+                policy=PQTransportPolicy.STRICT_PQ,
+                ssl_context=strict_t12_ctx,
+                trust_env=False,
+            )
+            with (
+                client_mod.Client(transport=strict_t12_transport) as client,
+                pytest.raises(
+                    (httpx.HTTPError, httpx2.HTTPError, ssl.SSLError, PQTransportPolicyError)
+                ),
+            ):
+                client.get(f"https://127.0.0.1:{port_t12}/health")
+        finally:
+            httpd_t12.shutdown()
+            httpd_t12.server_close()
+            thread_t12.join(timeout=5)
+
+        # 4. CNSA 2.0 hybrid group SecP384r1MLKEM1024 negotiates cleanly when runtime supports it.
+        if caps.cnsa2_hybrid_group_available:
+            httpd_cnsa, thread_cnsa, port_cnsa = _start_loopback_tls_server(
+                cert_path, key_path, server_groups="SecP384r1MLKEM1024"
+            )
+            try:
+                cnsa_ctx = build_provider_ssl_context(
+                    PQTransportPolicy.STRICT_PQ, cafile=str(cert_path)
+                )
+                cnsa_transport = create_pq_enforcing_transport(
+                    transport_cls,
+                    policy=PQTransportPolicy.STRICT_PQ,
+                    ssl_context=cnsa_ctx,
+                    trust_env=False,
+                )
+                with client_mod.Client(transport=cnsa_transport) as client:
+                    with client.stream("GET", f"https://127.0.0.1:{port_cnsa}/health") as resp:
+                        assert resp.status_code == 200
+                        ssl_obj = extract_ssl_object_from_response(resp)
+                        obs = verify_negotiated_tls_group(
+                            ssl_obj, policy=PQTransportPolicy.STRICT_PQ
+                        )
+                        assert obs.tls_version == "TLSv1.3"
+                        assert obs.negotiated_group == "SecP384r1MLKEM1024"
+                        assert obs.is_pq_hybrid is True
+                        assert obs.is_cnsa2_hybrid is True
+                    assert cnsa_transport.last_observation is not None
+                    assert cnsa_transport.last_observation.is_cnsa2_hybrid is True
+            finally:
+                httpd_cnsa.shutdown()
+                httpd_cnsa.server_close()
+                thread_cnsa.join(timeout=5)
 
 
 class TestProviderAndBoundaryWiring:
