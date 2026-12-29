@@ -28,11 +28,12 @@ the loop may only write the target artifact.
 
 from __future__ import annotations
 
+import json
 import re
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -198,17 +199,25 @@ def _default_gather(
 ) -> str:
     """Gather fresh evidence for one weak section (DDG search + validated scrape)."""
     from primr.data.scrape import scrape_external_sources_validated
-    from primr.data.search_utils import search_web
+    from primr.data.search_utils import (
+        SearchOutcome,
+        SearchOutcomeSummary,
+        search_web_outcome_compat,
+    )
 
     queries = [f"{company_name} {section.title}"]
     if "no citations" in section.reasons or "no confidence labels" in section.reasons:
         queries.append(f'"{company_name}" {section.title} news analysis')
 
     evidence_parts: list[str] = []
+    search_outcomes = SearchOutcomeSummary()
     for query in queries[:2]:
         try:
-            results = search_web(query, company_name, website)
+            outcome = search_web_outcome_compat(query, company_name, website)
+            search_outcomes.record(outcome)
+            results = outcome.results
         except Exception as e:
+            search_outcomes.record(SearchOutcome(status="error", results=[], count=0, error=str(e)))
             logger.warning("Refine evidence search failed for %r: %s", query, e)
             continue
         if not results:
@@ -227,7 +236,42 @@ def _default_gather(
         for url, content in scraped.items():
             evidence_parts.append(f"[Source: {url}]\n{content[:12_000]}")
 
+    _record_refine_search_outcomes(working_folder, section.title, search_outcomes)
     return "\n\n".join(evidence_parts)
+
+
+def _record_refine_search_outcomes(
+    working_folder: str | None,
+    section_title: str,
+    search_outcomes: Any,
+) -> None:
+    """Warn on degraded refine search outcomes and persist counts to _run_state.json."""
+    if search_outcomes.degraded_queries > 0:
+        detail = search_outcomes.degraded_summary()
+        suffix = f" ({detail})" if detail else ""
+        logger.warning(
+            "Refine evidence search degraded for '%s': %d/%d queries failed%s",
+            section_title,
+            search_outcomes.degraded_queries,
+            search_outcomes.total_queries,
+            suffix,
+        )
+    if not working_folder or search_outcomes.total_queries <= 0:
+        return
+    try:
+        from primr.core.run_state_io import _update_run_state
+        from primr.data.search_utils import SearchOutcomeSummary
+
+        state_path = Path(working_folder) / "_run_state.json"
+        existing: dict[str, Any] | None = None
+        if state_path.is_file():
+            raw = json.loads(state_path.read_text(encoding="utf-8"))
+            if isinstance(raw, dict) and isinstance(raw.get("refine_search_outcomes"), dict):
+                existing = raw["refine_search_outcomes"]
+        merged = SearchOutcomeSummary.merge_dicts(existing, search_outcomes.to_dict())
+        _update_run_state(working_folder, refine_search_outcomes=merged)
+    except Exception as exc:
+        logger.debug("Could not persist refine_search_outcomes: %s", exc)
 
 
 def _default_regenerate(

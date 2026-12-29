@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Wire typed `SearchOutcome` visibility (`#407`) through the remaining web-search callers (`refine.py`, `research_agent.py`, `structured_research.py`, `legacy_research.py`, and `agentic/subagents/verifier.py`) via a monkeypatch-safe compatibility helper (`search_web_outcome_compat`), and merge `search_outcomes`, `gap_search_outcomes`, `cv_search_outcomes`, and `refine_search_outcomes` (including `model_written_hits`) into `finalize_fast_run`'s External summary line so degraded search coverage is never hidden across phases.
 - Retry Wikidata identity queries once without `maxlag` when MediaWiki returns a transient `maxlag` JSON error so domain-anchored CIK (`P5531`) and LEI (`P1278`) lookups for SEC XBRL and GLEIF collection do not silently drop during brief replication lag (`#406`).
 
 ## [1.39.54] - 2026-12-26

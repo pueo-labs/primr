@@ -34,9 +34,11 @@ from primr.config.sections_config import SECTION_KEY_MAP
 from primr.core.workspace import create_working_folder, save_section_output
 from primr.data.scrape import fetch_web_content, scrape_external_sources_validated
 from primr.data.search_utils import (
+    SearchOutcomeSummary,
     generate_external_search_queries,
     generate_search_queries,
     search_web,
+    search_web_outcome_compat,
 )
 from primr.utils.logging_config import get_logger
 from primr.utils.url_helpers import web_url_is_external
@@ -373,13 +375,16 @@ def _collect_data(
 
     external_data: dict[str, str] = {}
     max_external_sources = MAX_EXTERNAL_SOURCES
+    search_outcomes = SearchOutcomeSummary()
 
     for query in all_queries:
         if len(external_data) >= max_external_sources:
             break
 
         report(f"Searching: {company_name} {query[:40]}...")
-        results = search_web(query, company_name, website)
+        outcome = search_web_outcome_compat(query, company_name, website, search_fn=search_web)
+        search_outcomes.record(outcome)
+        results = outcome.results
         if results:
             filtered = [r for r in results[:5] if web_url_is_external(r.get("url", ""), website)]
             remaining_slots = max_external_sources - len(external_data)
@@ -391,8 +396,28 @@ def _collect_data(
             )
             external_data.update(scraped)
 
+    _report_degraded_search("Structured external search", search_outcomes, report)
     report(f"Found {len(external_data)} validated external sources")
     return ScrapedData(website_pages=website_pages, external_sources=external_data)
+
+
+def _report_degraded_search(
+    context: str,
+    search_outcomes: SearchOutcomeSummary,
+    report: Callable[[str], None] | None = None,
+) -> None:
+    """Log and optionally report degraded external search outcomes."""
+    if search_outcomes.degraded_queries <= 0:
+        return
+    detail = search_outcomes.degraded_summary()
+    suffix = f" ({detail})" if detail else ""
+    msg = (
+        f"{context} degraded: {search_outcomes.degraded_queries}/"
+        f"{search_outcomes.total_queries} search queries failed{suffix}"
+    )
+    logger.warning(msg)
+    if report is not None:
+        report(msg)
 
 
 def _analyze_content(
@@ -613,8 +638,13 @@ def _refine_section_if_needed(
 
         if needs_research and score < GRADE_THRESHOLD_FOR_RESEARCH_REFINEMENT:
             queries = generate_search_queries(company_name, website, section_name, ai_response)
+            refine_outcomes = SearchOutcomeSummary()
             for query in queries[:2]:
-                results = search_web(query, company_name, website)
+                outcome = search_web_outcome_compat(
+                    query, company_name, website, search_fn=search_web
+                )
+                refine_outcomes.record(outcome)
+                results = outcome.results
                 if results:
                     from primr.utils.content_sanitizer import fence_untrusted
 
@@ -635,6 +665,7 @@ def _refine_section_if_needed(
 """
                     ai_response = llm(ai_input, model_type="report")
                     break
+            _report_degraded_search(f"Section refinement ({section_name})", refine_outcomes)
     except Exception as e:
         logger.warning(f"Grading/refinement failed for section '{section_name}': {e}")
 

@@ -26,15 +26,36 @@ from primr.config.sections_config import SECTION_KEY_MAP
 from primr.core.workspace import create_working_folder, save_section_output
 from primr.data.scrape import fetch_web_content
 from primr.data.search_utils import (
+    SearchOutcomeSummary,
     generate_external_search_queries,
     generate_search_queries,
     search_web,
+    search_web_outcome_compat,
 )
 from primr.utils.console import console
 from primr.utils.logging_config import get_logger
 from primr.utils.url_helpers import web_url_is_external
 
 logger = get_logger(__name__)
+
+
+def _log_degraded_legacy_search(
+    context: str,
+    search_outcomes: SearchOutcomeSummary,
+    progress: Callable[[str], None] | None = None,
+) -> None:
+    """Log and surface degraded search counts during legacy research."""
+    if search_outcomes.degraded_queries <= 0:
+        return
+    detail = search_outcomes.degraded_summary()
+    suffix = f" ({detail})" if detail else ""
+    msg = (
+        f"{context} degraded: {search_outcomes.degraded_queries}/"
+        f"{search_outcomes.total_queries} search queries failed{suffix}"
+    )
+    logger.warning(msg)
+    if progress is not None:
+        progress(f"! {msg}")
 
 
 def _prompt_templates() -> dict[str, str]:
@@ -244,8 +265,13 @@ def research_section(
                 and score < GRADE_THRESHOLD_FOR_RESEARCH_REFINEMENT
             ):
                 queries = services.queries(company_name, website, section_name, ai_response)
+                section_outcomes = SearchOutcomeSummary()
                 for query in queries[:2]:
-                    results = services.search(query, company_name, website)
+                    outcome = search_web_outcome_compat(
+                        query, company_name, website, search_fn=services.search
+                    )
+                    section_outcomes.record(outcome)
+                    results = outcome.results
                     if results:
                         formatted = "\n".join(
                             f"- [{r.get('title', 'Source')}]({r.get('url', '')}): {r.get('snippet', '')}"
@@ -254,6 +280,9 @@ def research_section(
                         ai_input += f"\n\n## Additional Research\n{formatted}"
                         ai_response = services.model(ai_input, model_type="report")
                         break
+                _log_degraded_legacy_search(
+                    f"Legacy section refinement ({section_name})", section_outcomes
+                )
         except Exception as e:
             logger.warning(f"Grading/refinement failed for section '{section_name}': {e}")
 
@@ -362,12 +391,15 @@ def run_research(
                 all_queries.append(fallback)
 
         max_external_sources = MAX_EXTERNAL_SOURCES
+        search_outcomes = SearchOutcomeSummary()
 
         for query in all_queries:
             if len(external_data) >= max_external_sources:
                 break
 
-            results = search_web(query, company_name, website)
+            outcome = search_web_outcome_compat(query, company_name, website, search_fn=search_web)
+            search_outcomes.record(outcome)
+            results = outcome.results
             if results:
                 total_search_results += len(results)
                 progress(f"  Found {len(results)} results for '{query[:40]}...'")
@@ -384,6 +416,8 @@ def run_research(
                     working_folder=folder_path,
                 )
                 external_data.update(scraped)
+
+        _log_degraded_legacy_search("Legacy external search", search_outcomes, progress)
 
     progress(
         f"+ {len(external_data)} external sources validated (from {total_search_results} search results)"
