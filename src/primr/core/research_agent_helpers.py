@@ -437,3 +437,136 @@ def consolidate_working_folder(folder_path: str) -> str:
 
     _research_agent_logger.info(f"Consolidated {len(txt_files)} files into {filepath}")
     return filepath
+
+
+def warn_degraded_search_outcomes(
+    context: str,
+    search_outcomes: Any,
+    *,
+    console_obj: Any,
+    log_fn: Callable[..., Any],
+) -> None:
+    """Emit a concise warning when external search queries degrade."""
+    if search_outcomes.degraded_queries <= 0:
+        return
+    detail = search_outcomes.degraded_summary()
+    suffix = f" ({detail})" if detail else ""
+    console_obj.warn(
+        f"{context}: {search_outcomes.degraded_queries}/{search_outcomes.total_queries} "
+        f"search queries failed{suffix}"
+    )
+    log_fn(
+        "warning",
+        "External search degraded",
+        context=context,
+        degraded_queries=search_outcomes.degraded_queries,
+        total_queries=search_outcomes.total_queries,
+        detail=detail,
+    )
+
+
+def collect_standard_external_sources(
+    company_name: str,
+    website: str | None,
+    *,
+    max_queries: int,
+    max_sources: int,
+    query_generator: Callable[..., list[str]],
+    search_fn: Callable[..., Any],
+    scraper: Callable[..., dict[str, str]],
+    url_is_external: Callable[[str, str | None], bool],
+    console_obj: Any,
+    log_fn: Callable[..., Any],
+) -> dict[str, str]:
+    """Collect validated external sources for standard mode with typed search visibility."""
+    from primr.data.search_utils import SearchOutcomeSummary, search_web_outcome_compat
+
+    external_queries = query_generator(company_name, website, max_queries=max_queries)
+    fallback_queries = [
+        "news OR press release OR announcement",
+        "funding OR acquisition OR partnership",
+    ]
+    all_queries = list(external_queries)
+    for fallback in fallback_queries:
+        if len(all_queries) >= max_queries:
+            break
+        if fallback not in all_queries:
+            all_queries.append(fallback)
+
+    external_data: dict[str, str] = {}
+    search_outcomes = SearchOutcomeSummary()
+    for query in all_queries:
+        if len(external_data) >= max_sources:
+            break
+        outcome = search_web_outcome_compat(query, company_name, website, search_fn=search_fn)
+        search_outcomes.record(outcome)
+        results = outcome.results
+        if not results:
+            continue
+        filtered = [r for r in results[:5] if url_is_external(r.get("url", ""), website)]
+        remaining_slots = max_sources - len(external_data)
+        scraped = scraper(
+            filtered,
+            company_name=company_name,
+            website=website,
+            max_sources=min(2, remaining_slots),
+        )
+        external_data.update(scraped)
+    warn_degraded_search_outcomes(
+        "External source collection",
+        search_outcomes,
+        console_obj=console_obj,
+        log_fn=log_fn,
+    )
+    return external_data
+
+
+def gather_strategy_enrichment_evidence(
+    section_title: str,
+    queries: list[str],
+    company_name: str,
+    website: str | None,
+    source_urls: list[str],
+    source_urls_seen: set[str],
+    *,
+    search_fn: Callable[..., Any],
+    scraper: Callable[..., dict[str, str]],
+    url_is_external: Callable[[str, str | None], bool],
+    console_obj: Any,
+    log_fn: Callable[..., Any],
+) -> list[str]:
+    """Run bounded strategy-enrichment searches with typed outcome warning visibility."""
+    from primr.data.search_utils import SearchOutcomeSummary, search_web_outcome_compat
+
+    new_evidence_parts: list[str] = []
+    strategy_search_outcomes = SearchOutcomeSummary()
+    for q in queries[:2]:
+        outcome = search_web_outcome_compat(q, company_name, website, search_fn=search_fn)
+        strategy_search_outcomes.record(outcome)
+        results = outcome.results
+        if not results:
+            continue
+        filtered = [
+            r
+            for r in results[:3]
+            if url_is_external(r.get("url", ""), website)
+            and r.get("url", "") not in source_urls_seen
+        ]
+        scraped = scraper(
+            filtered,
+            company_name=company_name,
+            website=website,
+            max_sources=3,
+        )
+        for url, content in scraped.items():
+            if url not in source_urls_seen:
+                source_urls.append(url)
+                source_urls_seen.add(url)
+                new_evidence_parts.append(f"[Source: {url}]\n{content[:12_000]}")
+    warn_degraded_search_outcomes(
+        f"Strategy enrichment ({section_title})",
+        strategy_search_outcomes,
+        console_obj=console_obj,
+        log_fn=log_fn,
+    )
+    return new_evidence_parts

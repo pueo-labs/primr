@@ -305,3 +305,339 @@ class TestGoogleFallbackQueryNoneCompanyName:
         assert outcome.status == "empty"
         assert seen_queries == ["earnings", "earnings"]
         assert all("None" not in q for q in seen_queries)
+
+
+class TestOutcomeSummaryMergeAndCompat:
+    def test_merge_dicts_combines_phases_and_deduplicates_engines(self) -> None:
+        merged = search_utils.SearchOutcomeSummary.merge_dicts(
+            None,
+            {
+                "total_queries": 4,
+                "degraded_queries": 1,
+                "counts_by_status": {"ok": 3, "rate_limited": 1},
+                "engines_used": ["duckduckgo", "brave"],
+                "model_written_hits": 1,
+            },
+            {
+                "total_queries": 3,
+                "degraded_queries": 2,
+                "counts_by_status": {"timeout": 1, "circuit_open": 1, "ok": 1},
+                "engines_used": ["brave", "yahoo"],
+                "model_written_hits": 2,
+            },
+        )
+        assert merged == {
+            "total_queries": 7,
+            "degraded_queries": 3,
+            "counts_by_status": {"ok": 4, "rate_limited": 1, "timeout": 1, "circuit_open": 1},
+            "engines_used": ["duckduckgo", "brave", "yahoo"],
+            "model_written_hits": 3,
+        }
+        assert (
+            search_utils.format_degraded_search_counts(merged)
+            == "rate_limited=1, timeout=1, circuit_open=1"
+        )
+
+    def test_search_web_outcome_compat_uses_typed_path_when_unpatched(self) -> None:
+        expected = search_utils.SearchOutcome(
+            status="rate_limited",
+            results=[],
+            count=0,
+            engines=("duckduckgo",),
+            error="429",
+        )
+        with patch.object(search_utils, "search_web_with_outcome", return_value=expected) as mock:
+            outcome = search_utils.search_web_outcome_compat("news", "Acme", "https://acme.example")
+
+        assert outcome is expected
+        mock.assert_called_once()
+
+    def test_search_web_outcome_compat_honors_patched_search_web(self, monkeypatch) -> None:
+        monkeypatch.setattr(
+            search_utils,
+            "search_web",
+            lambda _q, _c, _w: [
+                {"title": "Story", "url": "https://news.example/a"},
+                {"title": "AI Wiki", "url": "https://grokipedia.com/page/acme"},
+            ],
+        )
+        outcome = search_utils.search_web_outcome_compat("news", "Acme", "https://acme.example")
+        assert outcome.status == "ok"
+        assert outcome.count == 2
+        assert outcome.model_written_count == 1
+
+    def test_search_web_outcome_compat_honors_custom_search_fn(self) -> None:
+        outcome = search_utils.search_web_outcome_compat(
+            "news",
+            "Acme",
+            "https://acme.example",
+            search_fn=lambda _q, _c, _w: [],
+        )
+        assert outcome.status == "empty"
+        assert outcome.count == 0
+        assert outcome.is_degraded is False
+
+
+class TestRemainingCallerOutcomeVisibility:
+    def test_summary_merges_gap_cv_refine_outcomes_and_model_written_hits(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        import json
+
+        (tmp_path / "_run_state.json").write_text(
+            json.dumps(
+                {
+                    "gap_search_outcomes": {
+                        "total_queries": 2,
+                        "degraded_queries": 1,
+                        "counts_by_status": {"ok": 1, "timeout": 1},
+                        "engines_used": ["brave"],
+                        "model_written_hits": 1,
+                    },
+                    "cv_search_outcomes": {
+                        "total_queries": 2,
+                        "degraded_queries": 1,
+                        "counts_by_status": {"ok": 1, "circuit_open": 1},
+                        "engines_used": ["duckduckgo"],
+                        "model_written_hits": 0,
+                    },
+                    "refine_search_outcomes": {
+                        "total_queries": 1,
+                        "degraded_queries": 1,
+                        "counts_by_status": {"error": 1},
+                        "engines_used": ["duckduckgo"],
+                        "model_written_hits": 1,
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(
+            "primr.ai.grok_client.get_grok_session_usage",
+            lambda: {"input_tokens": 100, "output_tokens": 50, "cached_input_tokens": 0},
+        )
+        monkeypatch.setattr("primr.utils.run_budget.observed_session_spend", lambda: 0.1)
+        monkeypatch.setattr("primr.core.fast_run_summary._update_run_state", lambda *a, **kw: None)
+        monkeypatch.setattr("primr.utils.usage_tracker.get_usage_tracker", lambda: MagicMock())
+
+        with (
+            patch("primr.core.fast_run_summary.log_job_summary"),
+            patch("primr.core.fast_run_summary.console") as mock_console,
+        ):
+            finalize_fast_run(
+                start_time=time.time() - 10,
+                docx_path=str(tmp_path / "Acme_Strategic_Overview.docx"),
+                strategy_paths={},
+                output_dir=str(tmp_path),
+                company_name="Acme",
+                display_name="Acme",
+                folder_path=str(tmp_path),
+                written_sections_count=23,
+                expected_sections_count=23,
+                report_complete=True,
+                total_words=10000,
+                validated_source_count=6,
+                pages_scraped=20,
+                grok_tier="hybrid",
+                report_trust_stats=[],
+                strategy_trust_stats=[],
+                search_query_count=8,
+                vendor_refresh_tasks_started=0,
+                strategy_outcome=StrategyOutcomeTracker(()).snapshot(),
+                vendor_refresh_outcome=VendorRefreshTracker(()).snapshot(),
+                search_outcomes={
+                    "total_queries": 3,
+                    "degraded_queries": 1,
+                    "counts_by_status": {"ok": 2, "rate_limited": 1},
+                    "engines_used": ["duckduckgo"],
+                    "model_written_hits": 0,
+                },
+            )
+        summary_items = dict(mock_console.summary.call_args.args[0])
+        assert (
+            summary_items["External"]
+            == "6 (rate_limited=1, timeout=1, circuit_open=1, error=1, model_written=2)"
+        )
+
+    def test_refine_default_gather_persists_and_warns_on_degraded_outcomes(
+        self, tmp_path, caplog
+    ) -> None:
+        import json
+        import logging
+
+        from primr.core.refine import WeakSection, _default_gather
+
+        (tmp_path / "_run_state.json").write_text("{}", encoding="utf-8")
+        degraded = search_utils.SearchOutcome(
+            status="rate_limited",
+            results=[],
+            count=0,
+            engines=("duckduckgo",),
+            error="429",
+        )
+        section = WeakSection(
+            title="Competitive Landscape",
+            word_count=80,
+            citation_count=0,
+            confidence_labels=0,
+            reasons=("no citations",),
+        )
+        with (
+            caplog.at_level(logging.WARNING, logger="primr.core.refine"),
+            patch.object(search_utils, "search_web_with_outcome", return_value=degraded),
+        ):
+            evidence = _default_gather(
+                "Acme",
+                "https://acme.example",
+                section,
+                str(tmp_path),
+            )
+
+        assert evidence == ""
+        assert any("rate_limited=2" in rec.getMessage() for rec in caplog.records)
+        state = json.loads((tmp_path / "_run_state.json").read_text(encoding="utf-8"))
+        assert state["refine_search_outcomes"]["degraded_queries"] == 2
+        assert state["refine_search_outcomes"]["counts_by_status"] == {"rate_limited": 2}
+
+    def test_research_agent_collect_external_sources_warns_on_degraded(self) -> None:
+        from primr.core import research_agent
+
+        degraded = search_utils.SearchOutcome(
+            status="timeout",
+            results=[],
+            count=0,
+            engines=("duckduckgo",),
+            error="timeout",
+        )
+        with (
+            patch.object(
+                research_agent, "generate_external_search_queries", return_value=["q1", "q2"]
+            ),
+            patch.object(search_utils, "search_web_with_outcome", return_value=degraded),
+            patch.object(research_agent, "console") as mock_console,
+        ):
+            data = research_agent._collect_standard_external_sources("Acme", "https://acme.example")
+
+        assert data == {}
+        assert any(
+            "timeout=" in str(call.args[0])
+            for call in mock_console.warn.call_args_list
+            if call.args
+        )
+
+    def test_structured_research_gather_reports_degraded_search(self) -> None:
+        from primr.core import structured_research
+
+        degraded = search_utils.SearchOutcome(
+            status="circuit_open",
+            results=[],
+            count=0,
+            engines=("duckduckgo",),
+            error="open",
+        )
+        messages: list[str] = []
+        with (
+            patch.object(structured_research, "fetch_web_content", return_value={}),
+            patch.object(
+                structured_research, "generate_external_search_queries", return_value=["q1"]
+            ),
+            patch.object(search_utils, "search_web_with_outcome", return_value=degraded),
+        ):
+            scraped = structured_research._collect_data(
+                "Acme",
+                "https://acme.example",
+                progress=messages.append,
+            )
+
+        assert scraped.external_sources == {}
+        assert any("circuit_open=" in msg for msg in messages)
+
+    def test_verifier_subagent_records_typed_search_outcomes(self, tmp_path) -> None:
+        import asyncio
+
+        from primr.agentic.subagents.base import SubagentContext
+        from primr.agentic.subagents.verifier import (
+            ClaimVerification,
+            VerifiableClaim,
+            VerifierSubagent,
+        )
+
+        report = tmp_path / "report.md"
+        report.write_text("# Report\n\nAcme raised $50M in 2025.\n", encoding="utf-8")
+        ctx = SubagentContext(
+            company_name="Acme",
+            company_url="https://acme.example",
+            working_dir=tmp_path,
+            parent_results={"report_path": str(report)},
+        )
+        verifier = VerifierSubagent(ctx)
+        claim = VerifiableClaim(
+            claim_text="Acme raised $50M in 2025",
+            section="Overview",
+            importance=5,
+        )
+        degraded = search_utils.SearchOutcome(
+            status="rate_limited",
+            results=[],
+            count=0,
+            engines=("duckduckgo",),
+            error="429",
+        )
+
+        async def _fake_classify(_claims, _results):
+            return [ClaimVerification(claim=claim, status="unverified")]
+
+        with (
+            patch.object(verifier, "_extract_claims", return_value=[claim]),
+            patch.object(verifier, "_classify_results", side_effect=_fake_classify),
+            patch.object(search_utils, "search_web_with_outcome", return_value=degraded),
+        ):
+            sub_result = asyncio.run(verifier.execute())
+
+        assert sub_result.is_success
+        assert sub_result.data is not None
+        assert sub_result.data.search_outcomes is not None
+        assert sub_result.data.search_outcomes["degraded_queries"] == 1
+        assert sub_result.data.search_outcomes["counts_by_status"] == {"rate_limited": 1}
+        assert sub_result.metrics["search_outcomes"]["degraded_queries"] == 1
+        assert sub_result.data.to_dict()["search_outcomes"]["counts_by_status"] == {
+            "rate_limited": 1
+        }
+
+    def test_legacy_research_reports_degraded_external_search(self, tmp_path) -> None:
+        from primr.core import legacy_research
+
+        degraded = search_utils.SearchOutcome(
+            status="error",
+            results=[],
+            count=0,
+            engines=("duckduckgo",),
+            error="network",
+        )
+        messages: list[str] = []
+        services = legacy_research.LegacyServices(
+            folder=lambda _c, _w: str(tmp_path),
+            fetch=lambda *_a, **_kw: {"https://acme.example": "A" * 5000},
+            validate=lambda _d: (True, "ok"),
+            external_queries=lambda _c, _w, **_kw: ["q1"],
+            summarize=lambda *_a, **_kw: "summary",
+            model=lambda *_a, **_kw: "Section content " * 10,
+            grade=lambda *_a, **_kw: (95, False, ""),
+            save=lambda *_a, **_kw: None,
+            prompts={},
+        )
+        with (
+            patch.object(search_utils, "search_web_with_outcome", return_value=degraded),
+            patch("primr.output.working_brief.emit_after_structured_scrape"),
+            patch("primr.core.collection_coverage.record_run_collection"),
+        ):
+            legacy_research.run_research(
+                "Acme",
+                "https://acme.example",
+                on_progress=messages.append,
+                services=services,
+                overview_fn=lambda *_a, **_kw: "Overview",
+                section_fn=lambda *_a, **_kw: "Section",
+            )
+
+        assert any("error=" in msg for msg in messages)

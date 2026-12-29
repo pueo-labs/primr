@@ -6,11 +6,10 @@ Set SEARCH_PROVIDER env var to control: "auto" (default=DDG), "ddg", or "google"
 """
 
 import os
-import threading
 import time
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any
 from urllib.parse import urlparse
 
 import requests
@@ -25,6 +24,21 @@ from primr.config.config import (
     SEARCH_ENGINE_ID,
 )
 from primr.config.env import load_primr_env
+from primr.data.search_outcomes import (
+    _DEGRADED_SEARCH_STATUSES as _DEGRADED_SEARCH_STATUSES,
+)
+from primr.data.search_outcomes import (
+    SearchOutcome as SearchOutcome,
+)
+from primr.data.search_outcomes import (
+    SearchOutcomeSummary as SearchOutcomeSummary,
+)
+from primr.data.search_outcomes import (
+    SearchStatus as SearchStatus,
+)
+from primr.data.search_outcomes import (
+    format_degraded_search_counts as format_degraded_search_counts,
+)
 from primr.utils.circuit_breaker import CircuitBreaker
 from primr.utils.logging_config import get_logger
 from primr.utils.url_helpers import normalized_hostname
@@ -107,69 +121,6 @@ GENERAL_SEARCH_ENGINES: tuple[str, ...] = (
     "startpage",
     "mojeek",
 )
-
-SearchStatus = Literal["ok", "empty", "rate_limited", "timeout", "circuit_open", "error"]
-_DEGRADED_SEARCH_STATUSES: frozenset[str] = frozenset(
-    {"rate_limited", "timeout", "circuit_open", "error"}
-)
-
-
-@dataclass(frozen=True)
-class SearchOutcome:
-    """Typed outcome for a single search query or connectivity probe."""
-
-    status: SearchStatus
-    results: list[dict[str, Any]]
-    count: int
-    engines: tuple[str, ...] = ()
-    model_written_count: int = 0
-    error: str | None = None
-
-    @property
-    def is_degraded(self) -> bool:
-        return self.status in _DEGRADED_SEARCH_STATUSES
-
-
-@dataclass
-class SearchOutcomeSummary:
-    """Thread-safe, body-free aggregate of typed search outcomes for one run."""
-
-    counts_by_status: dict[str, int] = field(default_factory=dict)
-    engines_used: list[str] = field(default_factory=list)
-    total_queries: int = 0
-    degraded_queries: int = 0
-    model_written_hits: int = 0
-    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
-
-    def record(self, outcome: SearchOutcome) -> None:
-        with self._lock:
-            self.total_queries += 1
-            self.counts_by_status[outcome.status] = self.counts_by_status.get(outcome.status, 0) + 1
-            if outcome.is_degraded:
-                self.degraded_queries += 1
-            self.model_written_hits += outcome.model_written_count
-            for eng in outcome.engines:
-                if eng and eng not in self.engines_used:
-                    self.engines_used.append(eng)
-
-    def degraded_summary(self) -> str:
-        with self._lock:
-            parts = [
-                f"{status}={count}"
-                for status in ("rate_limited", "timeout", "circuit_open", "error")
-                if (count := self.counts_by_status.get(status, 0)) > 0
-            ]
-        return ", ".join(parts)
-
-    def to_dict(self) -> dict[str, Any]:
-        with self._lock:
-            return {
-                "total_queries": self.total_queries,
-                "degraded_queries": self.degraded_queries,
-                "counts_by_status": dict(self.counts_by_status),
-                "engines_used": list(self.engines_used),
-                "model_written_hits": self.model_written_hits,
-            }
 
 
 def is_model_written_search_url(url: str) -> bool:
@@ -692,6 +643,45 @@ def search_web(
 
 # Backward compatibility alias
 search_google = search_web
+_DEFAULT_SEARCH_WEB = search_web
+
+
+def search_web_outcome_compat(
+    query: str,
+    company_name: str | None,
+    website: str | None,
+    num_results: int = NUM_SEARCH_RESULTS,
+    *,
+    search_fn: Callable[..., Any] | None = None,
+) -> SearchOutcome:
+    """Run typed web search while honoring monkeypatched or injected search_web."""
+    if search_fn is not None and search_fn is not _DEFAULT_SEARCH_WEB:
+        active_fn: Callable[..., Any] | None = search_fn
+    elif search_web is not _DEFAULT_SEARCH_WEB:
+        active_fn = search_web
+    else:
+        active_fn = None
+
+    if active_fn is None:
+        return search_web_with_outcome(query, company_name, website, num_results)
+
+    raw = active_fn(query, company_name, website)
+    results = raw if isinstance(raw, list) else []
+    model_written_count = sum(
+        1
+        for item in results
+        if isinstance(item, Mapping)
+        and (
+            item.get("source_class") == "model_synthesis"
+            or is_model_written_search_url(str(item.get("url", "")))
+        )
+    )
+    return SearchOutcome(
+        status="ok" if results else "empty",
+        results=results,
+        count=len(results),
+        model_written_count=model_written_count,
+    )
 
 
 def active_search_cost_per_query() -> float:

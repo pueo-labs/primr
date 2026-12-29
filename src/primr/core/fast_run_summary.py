@@ -42,6 +42,55 @@ def _strategy_display_label(strat_key: str) -> str:
     return strat_key.replace("_", " ").title()
 
 
+def _load_merged_search_outcomes(
+    folder_path: str,
+    search_outcomes: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    """Merge primary search outcomes with persisted gap, CV, and refine phases."""
+    from primr.data.search_utils import SearchOutcomeSummary
+
+    loaded_state: dict[str, Any] = {}
+    state_path = Path(folder_path) / "_run_state.json"
+    if state_path.is_file():
+        try:
+            raw_state = json.loads(state_path.read_text(encoding="utf-8"))
+            if isinstance(raw_state, dict):
+                loaded_state = raw_state
+        except (OSError, json.JSONDecodeError, UnicodeError) as exc:
+            logger.debug("Could not read search_outcomes from %s: %s", state_path, exc)
+
+    primary_outcomes = (
+        dict(search_outcomes)
+        if isinstance(search_outcomes, Mapping)
+        else loaded_state.get("search_outcomes")
+    )
+    return SearchOutcomeSummary.merge_dicts(
+        primary_outcomes,
+        loaded_state.get("gap_search_outcomes"),
+        loaded_state.get("cv_search_outcomes"),
+        loaded_state.get("refine_search_outcomes"),
+    )
+
+
+def _format_external_summary_label(
+    validated_source_count: int,
+    merged_outcomes: Mapping[str, Any],
+) -> str:
+    """Format External summary cell with degraded-search and model-written cues."""
+    from primr.data.search_utils import format_degraded_search_counts
+
+    notes: list[str] = []
+    degraded_detail = format_degraded_search_counts(merged_outcomes)
+    if degraded_detail:
+        notes.append(degraded_detail)
+    model_written_hits = int(merged_outcomes.get("model_written_hits") or 0)
+    if model_written_hits > 0:
+        notes.append(f"model_written={model_written_hits}")
+    if notes:
+        return f"{validated_source_count} ({', '.join(notes)})"
+    return str(validated_source_count)
+
+
 def finalize_fast_run(
     *,
     start_time: float,
@@ -185,30 +234,8 @@ def finalize_fast_run(
         mode_label = "routed (OpenRouter preview)"
     else:
         mode_label = "fast (" + _TIER_LABELS.get(grok_tier, "Grok") + ")"
-    resolved_outcomes = search_outcomes
-    if resolved_outcomes is None:
-        state_path = Path(folder_path) / "_run_state.json"
-        if state_path.is_file():
-            try:
-                loaded_state = json.loads(state_path.read_text(encoding="utf-8"))
-                candidate = (
-                    loaded_state.get("search_outcomes") if isinstance(loaded_state, dict) else None
-                )
-                if isinstance(candidate, Mapping):
-                    resolved_outcomes = candidate
-            except (OSError, json.JSONDecodeError, UnicodeError) as exc:
-                logger.debug("Could not read search_outcomes from %s: %s", state_path, exc)
-    external_label = str(validated_source_count)
-    if resolved_outcomes and int(resolved_outcomes.get("degraded_queries", 0) or 0) > 0:
-        counts = resolved_outcomes.get("counts_by_status")
-        if isinstance(counts, Mapping):
-            parts = [
-                f"{status}={count}"
-                for status in ("rate_limited", "timeout", "circuit_open", "error")
-                if (count := counts.get(status, 0))
-            ]
-            if parts:
-                external_label = f"{validated_source_count} ({', '.join(parts)})"
+    merged_outcomes = _load_merged_search_outcomes(folder_path, search_outcomes)
+    external_label = _format_external_summary_label(validated_source_count, merged_outcomes)
     summary_items: list[tuple[str, Any]] = [
         ("Mode", mode_label),
         ("Pages", str(pages_scraped)),

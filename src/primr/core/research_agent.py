@@ -1665,28 +1665,22 @@ def _enrich_strategy_content(
             console.info(f"Weak: {section_title} - {reason[:80]}")
 
             # Search for additional evidence
-            new_evidence_parts: list[str] = []
+            from primr.core.research_agent_helpers import gather_strategy_enrichment_evidence
+
             with console.timed_operation(f"Enriching: {section_title}"):
-                for q in queries[:2]:
-                    results = search_web(q, company_name, website)
-                    if results:
-                        filtered = [
-                            r
-                            for r in results[:3]
-                            if web_url_is_external(r.get("url", ""), website)
-                            and r.get("url", "") not in source_urls_seen
-                        ]
-                        scraped = scrape_external_sources_validated(
-                            filtered,
-                            company_name=company_name,
-                            website=website,
-                            max_sources=3,
-                        )
-                        for url, content in scraped.items():
-                            if url not in source_urls_seen:
-                                source_urls.append(url)
-                                source_urls_seen.add(url)
-                                new_evidence_parts.append(f"[Source: {url}]\n{content[:12_000]}")
+                new_evidence_parts = gather_strategy_enrichment_evidence(
+                    section_title,
+                    queries,
+                    company_name,
+                    website,
+                    source_urls,
+                    source_urls_seen,
+                    search_fn=search_web,
+                    scraper=scrape_external_sources_validated,
+                    url_is_external=web_url_is_external,
+                    console_obj=console,
+                    log_fn=log_structured,
+                )
 
             if not new_evidence_parts:
                 continue
@@ -2352,39 +2346,20 @@ def _dispatch_fast_research(
 def _collect_standard_external_sources(
     company_name: str | None, website: str | None
 ) -> dict[str, str]:
-    external_queries = generate_external_search_queries(
+    from primr.core.research_agent_helpers import collect_standard_external_sources
+
+    return collect_standard_external_sources(
         company_name,
         website,
         max_queries=MAX_EXTERNAL_SEARCH_QUERIES,
+        max_sources=MAX_EXTERNAL_SOURCES,
+        query_generator=generate_external_search_queries,
+        search_fn=search_web,
+        scraper=scrape_external_sources_validated,
+        url_is_external=web_url_is_external,
+        console_obj=console,
+        log_fn=log_structured,
     )
-    fallback_queries = [
-        "news OR press release OR announcement",
-        "funding OR acquisition OR partnership",
-    ]
-    all_queries = list(external_queries)
-    for fallback in fallback_queries:
-        if len(all_queries) >= MAX_EXTERNAL_SEARCH_QUERIES:
-            break
-        if fallback not in all_queries:
-            all_queries.append(fallback)
-
-    external_data: dict[str, str] = {}
-    for query in all_queries:
-        if len(external_data) >= MAX_EXTERNAL_SOURCES:
-            break
-        results = search_web(query, company_name, website)
-        if not results:
-            continue
-        filtered = [r for r in results[:5] if web_url_is_external(r.get("url", ""), website)]
-        remaining_slots = MAX_EXTERNAL_SOURCES - len(external_data)
-        scraped = scrape_external_sources_validated(
-            filtered,
-            company_name=company_name,
-            website=website,
-            max_sources=min(2, remaining_slots),
-        )
-        external_data.update(scraped)
-    return external_data
 
 
 def _run_standard_research_pipeline(

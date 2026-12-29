@@ -120,6 +120,7 @@ class VerificationResult:
     contradicted_count: int = 0
     claim_results: list[ClaimVerification] = field(default_factory=list)
     duration_seconds: float = 0.0
+    search_outcomes: dict[str, Any] | None = None
 
     @property
     def total_claims(self) -> int:
@@ -133,7 +134,7 @@ class VerificationResult:
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize to dictionary."""
-        return {
+        payload: dict[str, Any] = {
             "trust_score": round(self.trust_score, 3),
             "trust_percentage": self.trust_percentage,
             "verified_count": self.verified_count,
@@ -143,6 +144,9 @@ class VerificationResult:
             "duration_seconds": round(self.duration_seconds, 1),
             "claim_results": [cr.to_dict() for cr in self.claim_results],
         }
+        if self.search_outcomes is not None:
+            payload["search_outcomes"] = self.search_outcomes
+        return payload
 
 
 # =============================================================================
@@ -184,6 +188,7 @@ class VerifierSubagent(Subagent[VerificationResult]):
     ):
         super().__init__(context, name="VerifierSubagent")
         self._max_claims = max_claims
+        self._last_search_outcomes: dict[str, Any] | None = None
 
     @property
     def max_claims(self) -> int:
@@ -272,6 +277,7 @@ class VerifierSubagent(Subagent[VerificationResult]):
                 contradicted_count=contradicted,
                 claim_results=claim_verifications,
                 duration_seconds=duration,
+                search_outcomes=self._last_search_outcomes,
             )
 
             # Save verification.json alongside report
@@ -283,16 +289,20 @@ class VerifierSubagent(Subagent[VerificationResult]):
                 f"verified={verified}/{total}"
             )
 
+            metrics: dict[str, Any] = {
+                "duration_seconds": duration,
+                "trust_score": trust_score,
+                "claims_extracted": total,
+                "verified": verified,
+                "contradicted": contradicted,
+            }
+            if self._last_search_outcomes is not None:
+                metrics["search_outcomes"] = self._last_search_outcomes
+
             return SubagentResult(
                 status=self._status,
                 data=verification_result,
-                metrics={
-                    "duration_seconds": duration,
-                    "trust_score": trust_score,
-                    "claims_extracted": total,
-                    "verified": verified,
-                    "contradicted": contradicted,
-                },
+                metrics=metrics,
             )
 
         except SubagentError:
@@ -394,23 +404,34 @@ class VerifierSubagent(Subagent[VerificationResult]):
     def _search_claims(
         self, claim_queries: list[tuple[VerifiableClaim, str]]
     ) -> dict[str, list[dict[str, str]]]:
-        """Search DDG for each claim in parallel. Individual failures return empty results."""
-        from primr.data.search_utils import search_web
+        """Search DDG for each claim in parallel and record typed search outcomes."""
+        from primr.data.search_utils import (
+            SearchOutcome,
+            SearchOutcomeSummary,
+            search_web_outcome_compat,
+        )
 
         results: dict[str, list[dict[str, str]]] = {}
+        summary = SearchOutcomeSummary()
 
-        def _do_search(claim_text: str, query: str) -> tuple[str, list[dict[str, str]]]:
+        def _do_search(
+            claim_text: str, query: str
+        ) -> tuple[str, list[dict[str, str]], SearchOutcome]:
             try:
-                hits = search_web(
+                outcome = search_web_outcome_compat(
                     query,
                     company_name=self._context.company_name,
                     website=self._context.company_url,
                     num_results=3,
                 )
-                return claim_text, hits if isinstance(hits, list) else []
+                return claim_text, outcome.results, outcome
             except Exception as e:
                 logger.warning(f"Search failed for '{query[:50]}...': {e}")
-                return claim_text, []
+                return (
+                    claim_text,
+                    [],
+                    SearchOutcome(status="error", results=[], count=0, error=str(e)),
+                )
 
         with ThreadPoolExecutor(max_workers=self.SEARCH_WORKERS) as executor:
             futures = {
@@ -419,12 +440,26 @@ class VerifierSubagent(Subagent[VerificationResult]):
             }
             for future in as_completed(futures):
                 try:
-                    claim_text, hits = future.result(timeout=30)
+                    claim_text, hits, outcome = future.result(timeout=30)
+                    summary.record(outcome)
                     results[claim_text] = hits
                 except Exception as e:
                     claim_text = futures[future]
+                    summary.record(SearchOutcome(status="error", results=[], count=0, error=str(e)))
                     logger.debug(f"Search future failed for claim: {e}")
                     results[claim_text] = []
+
+        self._last_search_outcomes = summary.to_dict() if summary.total_queries > 0 else None
+        if summary.degraded_queries > 0:
+            detail = summary.degraded_summary()
+            suffix = f" ({detail})" if detail else ""
+            logger.warning(
+                "Verifier claim search degraded for %s: %d/%d queries failed%s",
+                self.company_name,
+                summary.degraded_queries,
+                summary.total_queries,
+                suffix,
+            )
 
         return results
 
