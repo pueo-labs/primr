@@ -147,7 +147,10 @@ class PrimrMCPServer:
             description="Company research: URL in, sourced strategic brief out.",
             website_url="https://github.com/pueo-labs/primr",
             instructions=(
-                "Primr runs cost real money. Call estimate_run before any "
+                "For keyless Primr Zero collection ($0.00 Primr model API spend, no "
+                "approval token), call prep_company, read chunked primr://bundle/... "
+                "resources, and load the primr-zero skill (skill://primr-zero/SKILL.md). "
+                "Paid Primr runs cost real money. Call estimate_run before any "
                 "cost-incurring tool, surface the estimate, and get explicit "
                 "user approval before research_company or generate_strategy. "
                 "Research is a long-running async job: launch once, then poll "
@@ -317,14 +320,16 @@ class PrimrMCPServer:
         task.add_done_callback(self._background_tasks.discard)
 
     def _register_handlers(self) -> None:
-        """Register all tool, resource, and prompt handlers."""
+        """Register all tool, resource, prompt, and extension handlers."""
         from primr.mcp_server.prompts import register_prompts
         from primr.mcp_server.resources import register_resources
+        from primr.mcp_server.skills_extension import register_skills_extension
         from primr.mcp_server.tools import register_tools
 
         register_resources(self.server, self)
         register_tools(self.server, self)
         register_prompts(self.server)
+        register_skills_extension(self.server, self)
 
     def _setup_signal_handlers(self) -> None:
         """Setup signal handlers for graceful shutdown."""

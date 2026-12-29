@@ -57,6 +57,20 @@ def register_prompts(server: Server) -> None:
                 description="Default estimate, approval, and cost-cap contract for generic MCP clients",
                 arguments=[],
             ),
+            Prompt(
+                name="primr_zero_workflow",
+                description=(
+                    "Keyless Primr Zero workflow over MCP: collect evidence with prep_company "
+                    "($0.00), read chunked bundle resources, and draft using the primr-zero skill"
+                ),
+                arguments=[
+                    PromptArgument(
+                        name="company_name",
+                        description="Name of the company to prepare (optional)",
+                        required=False,
+                    ),
+                ],
+            ),
         ]
 
     async def get_prompt(name: str, arguments: dict | None = None) -> GetPromptResult:
@@ -67,6 +81,8 @@ def register_prompts(server: Server) -> None:
             messages = _get_strategy_selection_prompt(arguments or {})
         elif name == "governed_execution":
             messages = _get_governed_execution_prompt()
+        elif name == "primr_zero_workflow":
+            messages = _get_primr_zero_workflow_prompt(arguments or {})
         else:
             raise MCPError(INVALID_PARAMS, f"Unknown prompt: {name}")
         return GetPromptResult(messages=messages)
@@ -299,6 +315,55 @@ research_company(company_name="ExampleCo", company_url="https://example.com", mo
 estimate = estimate_strategy(strategy_type="customer_experience")
 generate_strategy(report_path="output/report.md", strategy_type="customer_experience", max_estimated_cost_usd=estimate["estimated_cost_usd"], approval_token=estimate["approval_token"])
 ```
+"""
+
+    return [
+        PromptMessage(
+            role="user",
+            content=TextContent(type="text", text=content),
+        )
+    ]
+
+
+def _get_primr_zero_workflow_prompt(arguments: dict[str, str]) -> list[PromptMessage]:
+    """Get keyless Primr Zero workflow guidance for MCP-only hosts."""
+    company_name = arguments.get("company_name", "the target company")
+
+    content = f"""# Primr Zero Workflow (Keyless MCP Collection)
+
+Use this workflow when running in an MCP-only host without a local shell, or when
+you want deterministic evidence collection at $0.00 in Primr model API spend.
+Never substitute billable `research_company` for keyless `prep_company` without
+a fresh estimate and explicit user approval.
+
+## Step 1: Load the `primr-zero` Skill
+1. Call `skills/get` for `skill://primr-zero/SKILL.md` (or read `skill://primr-zero/SKILL.md`).
+2. List `skill://primr-zero/references` via `resources/directory/read` to access
+   `overview-section-briefs.md`, `ai-strategy-briefs.md`, and `report-contract.md`.
+
+## Step 2: Launch Keyless Evidence Collection ($0.00)
+Call `prep_company` (no approval token required; zero Primr model API calls):
+```text
+prep_company(
+    company_name="{company_name}",
+    company_url="https://example.com",
+    max_pages=20,
+    include_recon=true,
+    include_hiring=true
+)
+```
+Monitor completion via `wait_for_status_change` or `primr://research/status`.
+
+## Step 3: Read Chunked Bundle Resources
+Once completed, inspect the job-scoped bundle resources returned by `prep_company`
+and `primr://research/next-actions`:
+1. `primr://bundle/manifest/by_job/{{job_id}}` (body-free coverage, quality, chunk count, and `skill_uri`)
+2. `primr://bundle/sources/by_job/{{job_id}}` (paginated source metadata rows)
+3. `primr://bundle/packet/by_job/{{job_id}}?chunk=0` (untrusted-fenced chunks; iterate `chunk` until `has_more` is false)
+
+## Step 4: Draft in the Host
+Draft the sourced dossier in your host plan following `skill://primr-zero/SKILL.md`
+and preserve the bundle's coverage disclosures and citation discipline.
 """
 
     return [

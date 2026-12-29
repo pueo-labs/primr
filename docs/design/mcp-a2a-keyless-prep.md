@@ -161,13 +161,22 @@ Implemented on `main`:
   `clients/primr-operator.md` to present the `$0` `prep_company` route before
   paid `research_company`.
 
-### 7. Optional Later: Skill Serving via SEP-2640
+### 7. Skill Serving via SEP-2640 (Implemented on `mcp` 2.4.1)
 
-`mcp` is currently locked at `2.3.0` (`uv.lock`). MCP python-sdk `2.4.0` adds
-provisional Agent Skills support (SEP-2640) and `2.4.1` bounds JSON decoding.
-After bumping `mcp` and verifying compatibility in CI, serving the `primr-zero`
-skill over SEP-2640 would let an MCP-only host obtain both the writing
-workflow and the evidence bundle from one server.
+With `mcp` 2.4.1 locked in `uv.lock`, `src/primr/mcp_server/skills_extension.py`
+registers the provisional SEP-2640 Skills extension (`io.modelcontextprotocol/skills`,
+`directoryRead: true`) on `PrimrMCPServer` to serve the packaged `primr-zero`
+skill (`skill://primr-zero/SKILL.md` and `skill://primr-zero/references/...`)
+under the same `READ_SCOPE` and `read_resource` rate-limit policy as other MCP
+resources:
+
+- MCP-only hosts can obtain both the `primr-zero` writing workflow (`skills/list`,
+  `skills/get`, `resources/directory/read`, and `skill://primr-zero/...` reads)
+  and the chunked evidence bundle (`primr://bundle/...`) from one server.
+- `primr://bundle/manifest/by_job/{job_id}`, `primr://research/next-actions`
+  (for completed `prep` jobs), `primr://agent/governance` (`prep_flow`),
+  `primr_zero_workflow` prompt, and MCP server `instructions` all point hosts to
+  `prep_company`, chunked bundle resources, and `skill://primr-zero/SKILL.md`.
 
 ## Validation Plan (before and during build)
 
