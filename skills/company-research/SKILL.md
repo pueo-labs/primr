@@ -4,8 +4,8 @@ description: "Run end-to-end company research through Primr. Use when the user a
 metadata:
   version: "1.1.0"
   mcp-server: primr
-  tools: "estimate_run research_company check_jobs wait_for_status_change"
-  resources: "primr://research/modes primr://research/status primr://output/latest primr://output/artifacts/by_job/{job_id} primr://output/qa_summary/by_job/{job_id} primr://output/usage_summary/by_job/{job_id} primr://output/source_summary/by_job/{job_id} primr://output/trace_summary/by_job/{job_id} primr://output/verification_summary/by_job/{job_id} primr://output/calibration_summary/by_job/{job_id}"
+  tools: "prep_company estimate_run research_company check_jobs cancel_job wait_for_status_change"
+  resources: "primr://agent/governance primr://research/modes primr://research/status primr://research/next-actions primr://bundle/manifest/by_job/{job_id} primr://bundle/sources/by_job/{job_id} primr://bundle/packet/by_job/{job_id} primr://output/latest primr://output/artifacts/by_job/{job_id} primr://output/qa_summary/by_job/{job_id} primr://output/usage_summary/by_job/{job_id} primr://output/source_summary/by_job/{job_id} primr://output/trace_summary/by_job/{job_id} primr://output/verification_summary/by_job/{job_id} primr://output/calibration_summary/by_job/{job_id}"
 ---
 
 
@@ -26,15 +26,17 @@ Use this skill to start and monitor Primr research runs through MCP. Treat MCP a
 
 
 
-1. Read `primr://research/modes` to confirm the current mode guidance.
+0. For a bare company-and-URL request without explicit paid intent, default to keyless Primr Zero (`prep_company`, $0.00 Primr model API spend, no approval token required) and inspect `primr://bundle/manifest/by_job/{job_id}`, `primr://bundle/sources/by_job/{job_id}`, `primr://bundle/packet/by_job/{job_id}?chunk=0`, and `skill://primr-zero/SKILL.md`. Never silently substitute billable `research_company`.
+
+1. For an explicitly requested provider-backed run, read `primr://agent/governance` and `primr://research/modes` to confirm the current contract and mode guidance.
 
 2. Read `primr://research/status` to see whether a run is already active.
 
-3. Call `estimate_run` before starting a new run. Supports `platforms` (array), `strategy_type`, and `no_ai_strategy` parameters. Returns `estimated_time_range` alongside `estimated_time_minutes`.
+3. Call `estimate_run` before starting a new paid run. Supports `platforms` (array), `strategy_type`, and `no_ai_strategy` parameters. Returns `estimated_time_range` alongside `estimated_time_minutes`, `estimated_cost_usd`, and `approval_token`.
 
-4. Present the estimate, state that the run incurs real API cost, and get explicit approval before calling `research_company`.
+4. Present the estimate, state that the run incurs real API cost, and get explicit user approval before calling `research_company` with both `max_estimated_cost_usd` and `approval_token`. A configured API key or estimate never grants permission.
 
-5. After starting a run, monitor with `wait_for_status_change` or `check_jobs` until terminal.
+5. After starting a run, monitor with `wait_for_status_change` or `check_jobs` until terminal. If the user cancels via `cancel_job`, do not claim zero charges after launch; inspect `primr://output/usage_summary/by_job/{job_id}` and `primr://output/artifacts/by_job/{job_id}` for usage and retained artifacts.
 
 6. Read `primr://output/artifacts/by_job/{job_id}` to inventory completed-job
 artifacts without report body content, then read `primr://output/latest` only
@@ -97,7 +99,7 @@ User: Research ExampleCo at https://example.com
 
 3. estimate_run(company_url="https://example.com", mode="full")
 
-4. After approval: research_company(company_name="ExampleCo", company_url="https://example.com", mode="full", max_estimated_cost_usd=0.67)
+4. After approval: research_company(company_name="ExampleCo", company_url="https://example.com", mode="full", max_estimated_cost_usd=1.33, approval_token="<token>")
 
 5. wait_for_status_change(job_id="...", timeout_seconds=60)
 
@@ -111,7 +113,9 @@ User: Research ExampleCo at https://example.com
 
 - `job_in_progress`: report the active run and offer to monitor it.
 
-- `invalid_url` or `ssrf_blocked`: ask for a valid public URL or switch to `deep` if appropriate.
+- `cost_cap_required`, `cost_cap_exceeded`, `approval_token_required`, or `invalid_approval_token`: stop, re-estimate, and get explicit user approval.
+
+- `invalid_url` or `ssrf_blocked`: stop. Treat policy, network, and SSRF refusals as terminal; never retry, switch modes, or route around a refused destination.
 
 - `rate_limit_exceeded`: wait for the retry window and retry.
 

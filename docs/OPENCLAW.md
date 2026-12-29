@@ -26,13 +26,15 @@ configuration. It does not launch research or authorize provider spend.
 
 
 
-- Python 3.12+
+- Python 3.11+ (3.15 recommended)
 
 - Primr installed
 
 - OpenClaw installed
 
-- `XAI_API_KEY` for the standard default workflow, `GEMINI_API_KEY` for premium mode, or both
+- No API keys required for keyless Primr Zero (`prep_company`), `primr doctor`, or read-only MCP resources
+
+- For explicitly approved provider-backed runs: `XAI_API_KEY` for the standard default workflow, `GEMINI_API_KEY` for premium mode, or both (configured keys never authorize spend on their own)
 
 - Optional: `SEARCH_API_KEY` and `SEARCH_ENGINE_ID` if you want Google Custom Search instead of DuckDuckGo
 
@@ -159,10 +161,21 @@ primr doctor
 - For provider-backed runs, read `primr://research/modes` before advising on mode selection.
 
 - Call `estimate_run` before starting new research work and show the user the expected cost/time.
-- The packaged research workflow propagates the approved estimate as
-  `max_estimated_cost_usd` into `research_company`, and the packaged strategy
-  workflow does the same for `generate_strategy`. MCP enforcement is on by
-  default for every transport.
+- The packaged research workflow propagates both the approved estimate as
+  `max_estimated_cost_usd` and the server-issued `approval_token` into
+  `research_company`, and the packaged strategy workflow does the same for
+  `generate_strategy`. MCP enforcement is on by default for every transport.
+- Treat policy, path-traversal, and SSRF refusals as terminal: never retry or
+  switch modes or providers to reach a refused destination.
+- Cancellation after launch (`cancel_job`) does not undo remote provider work or
+  guarantee zero charges. Always inspect
+  `primr://output/usage_summary/by_job/{job_id}` and
+  `primr://output/artifacts/by_job/{job_id}` for usage and retained artifacts.
+- Optional offline external scanner pilots (such as SkillSpector against
+  synthetic generated skill packs) are advisory-only: Primr's built-in
+  `primr.skill_pack.validator` remains authoritative, no user credentials or
+  private workspace data are transmitted, and unreviewed scanner output never
+  triggers installs, paid calls, or shipping gates.
 
 - Treat `full` as the standard end-to-end mode.
 - Expect long runtimes: standard runs are often 35-50 minutes, and premium multi-vendor runs can take 75-120 minutes.

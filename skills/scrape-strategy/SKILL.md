@@ -23,7 +23,7 @@ Use this skill when the bottleneck is site access rather than report writing. Fo
 
 ## Decision Rules
 
-- Prefer `deep` when the target site is heavily protected or first-party signal is sparse.
+- Prefer `deep` only for an approved external-source scope when first-party pages are sparse or bot-challenged. Never switch to `deep` or another provider after a safety, network-policy, or SSRF refusal; treat refusals as terminal.
 - Stay with `scrape` or `full` when first-party pages are the core evidence source.
 - Do not promise exact success percentages unless the run data already shows them.
 - Escalate from site troubleshooting to mode selection quickly; avoid over-explaining scrape internals unless the user asks.

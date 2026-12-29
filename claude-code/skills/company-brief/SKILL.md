@@ -10,6 +10,13 @@ This skill encodes primr's research methodology so a capable agent host (Claude 
 
 Be honest with the user about the trade: this is the lite method. The full primr pipeline does 9-tier adaptive scraping across ~50 pages, ATS-targeted hiring-signal extraction, research deepening, cross-validation, trust gates, and QA refinement. If the user wants that depth, start with the keyless `primr-zero` skill. Provider-backed work requires separate approval.
 
+## Capability, cost, and cancellation contract
+
+- **Capabilities:** Uses only built-in host tools (web search, page fetch, and optional shell DNS lookups). Does not invoke Primr MCP tools or model API keys. A configured Primr API key in the environment is capability, not consent to spend.
+- **Refusals are terminal:** Treat network policy, SSRF, authentication, paywall, and security refusals as terminal. Record the destination as inaccessible instead of retrying through alternate providers or workarounds.
+- **Cost:** Zero Primr model API spend; uses the host agent's own plan or metered allowance. Confirm host allowance before starting, and obtain explicit approval for destination, data, and maximum spend before any metered host work.
+- **Cancellation:** If the user cancels after tool calls have started, stop further fetches immediately and do not claim zero host usage or zero charge. Preserve gathered notes and citations as partial work when requested, and report clearly what was and was not collected.
+
 ## Ground rules (read first, apply throughout)
 
 1. **Never fabricate.** Every factual claim in the brief comes from something you fetched or a search result you can cite. If you cannot source it, either label it as inference or leave it out.
@@ -89,4 +96,4 @@ Use the template in `references/report-template.md` (about 12 sections). Rules t
 
 ## Upgrade path
 
-DOCX deliverables are free: `primr render report.md` produces DOCX and TXT at $0 with no API keys and no model calls. If the user wants more depth, blocked sites recovered, or the multi-platform AI strategy modules, the full pipeline is `pip install primr` + `primr init` (one or two API keys; the default `full` run is about $1.33 with the AI Strategy module, or about $1.14 for the base report only via `--no-ai-strategy`) and this host's `primr` skill handles the lifecycle. Mention this once at the end of a brief, not as a sales pitch mid-task.
+DOCX deliverables are free: `primr render report.md` produces DOCX and TXT at $0 with no API keys and no model calls. For deeper keyless evidence collection with zero Primr model API spend, use the `primr-zero` skill (`primr prep`). If the user explicitly wants provider-backed synthesis, blocked-site recovery, or multi-platform AI strategy modules, install Primr (`uv tool install --python 3.15 primr` or `pip install primr`) plus `primr init`; billable runs require a fresh `--dry-run` estimate and explicit user approval (roughly $1.33 for a default `full` run with AI Strategy or $1.14 via `--no-ai-strategy` on the default xAI plus Gemini recipe, subject to live `--dry-run`) and this host's `primr` skill handles the lifecycle. Mention this once at the end of a brief, not as a sales pitch mid-task.

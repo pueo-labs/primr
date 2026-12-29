@@ -11,9 +11,10 @@
 interface ResearchStatus {
   status: "idle" | "in_progress" | "completed" | "failed" | "cancelled";
   job_id?: string | null;
+  job_kind?: string | null;
   company_name?: string | null;
   company_url?: string | null;
-  mode?: "scrape" | "deep" | "full" | "premium" | null;
+  mode?: "prep" | "scrape" | "deep" | "full" | "premium" | null;
   progress?: number | null;
   stage_progress_percent?: number | null;
   percent?: number | null;
@@ -25,9 +26,30 @@ interface ResearchStatus {
   error_message?: string | null;
   error_type?: string | null;
   error_code?: string | null;
+  error_source?: string | null;
   possibly_stuck?: boolean;
   artifacts?: string[] | null;
   output_paths?: string[] | null;
+}
+
+const VALID_STATUSES = new Set([
+  "idle",
+  "in_progress",
+  "completed",
+  "failed",
+  "cancelled",
+]);
+
+function isPrepJob(status: ResearchStatus): boolean {
+  if (status.mode === "prep" || status.job_kind === "prep") {
+    return true;
+  }
+  const paths = status.output_paths ?? status.artifacts ?? [];
+  return paths.some(
+    (entry) =>
+      typeof entry === "string" &&
+      /(?:^|[/\\])prep_manifest\.json$/i.test(entry.trim()),
+  );
 }
 
 // Output contract per design document
@@ -77,10 +99,18 @@ function buildSummary(status: ResearchStatus): string {
       return `Research failed for ${company}: ${error}`;
     }
     
-    case "cancelled":
+    case "cancelled": {
+      const jobId = typeof status.job_id === "string" ? status.job_id.trim() : "";
+      const retainedCount = status.output_paths?.length ?? status.artifacts?.length ?? 0;
+      const retainedNote =
+        retainedCount > 0 ? ` ${retainedCount} retained artifact(s) reported.` : "";
+      const resourceNote = jobId
+        ? ` Check primr://output/usage_summary/by_job/${jobId} and primr://output/artifacts/by_job/${jobId}.`
+        : " Check job usage and retained artifacts.";
       return status.started_at || status.start_time
-        ? "Research cancelled after starting. Charges may have accrued. Check job usage and retained artifacts."
-        : "Research cancelled. Start and billing are unconfirmed. Check job usage and retained artifacts.";
+        ? `Research cancelled after starting. Charges may have accrued.${retainedNote}${resourceNote}`
+        : `Research cancelled. Start and billing are unconfirmed.${retainedNote}${resourceNote}`;
+    }
     
     default:
       return `Unknown status: ${(status as ResearchStatus).status}`;
@@ -123,8 +153,16 @@ function getFailureAction(status: ResearchStatus): string | undefined {
     .join(" ")
     .toLowerCase();
   
-  if (/ssrf|blocked|invalid[_ ]url|denied|refus|policy|forbidden/.test(error)) {
+  if (/ssrf|blocked|invalid[_ ]url|denied|refus|policy|forbidden|insufficient_scope/.test(error)) {
     return "Stop. Respect the policy refusal. Do not retry or switch routes.";
+  }
+
+  if (
+    /cost_cap_required|cost_cap_exceeded|approval_token_required|invalid_approval_token|invalid_cost_cap|budget_exceeded|run_budget_exceeded/.test(
+      error,
+    )
+  ) {
+    return "Stop. Re-estimate and obtain explicit user approval within the budget ceiling before any new run.";
   }
   
   if (error.includes("api") || error.includes("rate limit")) {
@@ -150,6 +188,17 @@ function processStatus(input: string): void {
       throw new Error("Input must be a JSON object, got " + (Array.isArray(parsed) ? "array" : typeof parsed));
     }
 
+    if (typeof parsed.status !== "string" || !VALID_STATUSES.has(parsed.status)) {
+      const errorOutput: ErrorOutput = {
+        status: "error",
+        message: `Invalid or missing status field: ${JSON.stringify(parsed.status)}`,
+        code: "INVALID_STATUS",
+        action_required: "Check that primr://research/status returns a supported job status.",
+      };
+      console.error(JSON.stringify(errorOutput, null, 2));
+      process.exit(1);
+    }
+
     const status: ResearchStatus = parsed;
 
     const summary = buildSummary(status);
@@ -169,9 +218,15 @@ function processStatus(input: string): void {
       output.action_required = failureAction;
     } else if (status.status === "completed") {
       const jobId = typeof status.job_id === "string" ? status.job_id.trim() : "";
-      output.action_required = jobId
-        ? `Use primr://output/artifacts/by_job/${jobId} and primr://output/usage_summary/by_job/${jobId} for this job only.`
-        : "Use primr://output/artifacts/by_job/{job_id} for this job only. Confirm the ID first if missing.";
+      if (isPrepJob(status)) {
+        output.action_required = jobId
+          ? `Read primr://bundle/manifest/by_job/${jobId}, primr://bundle/sources/by_job/${jobId}, primr://bundle/packet/by_job/${jobId}?chunk=0, and skill://primr-zero/SKILL.md for this prep job.`
+          : "Read primr://bundle/manifest/by_job/{job_id} and skill://primr-zero/SKILL.md for this prep job. Confirm the ID first if missing.";
+      } else {
+        output.action_required = jobId
+          ? `Use primr://output/artifacts/by_job/${jobId} and primr://output/usage_summary/by_job/${jobId} for this job only.`
+          : "Use primr://output/artifacts/by_job/{job_id} for this job only. Confirm the ID first if missing.";
+      }
     }
     
     // Output to stdout (valid JSON only)

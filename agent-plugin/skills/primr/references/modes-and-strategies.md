@@ -10,7 +10,7 @@ primr exposes four orthogonal levers. Picking the right combination keeps cost a
 |------|--------------|------|------|-----------|
 | `full` (default) | Site corpus + external research + structured report + one integrated AI Strategy | 34-53 min | ~$1.33 | Almost everything. The default for "research Acme." |
 | `scrape` | Site corpus + provider-synthesized insights, no external research | 2-5 min | ~$0.10 | The user only cares what the company says about itself; external context not needed; cost-sensitive scoping pass. |
-| `deep` | Hiring evidence + Deep Research dossier + sequential Flash report + one AI Strategy | 32-62 min | Current static plan ~$5.38; use dry-run | Site is hard-blocked or the user wants third-party, analyst, and news-driven context without the Premium collection stage. |
+| `deep` | Hiring evidence + Deep Research dossier + sequential Flash report + one AI Strategy | 32-62 min | Current static plan ~$5.38; use dry-run | Approved external-source scope when first-party pages are sparse or bot-challenged (never as a fallback after a policy, network, or SSRF refusal). |
 | `premium` | Structured evidence + Deep Research dossier + sequential Flash report + one AI Strategy | 74-132 min | Current static plan ~$6.71; use dry-run | User explicitly asked for maximum provider-backed depth and accepted the live quote. Do not pick this by default. |
 
 Heuristics:
@@ -18,7 +18,7 @@ Heuristics:
 - "Quick brief" → not primr at all. Use the host's web search.
 - "Build me the dossier" → `full`.
 - "What's on their site?" → `scrape`.
-- "Their website is broken / behind a login" → `deep`.
+- "Their public site is sparse / bot-challenged and external research is approved" → `deep` (never after a policy, network, or SSRF refusal).
 - "Make it really good, money no object" → `premium`, with explicit cost-gate confirmation.
 
 ## Grok tier

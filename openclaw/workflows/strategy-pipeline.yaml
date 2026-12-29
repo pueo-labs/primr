@@ -34,7 +34,7 @@ inputs:
 
     required: true
 
-    enum: ["ai_strategy", "customer_experience", "modern_security_compliance", "data_fabric_strategy", "cloud_migration", "data_strategy"]
+    enum: ["ai_strategy", "customer_experience", "modern_security_compliance", "data_fabric_strategy", "cloud_migration", "data_strategy", "skills"]
 
     description: "Strategy document type"
 
@@ -86,13 +86,15 @@ steps:
 
 
 
-      Estimated cost: $$estimate_result.estimated_cost_usd
+      Estimated cost: $$estimate_result.estimated_cost_usd (cap: max_estimated_cost_usd)
 
       Estimated time: $estimate_result.estimated_time_minutes minutes
 
 
 
-      This action incurs real API charges.
+      This action incurs real API charges up to the approved estimate ceiling.
+
+      A configured key or estimate never grants permission.
 
       Reply "approve $token" to proceed.
 
@@ -172,9 +174,13 @@ on_failure:
 
       Suggested next actions:
 
-      - Check the report path
+      - Stop immediately on policy, path-traversal, or SSRF refusals; never retry or switch routes to reach a refused destination
 
-      - Re-run estimate_strategy for the intended strategy type
+      - If generation failed or stopped after launch, provider charges may have accrued; never assume zero charges
+
+      - Check the report path via `primr://output/artifacts/by_job/{job_id}` or `primr://output/latest`
+
+      - Re-run `estimate_strategy` and obtain fresh approval if parameters or ceilings changed
 
       - Run `doctor` if the failure looks environmental
 

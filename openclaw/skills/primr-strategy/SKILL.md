@@ -42,7 +42,11 @@ tools:
 
 resources:
 
+  - primr://agent/governance
+
   - primr://strategies/available
+
+  - primr://output/artifacts/by_job/{job_id}
 
   - primr://output/latest
 
@@ -106,11 +110,13 @@ Offer `run_qa` on the generated strategy or source report when the user wants re
 
 
 
-- Verify the report exists before generation.
+- Verify the report exists via `primr://output/artifacts/by_job/{job_id}` or `primr://output/latest` before generation.
 
 - Ask for `platform` when generating `ai_strategy`.
 
-- Never bypass spend limits or switch routes after a policy or SSRF refusal.
+- Never bypass spend limits or switch routes after a policy, path-traversal, or SSRF refusal.
+
+- If strategy generation is cancelled or fails after starting, provider charges may already have accrued; never promise zero charges.
 
 - Do not promise exact runtime or price from the skill text; Primr behavior can evolve.
 
@@ -119,6 +125,10 @@ Offer `run_qa` on the generated strategy or source report when the user wants re
 ## Error Handling
 
 
+
+- `cost_cap_required`, `cost_cap_exceeded`, `approval_token_required`, or `invalid_approval_token`: stop, re-run `estimate_strategy`, and get explicit user approval before retrying.
+
+- `path_traversal_blocked` or policy refusal: stop. Do not retry with alternate paths or switch routes.
 
 - `report_not_found`: locate the report first or run research.
 
