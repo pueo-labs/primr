@@ -18,6 +18,7 @@ from primr.mcp_server.resource_auth import (
     caller_granted_scopes,
     caller_owns_job_resource,
 )
+from primr.mcp_server.skills_extension import PRIMR_ZERO_SKILL_URI
 from primr.mcp_server.tool_authz import REPORT_SCOPE
 from primr.utils.content_sanitizer import fence_untrusted
 from primr.utils.fs_safety import (
@@ -281,6 +282,7 @@ def read_bundle_manifest_by_job_resource(
             "packet_total_chars": packet_total_chars,
             "packet_chunk_chars": DEFAULT_PACKET_CHUNK_CHARS,
             "packet_chunk_count": packet_chunk_count,
+            "skill_uri": PRIMR_ZERO_SKILL_URI,
             "full_content_included": False,
         }
     )
@@ -506,3 +508,34 @@ def read_bundle_packet_by_job_resource(
             "fenced_content": fenced,
         }
     )
+
+
+def build_prep_next_actions(job: Any, *, source: str | None) -> dict[str, Any]:
+    """Build next-action guidance for a completed keyless ``prep_company`` job."""
+    job_id = str(job.job_id)
+    uris = {
+        "manifest": f"{BUNDLE_MANIFEST_BY_JOB_URI}/{job_id}",
+        "sources": f"{BUNDLE_SOURCES_BY_JOB_URI}/{job_id}",
+        "packet": f"{BUNDLE_PACKET_BY_JOB_URI}/{job_id}?chunk=0",
+    }
+    return {
+        "job_source": source,
+        "job_id": job_id,
+        "status": "completed",
+        "job_kind": "prep",
+        "recommended_action": "read_prep_bundle",
+        "message": (
+            "Keyless evidence collection completed ($0.00 Primr model spend). "
+            "Read the job-scoped bundle resources and follow the primr-zero skill "
+            "to draft the report in the host."
+        ),
+        "follow_up": [
+            f"Read {uris['manifest']}",
+            f"Read {uris['sources']}",
+            f"Read {uris['packet']} (iterate chunks until has_more is false)",
+            f"Load {PRIMR_ZERO_SKILL_URI} via skills/get or resources/read for the drafting workflow",
+        ],
+        "bundle_resources": uris,
+        "skill_uri": PRIMR_ZERO_SKILL_URI,
+        "output_paths": job.output_paths,
+    }

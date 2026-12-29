@@ -56,6 +56,7 @@ from primr.mcp_server.bundle_resources import (
     BUNDLE_PACKET_BY_JOB_URI,
     BUNDLE_SOURCES_BY_JOB_RESOURCE,
     BUNDLE_SOURCES_BY_JOB_URI,
+    build_prep_next_actions,
     read_bundle_manifest_by_job_resource,
     read_bundle_packet_by_job_resource,
     read_bundle_sources_by_job_resource,
@@ -425,8 +426,12 @@ def _read_research_next_actions(mcp_server: MCPServerContext) -> list[ReadResour
             "job_id": None,
             "status": "idle",
             "recommended_action": "start_new_research",
-            "message": "No active or recent job. Estimate a new run before starting research.",
+            "message": (
+                "No active or recent job. Use prep_company for keyless Primr Zero collection "
+                "($0.00) or estimate_run before starting paid research."
+            ),
             "follow_up": [
+                "Call prep_company for keyless Primr Zero collection ($0.00, no approval token)",
                 "Read primr://research/modes",
                 "Call estimate_run",
                 "Get explicit user approval before research_company",
@@ -459,19 +464,22 @@ def _read_research_next_actions(mcp_server: MCPServerContext) -> list[ReadResour
                     "If the process was interrupted, use resume/recovery commands outside MCP when appropriate"
                 )
         elif status == "completed":
-            data = {
-                "job_source": source,
-                "job_id": job.job_id,
-                "status": status,
-                "recommended_action": "review_output",
-                "message": "Research completed. Review outputs before deciding on QA or strategy generation.",
-                "follow_up": [
-                    "Read primr://output/latest",
-                    "Read primr://output/manifest/latest",
-                    "Run run_qa or estimate_strategy if another deliverable is needed",
-                ],
-                "output_paths": job.output_paths,
-            }
+            if getattr(job, "mode", None) == "prep":
+                data = build_prep_next_actions(job, source=source)
+            else:
+                data = {
+                    "job_source": source,
+                    "job_id": job.job_id,
+                    "status": status,
+                    "recommended_action": "review_output",
+                    "message": "Research completed. Review outputs before deciding on QA or strategy generation.",
+                    "follow_up": [
+                        "Read primr://output/latest",
+                        "Read primr://output/manifest/latest",
+                        "Run run_qa or estimate_strategy if another deliverable is needed",
+                    ],
+                    "output_paths": job.output_paths,
+                }
         elif status == "failed":
             data = {
                 "job_source": source,
@@ -746,6 +754,20 @@ def _read_agent_governance() -> list[ReadResourceContents]:
             "Treat Primr as a long-running async job system, not a synchronous request",
             "Cost-governed MCP tools require max_estimated_cost_usd and approval_token by default",
         ],
+        "prep_flow": {
+            "execute_tool": "prep_company",
+            "incremental_api_cost_usd": 0.0,
+            "approval_required": False,
+            "status_resource": "primr://research/status",
+            "wait_tool": "wait_for_status_change",
+            "bundle_resources": [
+                "primr://bundle/manifest/by_job/{job_id}",
+                "primr://bundle/sources/by_job/{job_id}",
+                "primr://bundle/packet/by_job/{job_id}?chunk=0",
+            ],
+            "skill_name": "primr-zero",
+            "skill_uri": "skill://primr-zero/SKILL.md",
+        },
         "research_flow": {
             "estimate_tool": "estimate_run",
             "execute_tool": "research_company",

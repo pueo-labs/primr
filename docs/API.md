@@ -1823,6 +1823,20 @@ Default governance contract for generic MCP clients.
     "Treat Primr as a long-running async job system, not a synchronous request",
     "Cost-governed MCP tools require max_estimated_cost_usd and approval_token by default"
   ],
+  "prep_flow": {
+    "execute_tool": "prep_company",
+    "incremental_api_cost_usd": 0.0,
+    "approval_required": false,
+    "status_resource": "primr://research/status",
+    "wait_tool": "wait_for_status_change",
+    "bundle_resources": [
+      "primr://bundle/manifest/by_job/{job_id}",
+      "primr://bundle/sources/by_job/{job_id}",
+      "primr://bundle/packet/by_job/{job_id}?chunk=0"
+    ],
+    "skill_name": "primr-zero",
+    "skill_uri": "skill://primr-zero/SKILL.md"
+  },
   "research_flow": {
     "estimate_tool": "estimate_run",
     "execute_tool": "research_company",

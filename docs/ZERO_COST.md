@@ -291,10 +291,12 @@ Use `~/.claude/skills/primr-zero` as the destination for Claude Code.
 
 When a host has MCP/A2A access to Primr without a local shell, `prep_company`
 collects the deterministic bundle at `$0.00` Primr model API spend without
-calling billable `research_company`, serving metadata via `read` scope and
-fenced packet chunks via `report` scope. If the host has no shell, no Primr
-MCP/A2A server, and cannot install Primr with user approval, it can still
-analyze an attached bundle.
+calling billable `research_company`, serving metadata via `read` scope,
+fenced packet chunks via `report` scope, and the `primr-zero` drafting skill
+(`skill://primr-zero/SKILL.md` and `skill://primr-zero/references/...`) over
+the MCP Skills extension (`io.modelcontextprotocol/skills`, SEP-2640). If the
+host has no shell, no Primr MCP/A2A server, and cannot install Primr with user
+approval, it can still analyze an attached bundle.
 If it has web research but no bundle, the skill falls back to host-native
 research and explicitly records which Primr collection advantages were
 unavailable. Installation is optional for this fallback, not a blocker. If the
