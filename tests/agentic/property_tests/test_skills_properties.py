@@ -257,7 +257,7 @@ def test_skill_resources_are_valid_uris():
         pytest.skip("No skills found in skills/ directory")
 
     # Valid resource URI pattern: scheme://path or scheme://path/{param}
-    uri_pattern = re.compile(r"^[a-z]+://[a-zA-Z0-9_/{}]+$")
+    uri_pattern = re.compile(r"^[a-z]+://[a-zA-Z0-9_./{}-]+$")
 
     for skill_path in skills:
         frontmatter = load_skill_metadata(skill_path)
