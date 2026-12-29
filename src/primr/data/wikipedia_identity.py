@@ -31,10 +31,7 @@ def _mapping(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def _query(http_get: HttpGet, url: str, timeout: float, **params: Any) -> dict[str, Any]:
-    status, body, _ = http_get(
-        url, timeout=timeout, params={"format": "json", "maxlag": 5, **params}
-    )
+def _decode_json_dict(status: int | None, body: bytes | None) -> dict[str, Any]:
     if status != 200 or not body:
         return {}
     try:
@@ -42,6 +39,26 @@ def _query(http_get: HttpGet, url: str, timeout: float, **params: Any) -> dict[s
     except (ValueError, UnicodeDecodeError):
         return {}
     return data if isinstance(data, dict) else {}
+
+
+def _is_maxlag_error(data: dict[str, Any]) -> bool:
+    error = data.get("error")
+    return isinstance(error, dict) and error.get("code") == "maxlag"
+
+
+def _query(http_get: HttpGet, url: str, timeout: float, **params: Any) -> dict[str, Any]:
+    status, body, _ = http_get(
+        url, timeout=timeout, params={"format": "json", "maxlag": 5, **params}
+    )
+    data = _decode_json_dict(status, body)
+    if _is_maxlag_error(data):
+        # MediaWiki maxlag throttles bulk bots; interactive single-company
+        # lookups retry once without maxlag when replication lag exceeds 5s.
+        retry_status, retry_body, _ = http_get(
+            url, timeout=timeout, params={"format": "json", **params}
+        )
+        return _decode_json_dict(retry_status, retry_body)
+    return data
 
 
 def _claim_strings(entity: dict[str, Any], prop: str) -> list[str]:

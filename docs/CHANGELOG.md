@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Retry Wikidata identity queries once without `maxlag` when MediaWiki returns a transient `maxlag` JSON error so domain-anchored CIK (`P5531`) and LEI (`P1278`) lookups for SEC XBRL and GLEIF collection do not silently drop during brief replication lag (`#406`).
+
 ## [1.39.54] - 2026-12-26
 
 ### Security
